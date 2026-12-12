@@ -84,8 +84,11 @@ def parse_frame_slice(frames_arg: str | None, default_start: int, default_end: i
         end_f = int(parts[1])
     except ValueError as exc:
         raise EngineBlenderError("X_BUILD_FAILED", f"Invalid --frames integers '{frames_arg}'") from exc
-    if start_f < 0 or end_f < start_f:
-        raise EngineBlenderError("X_BUILD_FAILED", f"Invalid --frames bounds '{frames_arg}'")
+    if start_f < default_start or end_f < start_f or end_f > default_end:
+        raise EngineBlenderError(
+            "X_BUILD_FAILED",
+            f"Frame slice '{frames_arg}' outside valid range [{default_start}, {default_end}]",
+        )
     return start_f, end_f
 
 
