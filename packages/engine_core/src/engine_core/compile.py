@@ -1,0 +1,60 @@
+"""Stage 1 pure compilation pipeline orchestrating steps 1..8."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from engine_ir import SceneIR
+
+from .emit import emit_ir
+from .expand import expand_story
+from .layout import compute_layout
+from .parse import ParsedDocument, parse_config_file, parse_config_text
+from .resolve import resolve_imports, resolve_names
+from .schema import SIZE_WXH_RE, validate_config
+
+
+@dataclass(frozen=True)
+class CompileOutput:
+    ir: SceneIR
+    ir_json: str
+
+
+def compile_parsed(parsed: ParsedDocument, target: str = "blender") -> CompileOutput:
+    """Runs Stage 1 steps 2..8 on a `ParsedDocument`."""
+    model = validate_config(parsed)
+    parsed_with_imports, assets = resolve_imports(parsed)
+    resolved = resolve_names(model, parsed_with_imports, assets=assets)
+    spans = expand_story(resolved)
+
+    m_size = SIZE_WXH_RE.match(model.video.size)
+    assert m_size is not None
+    width, height = int(m_size.group(1)), int(m_size.group(2))
+
+    layout = compute_layout(resolved, width=width, height=height)
+    tracks = build_timeline_for_compile(spans, layout, model.video.fps)
+    ir_model, ir_json = emit_ir(resolved, layout, tracks, target=target)
+    return CompileOutput(ir=ir_model, ir_json=ir_json)
+
+
+def build_timeline_for_compile(spans, layout, fps: int):
+    from .timeline import build_timeline
+
+    return build_timeline(spans, layout, fps)
+
+
+def compile_text(raw_text: str, file_label: str = "video.yaml", target: str = "blender") -> CompileOutput:
+    """Compiles YAML 1.2 / JSON text directly to `SceneIR` and canonical JSON."""
+    parsed = parse_config_text(raw_text, file_label=file_label)
+    return compile_parsed(parsed, target=target)
+
+
+def compile_file(
+    config_path: str | Path,
+    project_root: str | Path | None = None,
+    target: str = "blender",
+) -> CompileOutput:
+    """Compiles a YAML/JSON file on disk to `SceneIR` and canonical JSON."""
+    parsed = parse_config_file(config_path, project_root=project_root)
+    return compile_parsed(parsed, target=target)

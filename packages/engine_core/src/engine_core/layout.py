@@ -1,0 +1,355 @@
+"""Stage 1 rest-pose layout: AABBs, anchors, `on_top_of`, and static camera framing."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Any
+
+from .colors import parse_color_srgb_to_linear
+from .data import deg_to_rad, get_constants
+from .errors import SourceLocation
+from .resolve import ResolvedConfig
+from .schema.config_schema import PartConfig, lookup_source_loc
+
+VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
+    "front": (0.0, -1.0, 0.0),
+    "back": (0.0, 1.0, 0.0),
+    "left": (-1.0, 0.0, 0.0),
+    "right": (1.0, 0.0, 0.0),
+}
+
+
+@dataclass(frozen=True)
+class AABB:
+    """Axis-aligned bounding box in meters."""
+
+    min_pt: tuple[float, float, float]
+    max_pt: tuple[float, float, float]
+
+    @property
+    def center(self) -> tuple[float, float, float]:
+        return (
+            (self.min_pt[0] + self.max_pt[0]) / 2.0,
+            (self.min_pt[1] + self.max_pt[1]) / 2.0,
+            (self.min_pt[2] + self.max_pt[2]) / 2.0,
+        )
+
+    @property
+    def size(self) -> tuple[float, float, float]:
+        return (
+            self.max_pt[0] - self.min_pt[0],
+            self.max_pt[1] - self.min_pt[1],
+            self.max_pt[2] - self.min_pt[2],
+        )
+
+    def translated(self, delta: tuple[float, float, float]) -> "AABB":
+        return AABB(
+            (self.min_pt[0] + delta[0], self.min_pt[1] + delta[1], self.min_pt[2] + delta[2]),
+            (self.max_pt[0] + delta[0], self.max_pt[1] + delta[1], self.max_pt[2] + delta[2]),
+        )
+
+    def anchor(self, name: str) -> tuple[float, float, float]:
+        cx, cy, cz = self.center
+        anchors = {
+            "top": (cx, cy, self.max_pt[2]),
+            "bottom": (cx, cy, self.min_pt[2]),
+            "left_edge": (self.min_pt[0], cy, cz),
+            "right_edge": (self.max_pt[0], cy, cz),
+            "front_edge": (cx, self.min_pt[1], cz),
+            "back_edge": (cx, self.max_pt[1], cz),
+            "center": (cx, cy, cz),
+        }
+        return anchors[name]
+
+    @staticmethod
+    def union(boxes: list["AABB"]) -> "AABB":
+        return AABB(
+            (
+                min(b.min_pt[0] for b in boxes),
+                min(b.min_pt[1] for b in boxes),
+                min(b.min_pt[2] for b in boxes),
+            ),
+            (
+                max(b.max_pt[0] for b in boxes),
+                max(b.max_pt[1] for b in boxes),
+                max(b.max_pt[2] for b in boxes),
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class LayoutNode:
+    """Resolved object/part IR-ready node from layout."""
+
+    id: str
+    src: SourceLocation
+    parent: str | None
+    attach: dict[str, str] | None
+    pivot: tuple[float, float, float] | None
+    geometry: dict[str, Any]
+    material: dict[str, Any] | None
+    location: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class LayoutResult:
+    """Complete rest-pose layout, world AABBs, and static camera framing."""
+
+    nodes: list[LayoutNode]
+    node_locations: dict[str, tuple[float, float, float]]
+    camera: dict[str, Any]
+
+
+def _part_size_vec(part: PartConfig) -> tuple[float, float, float]:
+    assert part.size is not None
+    if isinstance(part.size, tuple):
+        return (float(part.size[0]), float(part.size[1]), float(part.size[2]))
+    s = float(part.size)
+    return (s, s, s)
+
+
+def _default_segments(shape: str) -> int:
+    if shape == "box":
+        return 1
+    return 32
+
+
+def _layout_object_parts(
+    obj_name: str,
+    parts: dict[str, PartConfig],
+    smap: dict[str, SourceLocation],
+    default_roughness: float,
+    default_metallic: float,
+) -> tuple[list[LayoutNode], AABB]:
+    """Computes local transforms and object-frame AABBs for all parts of one object."""
+    # Topological sort for attach_to inside the object
+    ordered_names: list[str] = []
+    visited: set[str] = set()
+
+    def visit(pname: str) -> None:
+        if pname in visited:
+            return
+        att = parts[pname].attach_to
+        if att is not None:
+            target_part = att.split(".", 1)[0]
+            visit(target_part)
+        visited.add(pname)
+        ordered_names.append(pname)
+
+    for pname in parts:
+        visit(pname)
+
+    part_obj_boxes: dict[str, AABB] = {}
+    part_nodes_by_name: dict[str, LayoutNode] = {}
+
+    for pname in ordered_names:
+        part = parts[pname]
+        assert part.shape is not None
+        sx, sy, sz = _part_size_vec(part)
+        ox, oy = float(part.offset[0]), float(part.offset[1])
+        elev = float(part.elevation)
+
+        if part.attach_to is not None:
+            target_part, anchor_name = part.attach_to.split(".", 1)
+            anchor_pt = part_obj_boxes[target_part].anchor(anchor_name)
+            # Part location relative to target_part (whose center is at target_part_box.center)
+            target_center = part_obj_boxes[target_part].center
+            local_loc = (
+                anchor_pt[0] - target_center[0] + ox,
+                anchor_pt[1] - target_center[1] + oy,
+                anchor_pt[2] - target_center[2] + elev + sz / 2.0,
+            )
+            obj_center = (
+                anchor_pt[0] + ox,
+                anchor_pt[1] + oy,
+                anchor_pt[2] + elev + sz / 2.0,
+            )
+            parent_id = f"{obj_name}.{target_part}"
+            attach = {"to": parent_id, "anchor": anchor_name, "mode": "rigid"}
+        else:
+            local_loc = (ox, oy, elev + sz / 2.0)
+            obj_center = local_loc
+            parent_id = obj_name
+            attach = None
+
+        part_obj_boxes[pname] = AABB(
+            (obj_center[0] - sx / 2.0, obj_center[1] - sy / 2.0, obj_center[2] - sz / 2.0),
+            (obj_center[0] + sx / 2.0, obj_center[1] + sy / 2.0, obj_center[2] + sz / 2.0),
+        )
+
+        part_loc_src = lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}")
+        rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
+        segs = int(part.segments) if part.segments is not None else _default_segments(part.shape)
+
+        part_nodes_by_name[pname] = LayoutNode(
+            id=f"{obj_name}.{pname}",
+            src=part_loc_src,
+            parent=parent_id,
+            attach=attach,
+            pivot=None,
+            geometry={"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs},
+            material={"color": rgba, "roughness": default_roughness, "metallic": default_metallic},
+            location=local_loc,
+        )
+
+    # Preserve YAML declaration order for output nodes
+    ordered_nodes = [part_nodes_by_name[pname] for pname in parts]
+    combined_box = AABB.union(list(part_obj_boxes.values()))
+    return ordered_nodes, combined_box
+
+
+def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutResult:
+    """Computes rest-pose placements, world AABBs, and static camera framing."""
+    model = resolved.model
+    smap = resolved.source_map
+    constants = get_constants()
+    positions_table = constants["positions"]
+    sides_table = constants["sides"]
+    def_mat = constants["default_material"]
+    roughness = float(def_mat["roughness"])
+    metallic = float(def_mat["metallic"])
+
+    # Build part layouts and local AABBs for every object first
+    obj_parts: dict[str, list[LayoutNode]] = {}
+    obj_local_boxes: dict[str, AABB] = {}
+    for obj_name, obj in model.objects.items():
+        p_nodes, local_box = _layout_object_parts(obj_name, obj.parts, smap, roughness, metallic)
+        obj_parts[obj_name] = p_nodes
+        obj_local_boxes[obj_name] = local_box
+
+    # Topological sort for on_top_of parents
+    ordered_objs: list[str] = []
+    visited_objs: set[str] = set()
+
+    def visit_obj(oname: str) -> None:
+        if oname in visited_objs:
+            return
+        parent_name = model.objects[oname].on_top_of
+        if parent_name is not None:
+            visit_obj(parent_name)
+        visited_objs.add(oname)
+        ordered_objs.append(oname)
+
+    for oname in model.objects:
+        visit_obj(oname)
+
+    root_local_locs: dict[str, tuple[float, float, float]] = {}
+    root_world_origins: dict[str, tuple[float, float, float]] = {}
+    root_world_boxes: dict[str, AABB] = {}
+    root_nodes: dict[str, LayoutNode] = {}
+
+    for oname in ordered_objs:
+        obj = model.objects[oname]
+        obj_src = lookup_source_loc(smap, f"objects.{oname}")
+        if obj.on_top_of is not None:
+            p_name = obj.on_top_of
+            pb = obj_local_boxes[p_name]
+            cb = obj_local_boxes[oname]
+            side_name = obj.side or "center"
+            sx_frac, sy_frac = sides_table[side_name]
+            loc = (
+                pb.center[0] + float(sx_frac) * pb.size[0] - cb.center[0],
+                pb.center[1] + float(sy_frac) * pb.size[1] - cb.center[1],
+                pb.max_pt[2] - cb.min_pt[2],
+            )
+            parent_id: str | None = p_name
+            attach: dict[str, str] | None = {"to": p_name, "anchor": "top", "mode": "rigid"}
+            p_origin = root_world_origins[p_name]
+            world_origin = (p_origin[0] + loc[0], p_origin[1] + loc[1], p_origin[2] + loc[2])
+        else:
+            pos = obj.position if obj.position is not None else "center"
+            if isinstance(pos, str):
+                coords = positions_table[pos]
+                loc = (float(coords[0]), float(coords[1]), float(coords[2]))
+            else:
+                loc = (float(pos[0]), float(pos[1]), float(pos[2]))
+            parent_id = None
+            attach = None
+            world_origin = loc
+
+        root_local_locs[oname] = loc
+        root_world_origins[oname] = world_origin
+        root_world_boxes[oname] = obj_local_boxes[oname].translated(world_origin)
+        root_nodes[oname] = LayoutNode(
+            id=oname,
+            src=obj_src,
+            parent=parent_id,
+            attach=attach,
+            pivot=None,
+            geometry={"kind": "group"},
+            material=None,
+            location=loc,
+        )
+
+    # Emit flat node list in YAML object order: root then its parts
+    flat_nodes: list[LayoutNode] = []
+    node_locations: dict[str, tuple[float, float, float]] = {}
+    for oname in model.objects:
+        rnode = root_nodes[oname]
+        flat_nodes.append(rnode)
+        node_locations[rnode.id] = rnode.location
+        for pnode in obj_parts[oname]:
+            flat_nodes.append(pnode)
+            node_locations[pnode.id] = pnode.location
+
+    # Camera framing (Section 7.4)
+    cam_const = constants["camera"]
+    lens_mm = float(cam_const["lens_mm"])
+    sensor_width_mm = float(cam_const["sensor_width_mm"])
+    elevation_deg = float(cam_const["elevation_deg"])
+    shot_factor = float(cam_const["shot_factor"][model.camera.shot])
+    default_radius_m = float(cam_const["default_radius_m"])
+
+    look_at_cfg = model.camera.look_at
+    if isinstance(look_at_cfg, tuple):
+        target_pt = (float(look_at_cfg[0]), float(look_at_cfg[1]), float(look_at_cfg[2]))
+        radius = default_radius_m
+    else:
+        if isinstance(look_at_cfg, str):
+            # Target object + everything attached to it directly or indirectly
+            included = {look_at_cfg}
+            changed = True
+            while changed:
+                changed = False
+                for oname, obj in model.objects.items():
+                    if oname not in included and obj.on_top_of in included:
+                        included.add(oname)
+                        changed = True
+            target_boxes = [root_world_boxes[name] for name in included]
+        else:
+            target_boxes = list(root_world_boxes.values())
+
+        combined = AABB.union(target_boxes)
+        target_pt = combined.center
+        dx, dy, dz = combined.size
+        radius = 0.5 * math.sqrt(dx * dx + dy * dy + dz * dz)
+        if radius <= 0.0:
+            radius = default_radius_m
+
+    h_fov = 2.0 * math.atan(sensor_width_mm / (2.0 * lens_mm))
+    aspect = float(width) / float(height)
+    v_fov = 2.0 * math.atan(math.tan(h_fov / 2.0) / aspect)
+    f_fov = min(h_fov, v_fov)
+    dist = shot_factor * radius / math.sin(f_fov / 2.0)
+
+    if model.camera.view == "top":
+        cam_loc = (target_pt[0], target_pt[1], target_pt[2] + dist)
+    else:
+        vx, vy, vz = VIEW_DIRECTIONS[model.camera.view]
+        el_rad = deg_to_rad(elevation_deg)
+        cos_el = math.cos(el_rad)
+        sin_el = math.sin(el_rad)
+        cam_loc = (
+            target_pt[0] + dist * (vx * cos_el),
+            target_pt[1] + dist * (vy * cos_el),
+            target_pt[2] + dist * (vz * cos_el + sin_el),
+        )
+
+    camera_ir = {
+        "location": cam_loc,
+        "look_at": target_pt,
+        "lens_mm": lens_mm,
+        "sensor_width_mm": sensor_width_mm,
+    }
+    return LayoutResult(nodes=flat_nodes, node_locations=node_locations, camera=camera_ir)

@@ -1,0 +1,432 @@
+"""Pydantic v2 config schema and multi-error validator for Stage 1."""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Any, Literal, Optional, Union
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from ..errors import SourceLocation, Stage1Diagnostic, Stage1Error
+from ..parse import ParsedDocument
+
+IDENT_PATTERN = r"^[a-z][a-z0-9_]*$"
+IDENT_RE = re.compile(IDENT_PATTERN)
+PARAM_REF_RE = re.compile(r"^\$[a-z][a-z0-9_]*$")
+LENGTH_S_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)s$")
+SIZE_WXH_RE = re.compile(r"^([1-9][0-9]*)x([1-9][0-9]*)$")
+PERCENT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%$")
+TIME_RANGE_RE = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?)-(-?[0-9]+(?:\.[0-9]+)?)s$")
+DO_CALL_RE = re.compile(r"^([a-z][a-z0-9_]*)(?:\(([^)]*)\))?$")
+
+TOP_LEVEL_KEYS = frozenset({"video", "import", "actions", "objects", "story", "scene", "camera", "output"})
+RESERVED_TOP_KEYS = frozenset({"text", "audio", "advanced", "effects"})
+ACTION_CHANNEL_KEYS = frozenset(
+    {"up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "color"}
+)
+
+PositionWord = Literal["center", "left", "right", "front", "back"]
+SideWord = Literal["left", "right", "front", "back", "center"]
+ShapeName = Literal["box", "sphere", "cylinder", "cone"]
+QualityName = Literal["low", "medium", "high"]
+ViewName = Literal["front", "back", "left", "right", "top"]
+ShotName = Literal["close", "medium", "wide"]
+AxisName = Literal["x", "y", "z"]
+ControlType = Literal["rotate", "bend", "move", "scale", "color"]
+
+
+def _no_bool_int(v: Any) -> int:
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ValueError("expected integer")
+    return v
+
+
+def _no_bool_float(v: Any) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError("expected number")
+    return float(v)
+
+
+StrictInt = Annotated[int, BeforeValidator(_no_bool_int)]
+StrictFloat = Annotated[float, BeforeValidator(_no_bool_float)]
+Identifier = Annotated[str, Field(pattern=IDENT_PATTERN)]
+ScalarOrParam = Union[StrictFloat, Annotated[str, Field(pattern=PARAM_REF_RE.pattern)]]
+Vec3OrParam = tuple[ScalarOrParam, ScalarOrParam, ScalarOrParam]
+
+
+class StrictConfigModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class VideoConfig(StrictConfigModel):
+    length: str
+    fps: StrictInt = Field(..., ge=1)
+    size: str
+    quality: QualityName
+    seed: StrictInt = 0
+
+    @field_validator("length")
+    @classmethod
+    def _check_length(cls, v: str) -> str:
+        m = LENGTH_S_RE.match(v)
+        if not m or float(m.group(1)) <= 0.0:
+            raise ValueError("video.length must be a positive duration like '8s'")
+        return v
+
+    @field_validator("size")
+    @classmethod
+    def _check_size(cls, v: str) -> str:
+        if not SIZE_WXH_RE.match(v):
+            raise ValueError("video.size must be formatted as '<width>x<height>' with positive integers")
+        return v
+
+
+class PartConfig(StrictConfigModel):
+    shape: Optional[ShapeName] = None
+    asset: Optional[str] = None
+    size: Optional[Union[StrictFloat, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
+    color: str = "gray"
+    elevation: StrictFloat = 0.0
+    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    segments: Optional[StrictInt] = Field(default=None, ge=1)
+    attach_to: Optional[str] = None
+
+    @field_validator("size")
+    @classmethod
+    def _check_size_positive(cls, v):
+        if v is None:
+            return v
+        if isinstance(v, tuple):
+            if any(x <= 0.0 for x in v):
+                raise ValueError("part.size extents must be > 0")
+        elif v <= 0.0:
+            raise ValueError("part.size must be > 0")
+        return v
+
+    @model_validator(mode="after")
+    def _check_shape_or_asset(self) -> "PartConfig":
+        if (self.shape is None) == (self.asset is None):
+            raise ValueError("part requires exactly one of 'shape' or 'asset'")
+        if self.shape is not None and self.size is None:
+            raise ValueError("part with 'shape' requires 'size'")
+        if self.attach_to is not None and "." not in self.attach_to:
+            raise ValueError("part.attach_to must be formatted as '<part>.<anchor>'")
+        return self
+
+
+class ControlConfig(StrictConfigModel):
+    part: str
+    type: ControlType
+    axis: Optional[AxisName] = None
+    pivot: Optional[str] = None
+
+
+class ObjectConfig(StrictConfigModel):
+    parts: dict[Identifier, PartConfig] = Field(..., min_length=1)
+    position: Optional[Union[PositionWord, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
+    on_top_of: Optional[str] = None
+    side: Optional[SideWord] = None
+    controls: dict[Identifier, ControlConfig] = Field(default_factory=dict)
+    states: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_placement(self) -> "ObjectConfig":
+        if self.position is not None and self.on_top_of is not None:
+            raise ValueError("object cannot specify both 'position' and 'on_top_of'")
+        if self.side is not None and self.on_top_of is None:
+            raise ValueError("'side' is only valid together with 'on_top_of'")
+        return self
+
+
+class ActionStepConfig(StrictConfigModel):
+    at: str
+    ease: Optional[str] = None
+    up: Optional[ScalarOrParam] = None
+    move: Optional[Vec3OrParam] = None
+    turn: Optional[ScalarOrParam] = None
+    turn_x: Optional[ScalarOrParam] = None
+    turn_y: Optional[ScalarOrParam] = None
+    scale_by: Optional[Union[ScalarOrParam, Vec3OrParam]] = None
+    rotate_to: Optional[Vec3OrParam] = None
+    scale_to: Optional[Union[ScalarOrParam, Vec3OrParam]] = None
+    color: Optional[str] = None
+
+    @field_validator("at")
+    @classmethod
+    def _check_at(cls, v: str) -> str:
+        m = PERCENT_RE.match(v)
+        if not m:
+            raise ValueError("step 'at' must be a percentage like '50%'")
+        pct = float(m.group(1))
+        if pct < 0.0 or pct > 100.0:
+            raise ValueError("step 'at' percentage must be in [0%, 100%]")
+        return v
+
+    @model_validator(mode="after")
+    def _check_has_channel(self) -> "ActionStepConfig":
+        has_any = any(getattr(self, k) is not None for k in ACTION_CHANNEL_KEYS)
+        if not has_any:
+            raise ValueError("action step must specify at least one channel keyword")
+        return self
+
+
+class ActionConfig(StrictConfigModel):
+    params: list[Identifier] = Field(default_factory=list)
+    repeat: Union[StrictInt, Annotated[str, Field(pattern=PARAM_REF_RE.pattern)]] = 1
+    steps: list[ActionStepConfig] = Field(..., min_length=2)
+
+    @field_validator("repeat")
+    @classmethod
+    def _check_repeat(cls, v: Union[int, str]) -> Union[int, str]:
+        if isinstance(v, int) and v < 1:
+            raise ValueError("action.repeat must be >= 1")
+        return v
+
+    @model_validator(mode="after")
+    def _check_steps_order(self) -> "ActionConfig":
+        pcts = [float(PERCENT_RE.match(s.at).group(1)) for s in self.steps]  # type: ignore[union-attr]
+        if pcts[0] != 0.0:
+            raise ValueError("first action step must be at '0%'")
+        if pcts[-1] != 100.0:
+            raise ValueError("last action step must be at '100%'")
+        for i in range(1, len(pcts)):
+            if pcts[i] <= pcts[i - 1]:
+                raise ValueError("action step 'at' percentages must strictly increase")
+        if self.steps[0].ease is not None:
+            raise ValueError("first action step must not specify 'ease'")
+        return self
+
+
+class StoryDoConfig(StrictConfigModel):
+    object: str
+    do: str
+    time: str
+
+    @field_validator("do")
+    @classmethod
+    def _check_do_syntax(cls, v: str) -> str:
+        m = DO_CALL_RE.match(v.strip())
+        if not m:
+            raise ValueError(f"invalid 'do' invocation syntax: {v!r}")
+        raw_args = m.group(2)
+        if raw_args is not None and raw_args.strip() != "":
+            for part in raw_args.split(","):
+                try:
+                    float(part.strip())
+                except ValueError as exc:
+                    raise ValueError(f"'do' arguments must be plain numbers, got {part.strip()!r}") from exc
+        return v.strip()
+
+    @field_validator("time")
+    @classmethod
+    def _check_time_syntax(cls, v: str) -> str:
+        if not TIME_RANGE_RE.match(v.strip()):
+            raise ValueError("story 'time' must be formatted as 'A-Bs'")
+        return v.strip()
+
+
+class StoryStateConfig(StrictConfigModel):
+    object: str
+    from_: Optional[str] = Field(default=None, alias="from")
+    to: str
+    time: str
+
+    @field_validator("time")
+    @classmethod
+    def _check_time_syntax(cls, v: str) -> str:
+        if not TIME_RANGE_RE.match(v.strip()):
+            raise ValueError("story 'time' must be formatted as 'A-Bs'")
+        return v.strip()
+
+
+def _story_discriminator(v: Any) -> str:
+    if isinstance(v, dict) and ("to" in v or "from" in v) and "do" not in v:
+        return "state"
+    return "do"
+
+
+StoryEntryConfig = Annotated[
+    Union[
+        Annotated[StoryDoConfig, Tag("do")],
+        Annotated[StoryStateConfig, Tag("state")],
+    ],
+    Discriminator(_story_discriminator),
+]
+
+
+class FloorConfig(StrictConfigModel):
+    color: str
+
+
+class SceneSectionConfig(StrictConfigModel):
+    floor: Optional[FloorConfig] = None
+    background: str = "soft_blue"
+    light: str = "studio"
+
+
+class CameraConfig(StrictConfigModel):
+    view: ViewName = "front"
+    shot: ShotName = "medium"
+    look_at: Optional[Union[str, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
+
+
+class OutputObjectConfig(StrictConfigModel):
+    path: str
+    format: Literal["mp4", "png_sequence"]
+
+
+def normalize_and_validate_output_path(raw_path: str, fmt: str) -> str:
+    """Normalizes slashes / leading `./` and enforces project-root sandboxing."""
+    if not raw_path or "://" in raw_path:
+        raise ValueError(f"[E_PATH_ESCAPE] invalid output path: {raw_path!r}")
+    norm = raw_path.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha()):
+        raise ValueError(f"[E_PATH_ESCAPE] output path must be relative: {raw_path!r}")
+    parts = [p for p in norm.split("/") if p != ""]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(f"[E_PATH_ESCAPE] output path escapes project root: {raw_path!r}")
+    clean = "/".join(parts)
+    if fmt == "mp4" and not clean.endswith(".mp4"):
+        raise ValueError("mp4 output path must end with '.mp4'")
+    return clean
+
+
+class RootConfigModel(StrictConfigModel):
+    video: VideoConfig
+    actions: dict[Identifier, ActionConfig] = Field(default_factory=dict)
+    objects: dict[Identifier, ObjectConfig] = Field(..., min_length=1)
+    story: list[StoryEntryConfig] = Field(default_factory=list)
+    scene: SceneSectionConfig = Field(default_factory=SceneSectionConfig)
+    camera: CameraConfig = Field(default_factory=CameraConfig)
+    output: Union[str, OutputObjectConfig]
+
+    @field_validator("output")
+    @classmethod
+    def _check_output(cls, v: Union[str, OutputObjectConfig]) -> Union[str, OutputObjectConfig]:
+        if isinstance(v, str):
+            return normalize_and_validate_output_path(v, "mp4")
+        clean = normalize_and_validate_output_path(v.path, v.format)
+        return OutputObjectConfig(path=clean, format=v.format)
+
+    @model_validator(mode="after")
+    def _check_story_time_bounds(self) -> "RootConfigModel":
+        vid_len = float(LENGTH_S_RE.match(self.video.length).group(1))  # type: ignore[union-attr]
+        for idx, entry in enumerate(self.story):
+            m = TIME_RANGE_RE.match(entry.time)
+            if m:
+                a, b = float(m.group(1)), float(m.group(2))
+                if a < 0.0 or b <= a or b > vid_len:
+                    raise ValueError(
+                        f"[E_TIME_RANGE] story[{idx}].time '{entry.time}' outside [0, {vid_len}s] or A >= B"
+                    )
+        return self
+
+
+def get_config_json_schema() -> dict[str, Any]:
+    """Returns the generated JSON Schema for the Stage 1 config language."""
+    return RootConfigModel.model_json_schema()
+
+
+def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
+    parts: list[str] = []
+    for idx, elem in enumerate(loc):
+        if isinstance(elem, int):
+            if parts:
+                parts[-1] = f"{parts[-1]}[{elem}]"
+            else:
+                parts.append(f"[{elem}]")
+        else:
+            s = str(elem)
+            if s in ("StoryDoConfig", "StoryStateConfig", "str", "OutputObjectConfig"):
+                continue
+            # Skip Discriminator Tag("do"/"state") inserted right after story[i]
+            if s in ("do", "state") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
+                continue
+            if s == "from_":
+                s = "from"
+            parts.append(s)
+    return ".".join(parts) if parts else "<root>"
+
+
+def lookup_source_loc(source_map: dict[str, SourceLocation], yaml_path: str) -> SourceLocation:
+    """Finds the closest matching `SourceLocation` for `yaml_path`."""
+    if yaml_path in source_map:
+        return source_map[yaml_path]
+    cur = yaml_path
+    while cur and cur != "<root>":
+        if cur in source_map:
+            loc = source_map[cur]
+            return SourceLocation(file=loc.file, line=loc.line, column=loc.column, yaml_path=yaml_path)
+        if "[" in cur and cur.endswith("]"):
+            cur = cur[: cur.rfind("[")]
+        elif "." in cur:
+            cur = cur[: cur.rfind(".")]
+        else:
+            break
+    root = source_map["<root>"]
+    return SourceLocation(file=root.file, line=root.line, column=root.column, yaml_path=yaml_path)
+
+
+def validate_config(parsed: ParsedDocument) -> RootConfigModel:
+    """Validates `parsed.data`, collecting all schema, reserved-key, and range errors."""
+    diagnostics: list[Stage1Diagnostic] = []
+    data = dict(parsed.data)
+
+    for key in list(data.keys()):
+        if key in RESERVED_TOP_KEYS:
+            loc = lookup_source_loc(parsed.source_map, key)
+            diagnostics.append(
+                Stage1Diagnostic("E_RESERVED_KEY", f"Reserved key '{key}' is not supported in v1", loc)
+            )
+            data.pop(key)
+        elif key == "import":
+            loc = lookup_source_loc(parsed.source_map, key)
+            diagnostics.append(
+                Stage1Diagnostic("E_NOT_IMPLEMENTED", "'import' is planned for M6 and not yet implemented", loc)
+            )
+            data.pop(key)
+        elif key not in TOP_LEVEL_KEYS:
+            loc = lookup_source_loc(parsed.source_map, key)
+            diagnostics.append(
+                Stage1Diagnostic("E_SCHEMA", f"Unknown top-level key '{key}'", loc)
+            )
+            data.pop(key)
+
+    try:
+        model = RootConfigModel.model_validate(data)
+    except ValidationError as exc:
+        for err in exc.errors():
+            msg = str(err.get("msg", "validation error"))
+            if msg.startswith("Value error, "):
+                msg = msg[len("Value error, ") :]
+            code = "E_SCHEMA"
+            if msg.startswith("[") and "]" in msg:
+                tag = msg[1 : msg.index("]")]
+                if tag.startswith("E_"):
+                    code = tag
+                    msg = msg[msg.index("]") + 1 :].strip()
+            ypath = _loc_to_yaml_path(tuple(err.get("loc", ())))
+            # Refine yaml_path if message mentions story[idx].time
+            if ypath == "<root>" and "story[" in msg:
+                m_idx = re.search(r"story\[(\d+)\]\.time", msg)
+                if m_idx:
+                    ypath = f"story[{m_idx.group(1)}].time"
+            loc = lookup_source_loc(parsed.source_map, ypath)
+            diagnostics.append(Stage1Diagnostic(code, msg, loc))
+        raise Stage1Error(diagnostics) from exc
+
+    if diagnostics:
+        raise Stage1Error(diagnostics)
+    return model
