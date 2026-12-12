@@ -12,7 +12,7 @@ from .colors import parse_color_srgb_to_linear
 from .data import deg_to_rad
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .resolve import ResolvedConfig, parse_do_call
-from .schema.config_schema import PERCENT_RE, TIME_RANGE_RE, StoryDoConfig, lookup_source_loc
+from .schema.config_schema import PERCENT_RE, TIME_RANGE_RE, StoryDoConfig, StoryStateConfig, lookup_source_loc
 
 _CHANNEL_PREFIXES = ("location.", "rotation_euler.", "scale.", "material.color.")
 
@@ -114,30 +114,140 @@ def _default_base_for_channel(channel: str) -> float:
     return 0.0
 
 
+def _initial_control_value(ctrl: Any, obj: Any, obj_name: str, smap: dict[str, SourceLocation]) -> Any:
+    if ctrl.type == "scale":
+        return 1.0
+    if ctrl.type == "color":
+        part = obj.parts[ctrl.part]
+        loc = lookup_source_loc(smap, f"objects.{obj_name}.parts.{ctrl.part}.color")
+        return parse_color_srgb_to_linear(part.color, loc)[:3]
+    return 0.0
+
+
+def _resolve_control_value(
+    raw_val: Any,
+    ctrl: Any,
+    loc: SourceLocation,
+) -> Any:
+    if ctrl.type == "color":
+        return parse_color_srgb_to_linear(raw_val, loc)[:3]
+    return float(raw_val)
+
+
+def _expand_state_entry(
+    entry: StoryStateConfig,
+    story_idx: int,
+    start_s: Fraction,
+    end_s: Fraction,
+    story_loc: SourceLocation,
+    resolved: ResolvedConfig,
+    ctrl_state: dict[str, dict[str, Any]],
+) -> list[ExpandedSpan]:
+    model = resolved.model
+    smap = resolved.source_map
+    obj = model.objects[entry.object]
+    obj_ctrl_vals = ctrl_state.setdefault(
+        entry.object,
+        {
+            cname: _initial_control_value(cdef, obj, entry.object, smap)
+            for cname, cdef in obj.controls.items()
+        },
+    )
+
+    from_map = obj.states[entry.from_] if entry.from_ is not None else {}
+    to_map = obj.states[entry.to]
+    out_spans: list[ExpandedSpan] = []
+
+    for cname, cdef in obj.controls.items():
+        if cname in from_map:
+            from_loc = lookup_source_loc(smap, f"objects.{entry.object}.states.{entry.from_}.{cname}")
+            start_val = _resolve_control_value(from_map[cname], cdef, from_loc)
+        else:
+            start_val = obj_ctrl_vals[cname]
+
+        if cname in to_map:
+            to_loc = lookup_source_loc(smap, f"objects.{entry.object}.states.{entry.to}.{cname}")
+            end_val = _resolve_control_value(to_map[cname], cdef, to_loc)
+        else:
+            end_val = start_val
+
+        obj_ctrl_vals[cname] = end_val
+        if start_val == end_val:
+            continue
+
+        target_node = f"{entry.object}.{cdef.part}"
+        if cdef.type == "rotate":
+            ch_pairs = [(f"rotation_euler.{cdef.axis}", deg_to_rad(start_val), deg_to_rad(end_val), False)]
+        elif cdef.type == "move":
+            ch_pairs = [(f"location.{cdef.axis}", float(start_val), float(end_val), True)]
+        elif cdef.type == "scale":
+            if cdef.axis is not None:
+                ch_pairs = [(f"scale.{cdef.axis}", float(start_val), float(end_val), False)]
+            else:
+                ch_pairs = [
+                    (f"scale.{ax}", float(start_val), float(end_val), False)
+                    for ax in ("x", "y", "z")
+                ]
+        elif cdef.type == "color":
+            ch_pairs = [
+                ("material.color.r", start_val[0], end_val[0], False),
+                ("material.color.g", start_val[1], end_val[1], False),
+                ("material.color.b", start_val[2], end_val[2], False),
+            ]
+        else:  # pragma: no cover - bend arrives in M5
+            continue
+
+        for ch_name, v0, v1, is_loc_rel in ch_pairs:
+            out_spans.append(
+                ExpandedSpan(
+                    story_index=story_idx,
+                    src=story_loc,
+                    target_object=target_node,
+                    channel=ch_name,
+                    is_rest_location_relative=is_loc_rel,
+                    start_s=start_s,
+                    end_s=end_s,
+                    repeat=1,
+                    repeats=[
+                        [
+                            ExpandedPoint(fraction=Fraction(0), value=v0, arriving_ease="linear"),
+                            ExpandedPoint(fraction=Fraction(1), value=v1, arriving_ease="linear"),
+                        ]
+                    ],
+                )
+            )
+
+    return out_spans
+
+
 def expand_story(resolved: ResolvedConfig) -> list[ExpandedSpan]:
-    """Expands story actions into per-channel repeat spans with running base values."""
+    """Expands story actions and state transitions into per-channel repeat spans."""
     model = resolved.model
     smap = resolved.source_map
     diags: list[Stage1Diagnostic] = []
 
-    indexed_entries: list[tuple[Fraction, Fraction, int, StoryDoConfig]] = []
+    indexed_entries: list[tuple[Fraction, Fraction, int, StoryDoConfig | StoryStateConfig]] = []
     for idx, entry in enumerate(model.story):
-        if isinstance(entry, StoryDoConfig):
-            m = TIME_RANGE_RE.match(entry.time)
-            assert m is not None
-            start_s = Fraction(Decimal(m.group(1)))
-            end_s = Fraction(Decimal(m.group(2)))
-            indexed_entries.append((start_s, end_s, idx, entry))
+        m = TIME_RANGE_RE.match(entry.time)
+        assert m is not None
+        start_s = Fraction(Decimal(m.group(1)))
+        end_s = Fraction(Decimal(m.group(2)))
+        indexed_entries.append((start_s, end_s, idx, entry))
 
     indexed_entries.sort(key=lambda item: (item[0], item[1], item[2]))
 
-    # Running base values per (node_id, channel). For location.*, this is offset from rest.
+    # Running base values per (node_id, channel) for actions, and per-object control state
     running_base: dict[tuple[str, str], float] = {}
+    ctrl_state: dict[str, dict[str, Any]] = {}
     spans: list[ExpandedSpan] = []
 
     for start_s, end_s, story_idx, entry in indexed_entries:
         story_path = f"story[{story_idx}]"
         story_loc = lookup_source_loc(smap, story_path)
+
+        if isinstance(entry, StoryStateConfig):
+            spans.extend(_expand_state_entry(entry, story_idx, start_s, end_s, story_loc, resolved, ctrl_state))
+            continue
         act_name, args = parse_do_call(entry.do)
         act = model.actions[act_name]
         param_map = dict(zip(act.params, args))

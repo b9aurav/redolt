@@ -8,6 +8,7 @@ from pathlib import Path
 from engine_ir import SceneIR
 
 from .emit import emit_ir
+from .errors import Stage1Diagnostic, Stage1Error
 from .expand import expand_story
 from .layout import compute_layout
 from .parse import ParsedDocument, parse_config_file, parse_config_text
@@ -34,6 +35,22 @@ def compile_parsed(parsed: ParsedDocument, target: str = "blender") -> CompileOu
 
     layout = compute_layout(resolved, width=width, height=height)
     tracks = build_timeline_for_compile(spans, layout, model.video.fps)
+
+    # Enforce Section 8.1 pivot restriction: pivoted nodes allow rotation_euler.* (and color), not location/scale
+    pivot_diags: list[Stage1Diagnostic] = []
+    for trk in tracks:
+        if layout.node_pivots.get(trk.target_object) is not None:
+            if trk.channel.startswith("location.") or trk.channel.startswith("scale."):
+                pivot_diags.append(
+                    Stage1Diagnostic(
+                        "E_PIVOT_UNSUPPORTED",
+                        f"Pivoted node '{trk.target_object}' does not support channel '{trk.channel}'",
+                        trk.src,
+                    )
+                )
+    if pivot_diags:
+        raise Stage1Error(pivot_diags)
+
     ir_model, ir_json = emit_ir(resolved, layout, tracks, target=target)
     return CompileOutput(ir=ir_model, ir_json=ir_json)
 

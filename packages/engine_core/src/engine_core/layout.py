@@ -98,6 +98,7 @@ class LayoutResult:
 
     nodes: list[LayoutNode]
     node_locations: dict[str, tuple[float, float, float]]
+    node_pivots: dict[str, tuple[float, float, float] | None]
     camera: dict[str, Any]
 
 
@@ -118,6 +119,7 @@ def _default_segments(shape: str) -> int:
 def _layout_object_parts(
     obj_name: str,
     parts: dict[str, PartConfig],
+    part_pivots: dict[str, str],
     smap: dict[str, SourceLocation],
     default_roughness: float,
     default_metallic: float,
@@ -182,12 +184,19 @@ def _layout_object_parts(
         rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
         segs = int(part.segments) if part.segments is not None else _default_segments(part.shape)
 
+        pivot_vec: tuple[float, float, float] | None = None
+        if pname in part_pivots:
+            local_box = AABB((-sx / 2.0, -sy / 2.0, -sz / 2.0), (sx / 2.0, sy / 2.0, sz / 2.0))
+            anchor_local = local_box.anchor(part_pivots[pname])
+            if anchor_local != (0.0, 0.0, 0.0):
+                pivot_vec = anchor_local
+
         part_nodes_by_name[pname] = LayoutNode(
             id=f"{obj_name}.{pname}",
             src=part_loc_src,
             parent=parent_id,
             attach=attach,
-            pivot=None,
+            pivot=pivot_vec,
             geometry={"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs},
             material={"color": rgba, "roughness": default_roughness, "metallic": default_metallic},
             location=local_loc,
@@ -214,7 +223,12 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
     for obj_name, obj in model.objects.items():
-        p_nodes, local_box = _layout_object_parts(obj_name, obj.parts, smap, roughness, metallic)
+        part_pivots = {
+            ctrl.part: (ctrl.pivot or "center")
+            for ctrl in obj.controls.values()
+            if ctrl.type == "rotate"
+        }
+        p_nodes, local_box = _layout_object_parts(obj_name, obj.parts, part_pivots, smap, roughness, metallic)
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
 
@@ -285,13 +299,16 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     # Emit flat node list in YAML object order: root then its parts
     flat_nodes: list[LayoutNode] = []
     node_locations: dict[str, tuple[float, float, float]] = {}
+    node_pivots: dict[str, tuple[float, float, float] | None] = {}
     for oname in model.objects:
         rnode = root_nodes[oname]
         flat_nodes.append(rnode)
         node_locations[rnode.id] = rnode.location
+        node_pivots[rnode.id] = rnode.pivot
         for pnode in obj_parts[oname]:
             flat_nodes.append(pnode)
             node_locations[pnode.id] = pnode.location
+            node_pivots[pnode.id] = pnode.pivot
 
     # Camera framing (Section 7.4)
     cam_const = constants["camera"]
@@ -352,4 +369,4 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
         "lens_mm": lens_mm,
         "sensor_width_mm": sensor_width_mm,
     }
-    return LayoutResult(nodes=flat_nodes, node_locations=node_locations, camera=camera_ir)
+    return LayoutResult(nodes=flat_nodes, node_locations=node_locations, node_pivots=node_pivots, camera=camera_ir)

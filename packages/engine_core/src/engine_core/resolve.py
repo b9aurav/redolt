@@ -180,6 +180,85 @@ def resolve_names(
             else:
                 attach_edges[part_name] = None
 
+        # Controls and states validation
+        ctrl_names = set(obj.controls.keys())
+        part_rotate_pivots: dict[str, str] = {}
+        for ctrl_name, ctrl in obj.controls.items():
+            ctrl_path = f"objects.{obj_name}.controls.{ctrl_name}"
+            if ctrl.type == "bend":
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_NOT_IMPLEMENTED",
+                        "Bend controls are planned for M5",
+                        lookup_source_loc(smap, ctrl_path),
+                    )
+                )
+            if ctrl.part not in part_names:
+                hint = suggest_near_match(ctrl.part, part_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_PART",
+                        f"{obj_name} has no part '{ctrl.part}'",
+                        lookup_source_loc(smap, f"{ctrl_path}.part"),
+                        hint=hint,
+                    )
+                )
+            if ctrl.pivot is not None and ctrl.pivot not in VALID_ANCHORS:
+                hint = suggest_near_match(ctrl.pivot, VALID_ANCHORS)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_ANCHOR",
+                        f"Unknown pivot anchor '{ctrl.pivot}'",
+                        lookup_source_loc(smap, f"{ctrl_path}.pivot"),
+                        hint=hint,
+                    )
+                )
+            if ctrl.type == "rotate":
+                piv_name = ctrl.pivot or "center"
+                prev_piv = part_rotate_pivots.get(ctrl.part)
+                if prev_piv is not None and prev_piv != piv_name:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_PIVOT_UNSUPPORTED",
+                            f"Part '{obj_name}.{ctrl.part}' has conflicting rotate pivots '{prev_piv}' and '{piv_name}'",
+                            lookup_source_loc(smap, ctrl_path),
+                        )
+                    )
+                else:
+                    part_rotate_pivots[ctrl.part] = piv_name
+
+        for state_name, state_map in obj.states.items():
+            for s_ctrl, s_val in state_map.items():
+                st_loc = lookup_source_loc(smap, f"objects.{obj_name}.states.{state_name}.{s_ctrl}")
+                if s_ctrl not in ctrl_names:
+                    hint = suggest_near_match(s_ctrl, ctrl_names)
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_UNKNOWN_CONTROL",
+                            f"{obj_name} has no control '{s_ctrl}'",
+                            st_loc,
+                            hint=hint,
+                        )
+                    )
+                    continue
+                ctrl_def = obj.controls[s_ctrl]
+                if ctrl_def.type == "color":
+                    if not isinstance(s_val, str):
+                        diags.append(
+                            Stage1Diagnostic("E_COLOR", f"Color state value must be a string, got {type(s_val).__name__}", st_loc)
+                        )
+                    else:
+                        _check_color(s_val, st_loc, colors, diags)
+                else:
+                    if isinstance(s_val, bool) or not isinstance(s_val, (int, float)):
+                        diags.append(
+                            Stage1Diagnostic(
+                                "E_SCHEMA",
+                                f"Control '{s_ctrl}' of type '{ctrl_def.type}' expects numeric state value",
+                                st_loc,
+                            )
+                        )
+
         cyc_part = _detect_cycle(attach_edges)
         if cyc_part is not None:
             diags.append(
@@ -226,17 +305,9 @@ def resolve_names(
 
     # Story entries
     for idx, entry in enumerate(model.story):
-        if isinstance(entry, StoryStateConfig):
-            diags.append(
-                Stage1Diagnostic(
-                    "E_NOT_IMPLEMENTED",
-                    "State transitions are planned for M4",
-                    lookup_source_loc(smap, f"story[{idx}]"),
-                )
-            )
-            continue
         obj_loc = lookup_source_loc(smap, f"story[{idx}].object")
-        if entry.object not in obj_names:
+        obj_exists = entry.object in obj_names
+        if not obj_exists:
             hint = suggest_near_match(entry.object, obj_names)
             diags.append(
                 Stage1Diagnostic(
@@ -246,6 +317,32 @@ def resolve_names(
                     hint=hint,
                 )
             )
+
+        if isinstance(entry, StoryStateConfig):
+            if not obj_exists:
+                continue
+            state_names = set(model.objects[entry.object].states.keys())
+            if entry.from_ is not None and entry.from_ not in state_names:
+                hint = suggest_near_match(entry.from_, state_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_STATE",
+                        f"{entry.object} has no state '{entry.from_}'",
+                        lookup_source_loc(smap, f"story[{idx}].from"),
+                        hint=hint,
+                    )
+                )
+            if entry.to not in state_names:
+                hint = suggest_near_match(entry.to, state_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_STATE",
+                        f"{entry.object} has no state '{entry.to}'",
+                        lookup_source_loc(smap, f"story[{idx}].to"),
+                        hint=hint,
+                    )
+                )
+            continue
         act_name, args = parse_do_call(entry.do)
         do_loc = lookup_source_loc(smap, f"story[{idx}].do")
         if act_name not in model.actions:

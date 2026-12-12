@@ -130,6 +130,16 @@ class ControlConfig(StrictConfigModel):
     axis: Optional[AxisName] = None
     pivot: Optional[str] = None
 
+    @model_validator(mode="after")
+    def _check_control_fields(self) -> "ControlConfig":
+        if self.type in ("rotate", "bend", "move") and self.axis is None:
+            raise ValueError(f"control of type '{self.type}' requires 'axis'")
+        if self.type == "color" and self.axis is not None:
+            raise ValueError("control of type 'color' does not allow 'axis'")
+        if self.type != "rotate" and self.pivot is not None:
+            raise ValueError(f"'pivot' is only allowed on 'rotate' controls, not '{self.type}'")
+        return self
+
 
 class ObjectConfig(StrictConfigModel):
     parts: dict[Identifier, PartConfig] = Field(..., min_length=1)
