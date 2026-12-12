@@ -1,0 +1,225 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      0.0,
+      -4.884311,
+      2.308747
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.318547,
+      0.520996,
+      0.791298,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.215861,
+        0.215861,
+        0.215861,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "plant",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "stem_bend.yaml",
+        "line": 4,
+        "yaml_path": "objects.plant"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "X",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.12,
+          0.12,
+          2.0
+        ]
+      },
+      "id": "plant.stem",
+      "material": {
+        "color": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "stem_bend.yaml",
+        "line": 6,
+        "yaml_path": "objects.plant.parts.stem"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 720,
+      "samples": 32,
+      "width": 1280
+    },
+    "format": "mp4",
+    "frame_end": 48,
+    "frame_start": 0,
+    "path": "stem_bend.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 360,
+      "samples": 8,
+      "width": 640
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 0,
+  "source": {
+    "entry": "stem_bend.yaml",
+    "sha256": "99e1e65e3a5ae6a3acfc236a409102e6780602bc626bd4edaa55eb9148ede84c"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": 1.047198
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "stem_bend.yaml",
+        "line": 14,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "plant.stem"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 48,
+    "frame_start": 0,
+    "height": 720,
+    "width": 1280
+  }
+}

@@ -1,0 +1,17 @@
+video: {length: 2s, fps: 24, size: 1280x720, quality: low}
+
+objects:
+  plant:
+    parts:
+      stem: {shape: cylinder, size: [0.12, 0.12, 2.0], color: green}
+    controls:
+      sway: {part: stem, type: bend, axis: x}
+    states:
+      straight: {sway: 0}
+      bent:     {sway: 60}
+
+story:
+  - {object: plant, from: straight, to: bent, time: 0-1.5s}
+
+scene: {floor: {color: gray}, background: soft_blue, light: studio}
+output: stem_bend.mp4
