@@ -1,0 +1,10 @@
+{
+  "name": "ENGINE",
+  "slug": "engine",
+  "cli_command": "engine",
+  "dist_prefix": "engine",
+  "env_prefix": "ENGINE",
+  "tagline": "Config-driven animation",
+  "domain": null,
+  "repo_url": null
+}

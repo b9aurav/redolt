@@ -1,0 +1,385 @@
+"""Pydantic v2 models for the explicit intermediate representation (`scene_ir.json`)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal, Optional, Union
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+ID_PATTERN = r"^[a-z][a-z0-9_.]*$"
+SEMVER_PATTERN = r"^\d+\.\d+\.\d+$"
+
+AnchorName = Literal[
+    "top",
+    "bottom",
+    "left_edge",
+    "right_edge",
+    "front_edge",
+    "back_edge",
+    "center",
+]
+
+ChannelName = Literal[
+    "location.x",
+    "location.y",
+    "location.z",
+    "rotation_euler.x",
+    "rotation_euler.y",
+    "rotation_euler.z",
+    "scale.x",
+    "scale.y",
+    "scale.z",
+    "deform.bend.angle",
+    "material.color.r",
+    "material.color.g",
+    "material.color.b",
+]
+
+EasingName = Literal[
+    "linear",
+    "ease_in",
+    "ease_out",
+    "ease_in_out",
+    "step",
+]
+
+RotationOrder = Literal["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"]
+
+
+def round_ir_float(val: float) -> float:
+    """Rounds IR floats to 6 decimal places and normalizes -0.0 to 0.0."""
+    r = round(float(val), 6)
+    return 0.0 if r == 0.0 else r
+
+
+def _round_vec3(v: tuple[float, float, float]) -> tuple[float, float, float]:
+    return (round_ir_float(v[0]), round_ir_float(v[1]), round_ir_float(v[2]))
+
+
+def _round_vec4(v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    return (
+        round_ir_float(v[0]),
+        round_ir_float(v[1]),
+        round_ir_float(v[2]),
+        round_ir_float(v[3]),
+    )
+
+
+class StrictIRModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProducerInfo(StrictIRModel):
+    name: Literal["engine-core"] = "engine-core"
+    version: str = Field(..., pattern=SEMVER_PATTERN)
+
+
+class SourceInfo(StrictIRModel):
+    entry: str = Field(..., min_length=1)
+    sha256: str = Field(..., min_length=1)
+
+
+class CanonicalSpec(StrictIRModel):
+    up: Literal["Z"] = "Z"
+    handedness: Literal["right"] = "right"
+    unit: Literal["m"] = "m"
+    angle: Literal["rad"] = "rad"
+    rotation_order: Literal["XYZ"] = "XYZ"
+    frame_base: Literal[0] = 0
+
+
+class VideoIR(StrictIRModel):
+    fps: int = Field(..., ge=1)
+    width: int = Field(..., ge=1)
+    height: int = Field(..., ge=1)
+    frame_start: int = Field(default=0, ge=0)
+    frame_end: int = Field(..., ge=0)
+
+    @model_validator(mode="after")
+    def _check_frame_order(self) -> "VideoIR":
+        if self.frame_end < self.frame_start:
+            raise ValueError("video.frame_end must be >= video.frame_start")
+        return self
+
+
+class AssetIR(StrictIRModel):
+    id: str = Field(..., pattern=ID_PATTERN)
+    path: str = Field(..., min_length=1)
+    sha256: str = Field(..., min_length=1)
+
+
+class SourceLoc(StrictIRModel):
+    file: str = Field(..., min_length=1)
+    line: int = Field(..., ge=1)
+    column: int = Field(..., ge=1)
+    yaml_path: str = Field(..., min_length=1)
+
+
+class AttachIR(StrictIRModel):
+    to: str = Field(..., pattern=ID_PATTERN)
+    anchor: AnchorName
+    mode: Literal["rigid"] = "rigid"
+
+
+class GroupGeometry(StrictIRModel):
+    kind: Literal["group"] = "group"
+
+
+class PrimitiveGeometry(StrictIRModel):
+    kind: Literal["primitive"] = "primitive"
+    shape: Literal["box", "sphere", "cylinder", "cone"]
+    size: tuple[float, float, float]
+    segments: int = Field(..., ge=1)
+
+    @field_validator("size")
+    @classmethod
+    def _validate_size(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        if any(s <= 0.0 for s in v):
+            raise ValueError("primitive size extents must be > 0")
+        return _round_vec3(v)
+
+
+class AssetGeometry(StrictIRModel):
+    kind: Literal["asset"] = "asset"
+    asset_id: str = Field(..., pattern=ID_PATTERN)
+
+
+GeometryIR = Annotated[
+    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry],
+    Field(discriminator="kind"),
+]
+
+
+class MaterialIR(StrictIRModel):
+    color: tuple[float, float, float, float]
+    roughness: float = Field(default=0.5, ge=0.0, le=1.0)
+    metallic: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    @field_validator("color")
+    @classmethod
+    def _validate_rgba(cls, v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+        if any(c < 0.0 or c > 1.0 for c in v):
+            raise ValueError("material.color linear RGBA components must be in [0.0, 1.0]")
+        return _round_vec4(v)
+
+    @field_validator("roughness", "metallic")
+    @classmethod
+    def _round_scalar(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class BendDeformIR(StrictIRModel):
+    axis: Literal["X", "Y", "Z"]
+    angle: float = 0.0
+    pivot: tuple[float, float, float]
+    limit: Optional[tuple[float, float]] = None
+
+    @field_validator("angle")
+    @classmethod
+    def _round_angle(cls, v: float) -> float:
+        return round_ir_float(v)
+
+    @field_validator("pivot")
+    @classmethod
+    def _round_pivot(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return _round_vec3(v)
+
+
+class DeformIR(StrictIRModel):
+    bend: Optional[BendDeformIR] = None
+
+
+class PreSubdivideIR(StrictIRModel):
+    levels: int = Field(..., ge=1, le=4)
+    mode: Literal["SIMPLE"] = "SIMPLE"
+
+
+class TransformIR(StrictIRModel):
+    location: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rotation_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rotation_order: RotationOrder = "XYZ"
+    scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
+
+    @field_validator("location", "rotation_euler", "scale")
+    @classmethod
+    def _round_vecs(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return _round_vec3(v)
+
+
+class ObjectNodeIR(StrictIRModel):
+    id: str = Field(..., pattern=ID_PATTERN)
+    src: SourceLoc
+    parent: Optional[str] = Field(default=None, pattern=ID_PATTERN)
+    attach: Optional[AttachIR] = None
+    pivot: Optional[tuple[float, float, float]] = None
+    pre_subdivide: Optional[PreSubdivideIR] = None
+    geometry: GeometryIR
+    material: Optional[MaterialIR] = None
+    deform: DeformIR = Field(default_factory=DeformIR)
+    transform: TransformIR = Field(default_factory=TransformIR)
+
+    @field_validator("pivot")
+    @classmethod
+    def _round_node_pivot(cls, v: Optional[tuple[float, float, float]]) -> Optional[tuple[float, float, float]]:
+        return _round_vec3(v) if v is not None else None
+
+    @model_validator(mode="after")
+    def _validate_node_invariants(self) -> "ObjectNodeIR":
+        if self.attach is not None and self.parent != self.attach.to:
+            raise ValueError(f"node '{self.id}': parent must equal attach.to when attach is non-null")
+        if self.geometry.kind == "group" and self.material is not None:
+            raise ValueError(f"group node '{self.id}' must have material=null")
+        if self.geometry.kind == "primitive" and self.material is None:
+            raise ValueError(f"primitive node '{self.id}' requires non-null material")
+        return self
+
+
+class TrackTargetIR(StrictIRModel):
+    object: str = Field(..., pattern=ID_PATTERN)
+    channel: ChannelName
+
+
+class KeyframeIR(StrictIRModel):
+    frame: int = Field(..., ge=0)
+    value: float
+    easing: EasingName = "linear"
+
+    @field_validator("value")
+    @classmethod
+    def _round_key_value(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class TrackIR(StrictIRModel):
+    id: str = Field(..., pattern=ID_PATTERN)
+    src: SourceLoc
+    target: TrackTargetIR
+    keys: list[KeyframeIR] = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_key_frames(self) -> "TrackIR":
+        for i in range(1, len(self.keys)):
+            if self.keys[i].frame <= self.keys[i - 1].frame:
+                raise ValueError(f"track '{self.id}': key frames must strictly increase")
+        return self
+
+
+class CameraIR(StrictIRModel):
+    location: tuple[float, float, float]
+    look_at: tuple[float, float, float]
+    lens_mm: float = Field(..., gt=0.0)
+    sensor_width_mm: float = Field(..., gt=0.0)
+
+    @field_validator("location", "look_at")
+    @classmethod
+    def _round_cam_vecs(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return _round_vec3(v)
+
+    @field_validator("lens_mm", "sensor_width_mm")
+    @classmethod
+    def _round_cam_scalars(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class LightIR(StrictIRModel):
+    preset: str = Field(..., min_length=1)
+    type: Literal["SUN", "POINT", "SPOT", "AREA"]
+    color: tuple[float, float, float]
+    energy: float = Field(..., ge=0.0)
+    rotation_euler: tuple[float, float, float]
+
+    @field_validator("color", "rotation_euler")
+    @classmethod
+    def _round_light_vecs(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return _round_vec3(v)
+
+    @field_validator("energy")
+    @classmethod
+    def _round_energy(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class FloorIR(StrictIRModel):
+    color: tuple[float, float, float, float]
+    size: float = Field(..., gt=0.0)
+
+    @field_validator("color")
+    @classmethod
+    def _round_floor_col(cls, v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+        return _round_vec4(v)
+
+    @field_validator("size")
+    @classmethod
+    def _round_floor_sz(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class EnvironmentIR(StrictIRModel):
+    floor: Optional[FloorIR] = None
+    background: tuple[float, float, float, float]
+
+    @field_validator("background")
+    @classmethod
+    def _round_bg(cls, v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+        return _round_vec4(v)
+
+
+class RenderProfileIR(StrictIRModel):
+    engine: Literal["fast", "quality"]
+    width: int = Field(..., ge=1)
+    height: int = Field(..., ge=1)
+    samples: int = Field(..., ge=1)
+
+
+class OutputIR(StrictIRModel):
+    path: str = Field(..., min_length=1)
+    format: Literal["mp4", "png_sequence"]
+    frame_start: int = Field(..., ge=0)
+    frame_end: int = Field(..., ge=0)
+    preview: RenderProfileIR
+    final: RenderProfileIR
+
+    @field_validator("path")
+    @classmethod
+    def _validate_rel_path(cls, v: str) -> str:
+        if v.startswith("/") or v.startswith("./") or "\\" in v or ".." in v.split("/"):
+            raise ValueError("output.path must be normalized relative path without leading './', '\', or '..'")
+        return v
+
+
+class SceneIR(StrictIRModel):
+    ir_version: str = Field(..., pattern=SEMVER_PATTERN)
+    producer: ProducerInfo
+    source: SourceInfo
+    canonical: CanonicalSpec
+    seed: int = 0
+    video: VideoIR
+    assets: list[AssetIR] = Field(default_factory=list)
+    objects: list[ObjectNodeIR] = Field(..., min_length=1)
+    tracks: list[TrackIR] = Field(default_factory=list)
+    camera: CameraIR
+    lights: list[LightIR] = Field(..., min_length=1)
+    environment: EnvironmentIR
+    audio: list[None] = Field(default_factory=list, max_length=0)
+    output: OutputIR
+
+    @model_validator(mode="after")
+    def _validate_cross_references(self) -> "SceneIR":
+        seen_ids: set[str] = set()
+        for obj in self.objects:
+            if obj.id in seen_ids:
+                raise ValueError(f"duplicate object id '{obj.id}'")
+            seen_ids.add(obj.id)
+
+        asset_ids = {a.id for a in self.assets}
+        for obj in self.objects:
+            if obj.parent is not None and obj.parent not in seen_ids:
+                raise ValueError(f"object '{obj.id}' references unknown parent '{obj.parent}'")
+            if obj.geometry.kind == "asset" and obj.geometry.asset_id not in asset_ids:
+                raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
+
+        for trk in self.tracks:
+            if trk.target.object not in seen_ids:
+                raise ValueError(f"track '{trk.id}' targets unknown object '{trk.target.object}'")
+
+        return self

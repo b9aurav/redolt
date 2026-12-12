@@ -1,0 +1,13 @@
+{
+  "canonical": [
+    "linear",
+    "ease_in",
+    "ease_out",
+    "ease_in_out",
+    "step"
+  ],
+  "aliases": {
+    "speed_up": "ease_in",
+    "slow_down": "ease_out"
+  }
+}

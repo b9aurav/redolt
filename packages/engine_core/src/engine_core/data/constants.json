@@ -1,0 +1,88 @@
+{
+  "positions": {
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "left": [
+      -1.5,
+      0.0,
+      0.0
+    ],
+    "right": [
+      1.5,
+      0.0,
+      0.0
+    ],
+    "front": [
+      0.0,
+      -1.5,
+      0.0
+    ],
+    "back": [
+      0.0,
+      1.5,
+      0.0
+    ]
+  },
+  "sides": {
+    "left": [
+      -0.25,
+      0.0
+    ],
+    "right": [
+      0.25,
+      0.0
+    ],
+    "front": [
+      0.0,
+      -0.25
+    ],
+    "back": [
+      0.0,
+      0.25
+    ],
+    "center": [
+      0.0,
+      0.0
+    ]
+  },
+  "camera": {
+    "lens_mm": 50.0,
+    "sensor_width_mm": 36.0,
+    "elevation_deg": 15.0,
+    "shot_factor": {
+      "close": 0.6,
+      "medium": 1.0,
+      "wide": 1.6
+    },
+    "default_radius_m": 1.0
+  },
+  "quality_presets": {
+    "low": {
+      "preview_samples": 8,
+      "final_samples": 32
+    },
+    "medium": {
+      "preview_samples": 16,
+      "final_samples": 64
+    },
+    "high": {
+      "preview_samples": 16,
+      "final_samples": 128
+    }
+  },
+  "default_material": {
+    "roughness": 0.5,
+    "metallic": 0.0
+  },
+  "floor_size_m": 50.0,
+  "limits": {
+    "max_file_size_bytes": 2097152,
+    "max_import_depth": 8,
+    "max_objects": 2000,
+    "max_keys_per_track": 5000,
+    "max_total_frames": 100000
+  }
+}

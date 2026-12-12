@@ -1,0 +1,58 @@
+{
+  "morning": {
+    "type": "SUN",
+    "color": [
+      1.0,
+      0.85,
+      0.7
+    ],
+    "energy": 3.0,
+    "rotation_euler_deg": [
+      51.566202,
+      0.0,
+      34.377468
+    ]
+  },
+  "noon": {
+    "type": "SUN",
+    "color": [
+      1.0,
+      0.98,
+      0.95
+    ],
+    "energy": 4.0,
+    "rotation_euler_deg": [
+      20.0,
+      0.0,
+      15.0
+    ]
+  },
+  "sunset": {
+    "type": "SUN",
+    "color": [
+      1.0,
+      0.62,
+      0.42
+    ],
+    "energy": 2.5,
+    "rotation_euler_deg": [
+      75.0,
+      0.0,
+      -45.0
+    ]
+  },
+  "studio": {
+    "type": "SUN",
+    "color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "energy": 3.2,
+    "rotation_euler_deg": [
+      45.0,
+      0.0,
+      35.0
+    ]
+  }
+}

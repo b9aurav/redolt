@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "engine-blender"
+version = "0.1.0"
+description = "Stage 2 headless Blender executor"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
