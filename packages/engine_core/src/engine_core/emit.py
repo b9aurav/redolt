@@ -138,9 +138,10 @@ def emit_ir(
                 "parent": n.parent,
                 "attach": n.attach,
                 "pivot": n.pivot,
+                "pre_subdivide": n.pre_subdivide,
                 "geometry": n.geometry,
                 "material": n.material,
-                "deform": {},
+                "deform": n.deform,
                 "transform": {
                     "location": n.location,
                     "rotation_euler": (0.0, 0.0, 0.0),

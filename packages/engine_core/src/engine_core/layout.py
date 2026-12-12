@@ -8,7 +8,7 @@ from typing import Any
 
 from .colors import parse_color_srgb_to_linear
 from .data import deg_to_rad, get_constants
-from .errors import SourceLocation
+from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .resolve import ResolvedConfig
 from .schema.config_schema import PartConfig, lookup_source_loc
 
@@ -90,6 +90,40 @@ class LayoutNode:
     geometry: dict[str, Any]
     material: dict[str, Any] | None
     location: tuple[float, float, float]
+    deform: dict[str, Any]
+    pre_subdivide: dict[str, Any] | None = None
+
+
+def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[str, Any] | None:
+    """Computes `SIMPLE` pre-subdivision levels to reach >= 16 vertex rows, or raises `E_DENSITY_LOW`."""
+    if segments_on_axis <= 0:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_DENSITY_LOW",
+                    f"Mesh has {segments_on_axis} vertex rows along bend axis; cannot subdivide to >= 16",
+                    src,
+                )
+            ]
+        )
+    if segments_on_axis >= 16:
+        return None
+    levels = 0
+    count = segments_on_axis
+    while count < 16:
+        levels += 1
+        count *= 2
+    if levels > 4:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_DENSITY_LOW",
+                    f"Mesh requires {levels} subdivision levels to reach 16 rows (max 4)",
+                    src,
+                )
+            ]
+        )
+    return {"levels": levels, "mode": "SIMPLE"}
 
 
 @dataclass(frozen=True)
@@ -120,6 +154,7 @@ def _layout_object_parts(
     obj_name: str,
     parts: dict[str, PartConfig],
     part_pivots: dict[str, str],
+    part_bends: dict[str, str],
     smap: dict[str, SourceLocation],
     default_roughness: float,
     default_metallic: float,
@@ -184,6 +219,18 @@ def _layout_object_parts(
         rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
         segs = int(part.segments) if part.segments is not None else _default_segments(part.shape)
 
+        deform_spec: dict[str, Any] = {}
+        if pname in part_bends:
+            min_bend_segs = 32 if part.shape == "sphere" else 16
+            segs = max(segs, min_bend_segs)
+            deform_spec = {
+                "bend": {
+                    "axis": part_bends[pname].upper(),
+                    "angle": 0.0,
+                    "pivot": (0.0, 0.0, 0.0),
+                }
+            }
+
         pivot_vec: tuple[float, float, float] | None = None
         if pname in part_pivots:
             local_box = AABB((-sx / 2.0, -sy / 2.0, -sz / 2.0), (sx / 2.0, sy / 2.0, sz / 2.0))
@@ -200,6 +247,8 @@ def _layout_object_parts(
             geometry={"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs},
             material={"color": rgba, "roughness": default_roughness, "metallic": default_metallic},
             location=local_loc,
+            deform=deform_spec,
+            pre_subdivide=None,
         )
 
     # Preserve YAML declaration order for output nodes
@@ -228,7 +277,14 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             for ctrl in obj.controls.values()
             if ctrl.type == "rotate"
         }
-        p_nodes, local_box = _layout_object_parts(obj_name, obj.parts, part_pivots, smap, roughness, metallic)
+        part_bends = {
+            ctrl.part: ctrl.axis
+            for ctrl in obj.controls.values()
+            if ctrl.type == "bend" and ctrl.axis is not None
+        }
+        p_nodes, local_box = _layout_object_parts(
+            obj_name, obj.parts, part_pivots, part_bends, smap, roughness, metallic
+        )
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
 
@@ -294,6 +350,8 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             geometry={"kind": "group"},
             material=None,
             location=loc,
+            deform={},
+            pre_subdivide=None,
         )
 
     # Emit flat node list in YAML object order: root then its parts

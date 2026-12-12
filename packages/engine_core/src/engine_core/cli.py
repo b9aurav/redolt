@@ -44,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Internal error: {exc}", file=sys.stderr)
         return 2
 
+    for warn in result.warnings:
+        print(warn.format_human(), file=sys.stderr)
+
     if args.command == "compile":
         out_path = Path(args.out) if args.out else cfg_path.with_suffix(".ir.json")
         out_path.write_text(result.ir_json, encoding="utf-8", newline="\n")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from engine_ir import SceneIR
@@ -20,6 +20,7 @@ from .schema import SIZE_WXH_RE, validate_config
 class CompileOutput:
     ir: SceneIR
     ir_json: str
+    warnings: list[Stage1Diagnostic] = field(default_factory=list)
 
 
 def compile_parsed(parsed: ParsedDocument, target: str = "blender") -> CompileOutput:
@@ -51,8 +52,22 @@ def compile_parsed(parsed: ParsedDocument, target: str = "blender") -> CompileOu
     if pivot_diags:
         raise Stage1Error(pivot_diags)
 
+    # Emit W_RIGID_ON_DEFORM warning if a node is rigidly attached to a part with a bend track
+    bent_nodes = {t.target_object for t in tracks if t.channel == "deform.bend.angle"}
+    warnings: list[Stage1Diagnostic] = []
+    for node in layout.nodes:
+        if node.attach is not None and node.attach.get("to") in bent_nodes:
+            warnings.append(
+                Stage1Diagnostic(
+                    "W_RIGID_ON_DEFORM",
+                    f"Node '{node.id}' is rigidly attached to deformed part '{node.attach['to']}' "
+                    "(follows transform, not bend)",
+                    node.src,
+                )
+            )
+
     ir_model, ir_json = emit_ir(resolved, layout, tracks, target=target)
-    return CompileOutput(ir=ir_model, ir_json=ir_json)
+    return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings)
 
 
 def build_timeline_for_compile(spans, layout, fps: int):

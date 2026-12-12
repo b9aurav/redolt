@@ -188,13 +188,15 @@ def _expand_state_entry(
                     (f"scale.{ax}", float(start_val), float(end_val), False)
                     for ax in ("x", "y", "z")
                 ]
+        elif cdef.type == "bend":
+            ch_pairs = [("deform.bend.angle", deg_to_rad(start_val), deg_to_rad(end_val), False)]
         elif cdef.type == "color":
             ch_pairs = [
                 ("material.color.r", start_val[0], end_val[0], False),
                 ("material.color.g", start_val[1], end_val[1], False),
                 ("material.color.b", start_val[2], end_val[2], False),
             ]
-        else:  # pragma: no cover - bend arrives in M5
+        else:  # pragma: no cover
             continue
 
         for ch_name, v0, v1, is_loc_rel in ch_pairs:

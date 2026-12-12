@@ -183,16 +183,9 @@ def resolve_names(
         # Controls and states validation
         ctrl_names = set(obj.controls.keys())
         part_rotate_pivots: dict[str, str] = {}
+        part_bend_axes: dict[str, str] = {}
         for ctrl_name, ctrl in obj.controls.items():
             ctrl_path = f"objects.{obj_name}.controls.{ctrl_name}"
-            if ctrl.type == "bend":
-                diags.append(
-                    Stage1Diagnostic(
-                        "E_NOT_IMPLEMENTED",
-                        "Bend controls are planned for M5",
-                        lookup_source_loc(smap, ctrl_path),
-                    )
-                )
             if ctrl.part not in part_names:
                 hint = suggest_near_match(ctrl.part, part_names)
                 diags.append(
@@ -203,6 +196,18 @@ def resolve_names(
                         hint=hint,
                     )
                 )
+            if ctrl.type == "bend" and ctrl.axis is not None:
+                prev_ax = part_bend_axes.get(ctrl.part)
+                if prev_ax is not None and prev_ax != ctrl.axis:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            f"Part '{obj_name}.{ctrl.part}' has conflicting bend axes '{prev_ax}' and '{ctrl.axis}'",
+                            lookup_source_loc(smap, ctrl_path),
+                        )
+                    )
+                else:
+                    part_bend_axes[ctrl.part] = ctrl.axis
             if ctrl.pivot is not None and ctrl.pivot not in VALID_ANCHORS:
                 hint = suggest_near_match(ctrl.pivot, VALID_ANCHORS)
                 diags.append(
