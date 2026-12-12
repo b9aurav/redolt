@@ -133,6 +133,28 @@ def apply_color_track(obj: Any, trk: dict[str, Any]) -> None:
     _apply_keyframe_easings(fcurve, keys, trk)
 
 
+def apply_bend_track(obj: Any, trk: dict[str, Any]) -> None:
+    """Inserts keyframes for `deform.bend.angle` on the object's `engine_bend` modifier."""
+    src = trk.get("src")
+    keys = trk.get("keys") or []
+    mod = obj.modifiers.get("engine_bend") if hasattr(obj, "modifiers") else None
+    if mod is None:
+        raise EngineBlenderError(
+            "X_BUILD_FAILED",
+            f"Object '{obj.name}' missing 'engine_bend' modifier for deform.bend.angle",
+            src=src,
+        )
+
+    for key in keys:
+        b_frame = ir_frame_to_blender(int(key["frame"]))
+        mod.angle = float(key["value"])
+        mod.keyframe_insert("angle", frame=b_frame)
+
+    data_path = f'modifiers["{mod.name}"].angle'
+    fcurve = find_fcurve(obj.animation_data, data_path, 0)
+    _apply_keyframe_easings(fcurve, keys, trk)
+
+
 def apply_track(obj: Any, trk: dict[str, Any]) -> None:
     """Inserts keyframes for one IR track, configures easing, and verifies key count."""
     src = trk.get("src")
@@ -142,6 +164,10 @@ def apply_track(obj: Any, trk: dict[str, Any]) -> None:
 
     if channel in COLOR_CHANNEL_INDEX:
         apply_color_track(obj, trk)
+        return
+
+    if channel == "deform.bend.angle":
+        apply_bend_track(obj, trk)
         return
 
     if channel not in CHANNEL_DATA_PATHS:

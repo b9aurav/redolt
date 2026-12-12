@@ -235,6 +235,44 @@ def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
         scene.collection.objects.link(floor_obj)
 
 
+def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[str, Any]) -> dict[str, Any]:
+    """Configures pre-subdivision and SimpleDeform BEND modifiers with origin Empties."""
+    import bpy
+
+    bend_origins: dict[str, Any] = {}
+    for node in nodes:
+        nid = node["id"]
+        obj = objects_by_id[nid]
+
+        pre = node.get("pre_subdivide")
+        if pre is not None:
+            sub = obj.modifiers.new("engine_pre_subdivide", "SUBSURF")
+            sub.subdivision_type = pre.get("mode", "SIMPLE")
+            levels = int(pre["levels"])
+            sub.levels = levels
+            sub.render_levels = levels
+
+        bend = (node.get("deform") or {}).get("bend")
+        if bend is not None:
+            piv = bend["pivot"]
+            origin_obj = bpy.data.objects.new(f"{nid}.bend_origin", None)
+            scene.collection.objects.link(origin_obj)
+            origin_obj.parent = obj
+            origin_obj.location = (float(piv[0]), float(piv[1]), float(piv[2]))
+
+            mod = obj.modifiers.new("engine_bend", "SIMPLE_DEFORM")
+            mod.deform_method = "BEND"
+            mod.deform_axis = bend["axis"]
+            mod.origin = origin_obj
+            mod.angle = float(bend.get("angle", 0.0))
+            if bend.get("limit") is not None:
+                lim = bend["limit"]
+                mod.limits = (float(lim[0]), float(lim[1]))
+            bend_origins[nid] = origin_obj
+
+    return bend_origins
+
+
 def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]:
     """Validates envelope and builds the entire Blender scene from `ir`."""
     import bpy
@@ -246,6 +284,7 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]
     configure_scene_basics(target_scene, ir)
     objects_by_id = build_objects(target_scene, ir.get("objects", []))
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
+    bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
     camera_obj = build_camera(target_scene, ir["camera"])
     light_objs = build_lights(target_scene, ir.get("lights", []))
     build_environment(target_scene, ir["environment"])
@@ -274,6 +313,7 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]
         "scene": target_scene,
         "objects": objects_by_id,
         "pivots": pivot_empties,
+        "bend_origins": bend_origins,
         "camera": camera_obj,
         "lights": light_objs,
     }
