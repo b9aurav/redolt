@@ -1,0 +1,243 @@
+"""Headless Blender scene construction from `scene_ir.json`."""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+from .errors import EngineBlenderError
+from .materials import create_material, ensure_node_tree
+from .primitives import ir_frame_to_blender
+from .registry import GEOMETRY_BUILDERS, SUPPORTED_CHANNELS, SUPPORTED_GEOMETRY_KINDS
+from .tracks import apply_track
+
+
+def validate_ir_envelope(ir: dict[str, Any]) -> None:
+    """Performs light Stage 2 checks on IR version, geometry kinds, and track channels."""
+    try:
+        major = int(str(ir.get("ir_version", "0.0.0")).split(".")[0])
+    except (ValueError, IndexError) as exc:
+        raise EngineBlenderError("X_IR_VERSION", f"Invalid ir_version: {ir.get('ir_version')!r}") from exc
+    if major != 0:
+        raise EngineBlenderError("X_IR_VERSION", f"Unsupported IR major version: {major}")
+
+    for obj in ir.get("objects", []):
+        kind = (obj.get("geometry") or {}).get("kind")
+        if kind not in SUPPORTED_GEOMETRY_KINDS:
+            raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=obj.get("src"))
+
+    for trk in ir.get("tracks", []):
+        ch = (trk.get("target") or {}).get("channel")
+        if ch not in SUPPORTED_CHANNELS:
+            raise EngineBlenderError("X_UNKNOWN_CHANNEL", f"Unknown channel: {ch}", src=trk.get("src"))
+
+
+def clear_default_scene(scene: Any) -> None:
+    """Removes default factory-startup objects and orphaned data blocks via `bpy.data`."""
+    import bpy
+
+    for obj in list(scene.objects):
+        bpy.data.objects.remove(obj, do_unlink=True)
+    for collection in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights, bpy.data.materials):
+        for block in list(collection):
+            if block.users == 0:
+                collection.remove(block)
+
+
+def configure_scene_basics(scene: Any, ir: dict[str, Any]) -> None:
+    """Configures units, fps, frame range, and deterministic seed."""
+    seed = int(ir.get("seed", 0))
+    random.seed(seed)
+    if hasattr(scene, "cycles") and hasattr(scene.cycles, "seed"):
+        scene.cycles.seed = seed
+
+    scene.unit_settings.system = "METRIC"
+    scene.unit_settings.scale_length = 1.0
+
+    video = ir["video"]
+    scene.render.fps = int(video["fps"])
+    scene.render.fps_base = 1.0
+
+    out = ir["output"]
+    scene.frame_start = ir_frame_to_blender(int(out["frame_start"]))
+    scene.frame_end = ir_frame_to_blender(int(out["frame_end"]))
+
+
+def _order_nodes_parents_first(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Returns nodes ordered so every parent precedes its children while preserving list order."""
+    by_id = {n["id"]: n for n in nodes}
+    ordered: list[dict[str, Any]] = []
+    visited: set[str] = set()
+
+    def visit(node: dict[str, Any]) -> None:
+        nid = node["id"]
+        if nid in visited:
+            return
+        parent_id = node.get("parent")
+        if parent_id and parent_id in by_id:
+            visit(by_id[parent_id])
+        visited.add(nid)
+        ordered.append(node)
+
+    for n in nodes:
+        visit(n)
+    return ordered
+
+
+def build_objects(scene: Any, nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Creates all IR object nodes in parent-first order with transforms and materials."""
+    created: dict[str, Any] = {}
+    for node in _order_nodes_parents_first(nodes):
+        kind = node["geometry"]["kind"]
+        builder = GEOMETRY_BUILDERS.get(kind)
+        if builder is None:
+            raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=node.get("src"))
+        obj = builder(node)
+        scene.collection.objects.link(obj)
+
+        parent_id = node.get("parent")
+        if parent_id is not None:
+            if parent_id not in created:
+                raise EngineBlenderError(
+                    "X_BUILD_FAILED",
+                    f"Parent '{parent_id}' not found for '{node['id']}'",
+                    src=node.get("src"),
+                )
+            obj.parent = created[parent_id]
+
+        tf = node["transform"]
+        obj.location = tuple(float(v) for v in tf["location"])
+        obj.rotation_mode = tf.get("rotation_order", "XYZ")
+        obj.rotation_euler = tuple(float(v) for v in tf["rotation_euler"])
+        obj.scale = tuple(float(v) for v in tf["scale"])
+
+        mat_spec = node.get("material")
+        if mat_spec is not None and obj.data is not None and hasattr(obj.data, "materials"):
+            mat = create_material(f"{node['id']}_mat", mat_spec)
+            obj.data.materials.append(mat)
+
+        created[node["id"]] = obj
+    return created
+
+
+def build_camera(scene: Any, cam_spec: dict[str, Any]) -> Any:
+    """Creates the static scene camera oriented toward `look_at`."""
+    import bpy
+    import mathutils
+
+    cam_data = bpy.data.cameras.new("engine_camera")
+    cam_data.lens = float(cam_spec["lens_mm"])
+    cam_data.sensor_width = float(cam_spec["sensor_width_mm"])
+
+    cam_obj = bpy.data.objects.new("engine_camera", cam_data)
+    scene.collection.objects.link(cam_obj)
+
+    loc = mathutils.Vector(tuple(float(v) for v in cam_spec["location"]))
+    target = mathutils.Vector(tuple(float(v) for v in cam_spec["look_at"]))
+    direction = target - loc
+
+    cam_obj.location = loc
+    cam_obj.rotation_mode = "XYZ"
+    if direction.length > 1e-8:
+        cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler("XYZ")
+
+    scene.camera = cam_obj
+    return cam_obj
+
+
+def build_lights(scene: Any, lights: list[dict[str, Any]]) -> list[Any]:
+    """Creates all IR lights in the scene."""
+    import bpy
+
+    created: list[Any] = []
+    for idx, spec in enumerate(lights):
+        name = f"engine_light_{idx}_{spec.get('preset', 'light')}"
+        light_data = bpy.data.lights.new(name=name, type=spec["type"])
+        light_data.color = tuple(float(c) for c in spec["color"])
+        light_data.energy = float(spec["energy"])
+
+        light_obj = bpy.data.objects.new(name, light_data)
+        light_obj.rotation_mode = "XYZ"
+        light_obj.rotation_euler = tuple(float(v) for v in spec["rotation_euler"])
+        scene.collection.objects.link(light_obj)
+        created.append(light_obj)
+    return created
+
+
+def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
+    """Configures world background color and optional floor plane at `z = 0`."""
+    import bpy
+
+    world = scene.world
+    if world is None:
+        world = bpy.data.worlds.new("engine_world")
+        scene.world = world
+
+    bg_rgba = tuple(float(c) for c in env_spec["background"])
+    nt = ensure_node_tree(world)
+    if nt is not None:
+        bg_node = nt.nodes.get("Background")
+        if bg_node is None:
+            for node in nt.nodes:
+                if node.type == "BACKGROUND":
+                    bg_node = node
+                    break
+        if bg_node is not None:
+            bg_node.inputs["Color"].default_value = bg_rgba
+            if "Strength" in bg_node.inputs:
+                bg_node.inputs["Strength"].default_value = 1.0
+
+    floor_spec = env_spec.get("floor")
+    if floor_spec is not None:
+        import bmesh
+
+        half = float(floor_spec["size"]) / 2.0
+        bm = bmesh.new()
+        try:
+            v0 = bm.verts.new((-half, -half, 0.0))
+            v1 = bm.verts.new((half, -half, 0.0))
+            v2 = bm.verts.new((half, half, 0.0))
+            v3 = bm.verts.new((-half, half, 0.0))
+            bm.faces.new((v0, v1, v2, v3))
+            floor_mesh = bpy.data.meshes.new("engine_floor_mesh")
+            bm.to_mesh(floor_mesh)
+            floor_mesh.update()
+        finally:
+            bm.free()
+        floor_obj = bpy.data.objects.new("engine_floor", floor_mesh)
+        floor_mat = create_material("engine_floor_mat", {"color": floor_spec["color"], "roughness": 0.5, "metallic": 0.0})
+        floor_obj.data.materials.append(floor_mat)
+        scene.collection.objects.link(floor_obj)
+
+
+def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]:
+    """Validates envelope and builds the entire Blender scene from `ir`."""
+    import bpy
+
+    validate_ir_envelope(ir)
+    target_scene = scene if scene is not None else bpy.context.scene
+
+    clear_default_scene(target_scene)
+    configure_scene_basics(target_scene, ir)
+    objects_by_id = build_objects(target_scene, ir.get("objects", []))
+    camera_obj = build_camera(target_scene, ir["camera"])
+    light_objs = build_lights(target_scene, ir.get("lights", []))
+    build_environment(target_scene, ir["environment"])
+
+    for trk in ir.get("tracks", []):
+        obj_id = trk["target"]["object"]
+        if obj_id not in objects_by_id:
+            raise EngineBlenderError(
+                "X_BUILD_FAILED",
+                f"Track '{trk.get('id')}' targets unknown object '{obj_id}'",
+                src=trk.get("src"),
+            )
+        apply_track(objects_by_id[obj_id], trk)
+
+    target_scene.frame_set(target_scene.frame_start)
+    return {
+        "scene": target_scene,
+        "objects": objects_by_id,
+        "camera": camera_obj,
+        "lights": light_objs,
+    }
