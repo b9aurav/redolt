@@ -120,6 +120,31 @@ def build_objects(scene: Any, nodes: list[dict[str, Any]]) -> dict[str, Any]:
     return created
 
 
+def build_pivot_empties(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[str, Any]) -> dict[str, Any]:
+    """Creates `<id>.pivot` Empties for nodes with non-null local pivots (Section 8.1)."""
+    import bpy
+
+    pivot_empties: dict[str, Any] = {}
+    for node in nodes:
+        piv = node.get("pivot")
+        if piv is None:
+            continue
+        nid = node["id"]
+        obj = objects_by_id[nid]
+        px, py, pz = float(piv[0]), float(piv[1]), float(piv[2])
+
+        pivot_obj = bpy.data.objects.new(f"{nid}.pivot", None)
+        scene.collection.objects.link(pivot_obj)
+        pivot_obj.parent = obj.parent
+        pivot_obj.location = (obj.location[0] + px, obj.location[1] + py, obj.location[2] + pz)
+        pivot_obj.rotation_mode = obj.rotation_mode
+
+        obj.parent = pivot_obj
+        obj.location = (-px, -py, -pz)
+        pivot_empties[nid] = pivot_obj
+    return pivot_empties
+
+
 def build_camera(scene: Any, cam_spec: dict[str, Any]) -> Any:
     """Creates the static scene camera oriented toward `look_at`."""
     import bpy
@@ -220,24 +245,35 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]
     clear_default_scene(target_scene)
     configure_scene_basics(target_scene, ir)
     objects_by_id = build_objects(target_scene, ir.get("objects", []))
+    pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     camera_obj = build_camera(target_scene, ir["camera"])
     light_objs = build_lights(target_scene, ir.get("lights", []))
     build_environment(target_scene, ir["environment"])
 
     for trk in ir.get("tracks", []):
-        obj_id = trk["target"]["object"]
+        target = trk["target"]
+        obj_id = target["object"]
+        channel = target["channel"]
         if obj_id not in objects_by_id:
             raise EngineBlenderError(
                 "X_BUILD_FAILED",
                 f"Track '{trk.get('id')}' targets unknown object '{obj_id}'",
                 src=trk.get("src"),
             )
-        apply_track(objects_by_id[obj_id], trk)
+        if obj_id in pivot_empties and (channel.startswith("location.") or channel.startswith("scale.")):
+            raise EngineBlenderError(
+                "X_BUILD_FAILED",
+                f"Pivoted node '{obj_id}' cannot receive '{channel}' track",
+                src=trk.get("src"),
+            )
+        target_obj = pivot_empties[obj_id] if (obj_id in pivot_empties and channel.startswith("rotation_euler.")) else objects_by_id[obj_id]
+        apply_track(target_obj, trk)
 
     target_scene.frame_set(target_scene.frame_start)
     return {
         "scene": target_scene,
         "objects": objects_by_id,
+        "pivots": pivot_empties,
         "camera": camera_obj,
         "lights": light_objs,
     }

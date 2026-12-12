@@ -18,6 +18,12 @@ CHANNEL_DATA_PATHS: dict[str, tuple[str, int]] = {
     "scale.z": ("scale", 2),
 }
 
+COLOR_CHANNEL_INDEX: dict[str, int] = {
+    "material.color.r": 0,
+    "material.color.g": 1,
+    "material.color.b": 2,
+}
+
 EASING_TO_BLENDER: dict[str, tuple[str, str]] = {
     "linear": ("LINEAR", "AUTO"),
     "step": ("CONSTANT", "AUTO"),
@@ -55,29 +61,18 @@ def find_fcurve(anim_data: Any, data_path: str, index: int):
     return None
 
 
-def apply_track(obj: Any, trk: dict[str, Any]) -> None:
-    """Inserts keyframes for one IR track, configures easing, and verifies key count."""
+def _find_color_fcurve(anim_data: Any, bsdf_name: str, index: int):
+    fcurves = get_action_fcurves(anim_data)
+    if fcurves is None:
+        return None
+    for fc in fcurves:
+        if fc.array_index == index and "default_value" in fc.data_path and bsdf_name in fc.data_path:
+            return fc
+    return None
+
+
+def _apply_keyframe_easings(fcurve: Any, keys: list[dict[str, Any]], trk: dict[str, Any]) -> None:
     src = trk.get("src")
-    target = trk.get("target") or {}
-    channel = target.get("channel")
-    keys = trk.get("keys") or []
-
-    if channel not in CHANNEL_DATA_PATHS:
-        raise EngineBlenderError(
-            "X_UNKNOWN_CHANNEL",
-            f"Channel '{channel}' is not supported by this executor stage",
-            src=src,
-        )
-
-    data_path, array_index = CHANNEL_DATA_PATHS[channel]
-    prop_vec = getattr(obj, data_path)
-
-    for key in keys:
-        b_frame = ir_frame_to_blender(int(key["frame"]))
-        prop_vec[array_index] = float(key["value"])
-        obj.keyframe_insert(data_path=data_path, index=array_index, frame=b_frame)
-
-    fcurve = find_fcurve(obj.animation_data, data_path, array_index)
     if fcurve is None or len(fcurve.keyframe_points) != len(keys):
         actual = 0 if fcurve is None else len(fcurve.keyframe_points)
         raise EngineBlenderError(
@@ -97,3 +92,72 @@ def apply_track(obj: Any, trk: dict[str, Any]) -> None:
         interp, ease_mode = EASING_TO_BLENDER[ir_easing]
         kp.interpolation = interp
         kp.easing = ease_mode
+
+
+def apply_color_track(obj: Any, trk: dict[str, Any]) -> None:
+    """Inserts keyframes for a `material.color.r|g|b` track on `Principled BSDF` Base Color."""
+    src = trk.get("src")
+    channel = (trk.get("target") or {}).get("channel")
+    keys = trk.get("keys") or []
+    rgb_idx = COLOR_CHANNEL_INDEX[channel]
+
+    if obj.data is None or not hasattr(obj.data, "materials") or len(obj.data.materials) == 0:
+        raise EngineBlenderError(
+            "X_BUILD_FAILED",
+            f"Object '{obj.name}' has no material for channel '{channel}'",
+            src=src,
+        )
+    mat = obj.data.materials[0]
+    nt = getattr(mat, "node_tree", None)
+    if nt is None:
+        raise EngineBlenderError("X_BUILD_FAILED", f"Material '{mat.name}' has no node_tree", src=src)
+
+    bsdf = nt.nodes.get("Principled BSDF")
+    if bsdf is None:
+        for node in nt.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                bsdf = node
+                break
+    if bsdf is None:
+        raise EngineBlenderError("X_BUILD_FAILED", f"Material '{mat.name}' missing Principled BSDF", src=src)
+
+    inp = bsdf.inputs["Base Color"]
+    for key in keys:
+        b_frame = ir_frame_to_blender(int(key["frame"]))
+        cur = list(inp.default_value)
+        cur[rgb_idx] = float(key["value"])
+        inp.default_value = tuple(cur)
+        inp.keyframe_insert("default_value", index=rgb_idx, frame=b_frame)
+
+    fcurve = _find_color_fcurve(nt.animation_data, bsdf.name, rgb_idx)
+    _apply_keyframe_easings(fcurve, keys, trk)
+
+
+def apply_track(obj: Any, trk: dict[str, Any]) -> None:
+    """Inserts keyframes for one IR track, configures easing, and verifies key count."""
+    src = trk.get("src")
+    target = trk.get("target") or {}
+    channel = target.get("channel")
+    keys = trk.get("keys") or []
+
+    if channel in COLOR_CHANNEL_INDEX:
+        apply_color_track(obj, trk)
+        return
+
+    if channel not in CHANNEL_DATA_PATHS:
+        raise EngineBlenderError(
+            "X_UNKNOWN_CHANNEL",
+            f"Channel '{channel}' is not supported by this executor stage",
+            src=src,
+        )
+
+    data_path, array_index = CHANNEL_DATA_PATHS[channel]
+    prop_vec = getattr(obj, data_path)
+
+    for key in keys:
+        b_frame = ir_frame_to_blender(int(key["frame"]))
+        prop_vec[array_index] = float(key["value"])
+        obj.keyframe_insert(data_path=data_path, index=array_index, frame=b_frame)
+
+    fcurve = find_fcurve(obj.animation_data, data_path, array_index)
+    _apply_keyframe_easings(fcurve, keys, trk)
