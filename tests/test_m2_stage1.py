@@ -134,13 +134,21 @@ def test_yaml_tags_and_duplicate_keys_rejected() -> None:
         compile_text("video: !evil {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: out.mp4\n")
     assert exc_tag.value.items[0].code == "E_SCHEMA"
 
-    with pytest.raises(Stage1Error) as exc_dup:
+    with pytest.raises(Stage1Error) as exc_dup_id:
         compile_text(
             "video: {length: 2s, fps: 24, size: 640x480, quality: low}\n"
             "objects:\n  a: {parts: {p: {shape: box, size: 1}}}\n  a: {parts: {p: {shape: box, size: 1}}}\n"
             "output: out.mp4\n"
         )
-    assert exc_dup.value.items[0].code == "E_SCHEMA"
+    assert exc_dup_id.value.items[0].code == "E_DUPLICATE_ID"
+
+    with pytest.raises(Stage1Error) as exc_dup_key:
+        compile_text(
+            "video: {length: 2s, fps: 24, fps: 30, size: 640x480, quality: low}\n"
+            "objects: {a: {parts: {p: {shape: box, size: 1}}}}\n"
+            "output: out.mp4\n"
+        )
+    assert exc_dup_key.value.items[0].code == "E_SCHEMA"
 
 
 # ---------------------------------------------------------------------------
@@ -390,6 +398,30 @@ def test_limits_enforced() -> None:
             "output: out.mp4\n"
         )
     assert exc_fr.value.items[0].code == "E_LIMIT"
+
+
+def test_unsupported_by_target_raises_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine_core.emit as emit_mod
+
+    monkeypatch.setattr(
+        emit_mod,
+        "get_capabilities",
+        lambda target="blender": {
+            "geometry_kinds": ["group", "primitive"],
+            "primitive_shapes": ["box"],
+            "channels": ["location.x"],
+            "output_formats": ["mp4"],
+        },
+    )
+    with pytest.raises(Stage1Error) as exc_info:
+        compile_text(
+            "video: {length: 2s, fps: 24, size: 640x480, quality: low}\n"
+            "actions: {lift: {steps: [{at: 0%, up: 0}, {at: 100%, up: 1}]}}\n"
+            "objects: {ball: {parts: {body: {shape: sphere, size: 1}}}}\n"
+            "story: [{object: ball, do: lift, time: 0-1s}]\n"
+            "output: out.mp4\n"
+        )
+    assert [d.code for d in exc_info.value.items] == ["E_UNSUPPORTED_BY_TARGET", "E_UNSUPPORTED_BY_TARGET"]
 
 
 # ---------------------------------------------------------------------------

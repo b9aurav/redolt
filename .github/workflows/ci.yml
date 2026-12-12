@@ -13,5 +13,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e packages/engine_ir -e packages/engine_core pytest
+      - run: '! grep -rnE "^[[:space:]]*(import|from)[[:space:]]+bpy(\b|\.)" packages/engine_ir packages/engine_core'
       - run: python scripts/apply_branding.py --check
       - run: pytest -q

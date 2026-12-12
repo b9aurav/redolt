@@ -85,6 +85,26 @@ def _walk_and_extract(
     return node
 
 
+_ID_MAP_PARENTS = frozenset({"objects", "parts", "actions", "controls", "states"})
+
+
+def _classify_duplicate_key_code(raw_text: str, line0: int, col0: int) -> str:
+    """Returns `E_DUPLICATE_ID` when duplicate key sits directly under an ID mapping."""
+    lines = raw_text.splitlines()
+    for idx in range(min(line0 - 1, len(lines) - 1), -1, -1):
+        line = lines[idx]
+        stripped = line.lstrip(" ")
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(stripped)
+        if indent < col0 and ":" in stripped:
+            parent_key = stripped.split(":", 1)[0].strip().strip("'\"")
+            if parent_key in _ID_MAP_PARENTS:
+                return "E_DUPLICATE_ID"
+            return "E_SCHEMA"
+    return "E_SCHEMA"
+
+
 def parse_config_text(raw_text: str, file_label: str = "video.yaml") -> ParsedDocument:
     """Parses YAML 1.2 or JSON text into a `ParsedDocument` with source locations."""
     raw_bytes = raw_text.encode("utf-8")
@@ -104,7 +124,8 @@ def parse_config_text(raw_text: str, file_label: str = "video.yaml") -> ParsedDo
     except DuplicateKeyError as exc:
         mark = exc.problem_mark
         loc = _make_loc(file_label, mark.line, mark.column, "<root>") if mark else root_loc
-        raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Duplicate key in config: {exc.problem}", loc)]) from exc
+        code = _classify_duplicate_key_code(raw_text, mark.line, mark.column) if mark else "E_SCHEMA"
+        raise Stage1Error([Stage1Diagnostic(code, f"Duplicate key in config: {exc.problem}", loc)]) from exc
     except YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         loc = _make_loc(file_label, mark.line, mark.column, "<root>") if mark else root_loc

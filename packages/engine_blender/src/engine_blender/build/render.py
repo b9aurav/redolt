@@ -8,9 +8,9 @@ from typing import Any
 from .errors import EngineBlenderError
 from .primitives import ir_frame_to_blender
 
-ENGINE_PREFERENCES: dict[str, tuple[str, ...]] = {
-    "fast": ("BLENDER_WORKBENCH", "BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"),
-    "quality": ("CYCLES", "BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"),
+ENGINE_FAMILY_PREFERENCES: dict[str, tuple[str, ...]] = {
+    "fast": ("WORKBENCH", "EEVEE"),
+    "quality": ("CYCLES", "EEVEE"),
 }
 
 
@@ -26,19 +26,21 @@ def resolve_output_target(out_dir: str, rel_path: str) -> str:
 
 
 def resolve_render_engine(scene: Any, abstract_engine: str) -> str:
-    """Maps `fast` / `quality` to an available Blender render engine identifier."""
-    available = [e.identifier for e in scene.render.bl_rna.properties["engine"].enum_items]
-    for candidate in ENGINE_PREFERENCES.get(abstract_engine, ()):
-        if candidate in available:
-            return candidate
+    """Maps `fast` / `quality` to an available Blender render engine at runtime."""
+    enum_items = scene.render.bl_rna.properties["engine"].enum_items
+    available = [(e.identifier, f"{e.identifier} {getattr(e, 'name', '')}".upper()) for e in enum_items]
+    for family in ENGINE_FAMILY_PREFERENCES.get(abstract_engine, ()):
+        for ident, label in available:
+            if family in label:
+                return ident
     if available:
-        return available[0]
+        return available[0][0]
     raise EngineBlenderError("X_BUILD_FAILED", f"No render engines available for '{abstract_engine}'")
 
 
 def apply_render_samples(scene: Any, engine_id: str, samples: int) -> None:
     """Applies sample count to whichever render engine property is active."""
-    if engine_id == "CYCLES" and hasattr(scene, "cycles") and hasattr(scene.cycles, "samples"):
+    if "CYCLES" in engine_id.upper() and hasattr(scene, "cycles") and hasattr(scene.cycles, "samples"):
         scene.cycles.samples = int(samples)
     elif hasattr(scene, "eevee"):
         if hasattr(scene.eevee, "taa_render_samples"):

@@ -29,6 +29,7 @@ from engine_blender.build.render import (
     configure_render_format,
     parse_frame_slice,
     resolve_output_target,
+    resolve_render_engine,
 )
 from engine_blender.build.scene_setup import validate_ir_envelope
 
@@ -159,6 +160,43 @@ def test_encoder_unavailable_guard() -> None:
     with pytest.raises(EngineBlenderError) as exc_info:
         configure_render_format(_FakeScene(), "mp4")
     assert exc_info.value.code == "X_ENCODER_UNAVAILABLE"
+
+
+def test_resolve_render_engine_dynamic_enum_matching() -> None:
+    class _FakeEnumItem:
+        def __init__(self, identifier: str, name: str) -> None:
+            self.identifier = identifier
+            self.name = name
+
+    class _FakeProp:
+        def __init__(self, items: list[tuple[str, str]]) -> None:
+            self.enum_items = [_FakeEnumItem(i, n) for i, n in items]
+
+    class _FakeRNA:
+        def __init__(self, items: list[tuple[str, str]]) -> None:
+            self.properties = {"engine": _FakeProp(items)}
+
+    class _FakeRender:
+        def __init__(self, items: list[tuple[str, str]]) -> None:
+            self.bl_rna = _FakeRNA(items)
+
+    class _FakeScene:
+        def __init__(self, items: list[tuple[str, str]]) -> None:
+            self.render = _FakeRender(items)
+
+    s_all = _FakeScene(
+        [
+            ("BLENDER_EEVEE_NEXT", "EEVEE"),
+            ("BLENDER_WORKBENCH_NEXT", "Workbench"),
+            ("CYCLES_RENDER", "Cycles"),
+        ]
+    )
+    assert resolve_render_engine(s_all, "fast") == "BLENDER_WORKBENCH_NEXT"
+    assert resolve_render_engine(s_all, "quality") == "CYCLES_RENDER"
+
+    s_eevee_only = _FakeScene([("BLENDER_EEVEE", "EEVEE")])
+    assert resolve_render_engine(s_eevee_only, "fast") == "BLENDER_EEVEE"
+    assert resolve_render_engine(s_eevee_only, "quality") == "BLENDER_EEVEE"
 
 
 def test_worker_cli_reports_structured_engine_error(tmp_path: Path) -> None:
