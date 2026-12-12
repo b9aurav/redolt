@@ -1,0 +1,212 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      0.0,
+      -5.883824,
+      2.676566
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      1.1
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.318547,
+      0.520996,
+      0.791298,
+      1.0
+    ],
+    "floor": null
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "door",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "door_swing.yaml",
+        "line": 4,
+        "yaml_path": "objects.door"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          1.0,
+          0.08,
+          2.2
+        ]
+      },
+      "id": "door.panel",
+      "material": {
+        "color": [
+          0.215861,
+          0.215861,
+          0.215861,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "door",
+      "pivot": [
+        -0.5,
+        0.0,
+        0.0
+      ],
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "door_swing.yaml",
+        "line": 6,
+        "yaml_path": "objects.door.parts.panel"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.1
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 720,
+      "samples": 32,
+      "width": 1280
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "door.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 360,
+      "samples": 8,
+      "width": 640
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 0,
+  "source": {
+    "entry": "door_swing.yaml",
+    "sha256": "351a866e87c65d702074db1d59666321ddd0e7ad65985170db2ba777107e233e"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 1.047198
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "door_swing.yaml",
+        "line": 14,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "door.panel"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 720,
+    "width": 1280
+  }
+}

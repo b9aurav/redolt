@@ -1,0 +1,16 @@
+video: {length: 3s, fps: 24, size: 1280x720, quality: low}
+
+objects:
+  door:
+    parts:
+      panel: {shape: box, size: [1, 0.08, 2.2]}
+    controls:
+      swing: {part: panel, type: rotate, axis: z, pivot: left_edge}
+    states:
+      shut: {swing: 0}
+      ajar: {swing: 60}
+
+story:
+  - {object: door, from: shut, to: ajar, time: 0-2s}
+
+output: door.mp4
