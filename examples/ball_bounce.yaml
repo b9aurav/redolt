@@ -1,0 +1,28 @@
+video: {length: 8s, fps: 24, size: 1920x1080, quality: high, seed: 1}
+
+actions:
+  bounce:
+    params: [height, times]
+    repeat: $times
+    steps:
+      - {at: 0%,   up: 0}
+      - {at: 50%,  up: $height, ease: ease_out}
+      - {at: 100%, up: 0,       ease: ease_in}
+
+objects:
+  table:
+    position: center
+    parts:
+      top: {shape: box, size: [2, 1, 0.1], elevation: 0.9, color: "#8B5A2B"}
+  ball:
+    on_top_of: table
+    side: left
+    parts:
+      body: {shape: sphere, size: [0.3, 0.3, 0.3], color: red}
+
+story:
+  - {object: ball, do: "bounce(0.8, 3)", time: 1-5s}
+
+scene: {floor: {color: gray}, background: soft_blue, light: morning}
+camera: {view: front, shot: medium, look_at: table}
+output: video.mp4

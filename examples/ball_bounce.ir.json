@@ -1,0 +1,337 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      0.0,
+      -5.527647,
+      2.581128
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      1.1
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.318547,
+      0.520996,
+      0.791298,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.215861,
+        0.215861,
+        0.215861,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.85,
+        0.7
+      ],
+      "energy": 3.0,
+      "preset": "morning",
+      "rotation_euler": [
+        0.9,
+        0.0,
+        0.6
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "table",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "ball_bounce.yaml",
+        "line": 13,
+        "yaml_path": "objects.table"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.0,
+          1.0,
+          0.1
+        ]
+      },
+      "id": "table.top",
+      "material": {
+        "color": [
+          0.258183,
+          0.102242,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "table",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "ball_bounce.yaml",
+        "line": 16,
+        "yaml_path": "objects.table.parts.top"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.95
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "table"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "ball",
+      "material": null,
+      "parent": "table",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "ball_bounce.yaml",
+        "line": 17,
+        "yaml_path": "objects.ball"
+      },
+      "transform": {
+        "location": [
+          -0.5,
+          0.0,
+          1.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "sphere",
+        "size": [
+          0.3,
+          0.3,
+          0.3
+        ]
+      },
+      "id": "ball.body",
+      "material": {
+        "color": [
+          1.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "ball",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "ball_bounce.yaml",
+        "line": 21,
+        "yaml_path": "objects.ball.parts.body"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.15
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 1080,
+      "samples": 128,
+      "width": 1920
+    },
+    "format": "mp4",
+    "frame_end": 192,
+    "frame_start": 0,
+    "path": "video.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 540,
+      "samples": 16,
+      "width": 960
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 1,
+  "source": {
+    "entry": "ball_bounce.yaml",
+    "sha256": "e6c89fdb85cab182a2308d0cd66897ab3f7d73dcbb34c70d2f35d2d4b8ce875b"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 24,
+          "value": 1.0
+        },
+        {
+          "easing": "ease_in",
+          "frame": 40,
+          "value": 1.8
+        },
+        {
+          "easing": "ease_out",
+          "frame": 56,
+          "value": 1.0
+        },
+        {
+          "easing": "ease_in",
+          "frame": 72,
+          "value": 1.8
+        },
+        {
+          "easing": "ease_out",
+          "frame": 88,
+          "value": 1.0
+        },
+        {
+          "easing": "ease_in",
+          "frame": 104,
+          "value": 1.8
+        },
+        {
+          "easing": "linear",
+          "frame": 120,
+          "value": 1.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "ball_bounce.yaml",
+        "line": 24,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "ball"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 192,
+    "frame_start": 0,
+    "height": 1080,
+    "width": 1920
+  }
+}
