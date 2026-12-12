@@ -1,0 +1,44 @@
+{
+  "target": "blender",
+  "ir_version_major": 0,
+  "geometry_kinds": [
+    "group",
+    "primitive",
+    "asset"
+  ],
+  "primitive_shapes": [
+    "box",
+    "sphere",
+    "cylinder",
+    "cone"
+  ],
+  "channels": [
+    "location.x",
+    "location.y",
+    "location.z",
+    "rotation_euler.x",
+    "rotation_euler.y",
+    "rotation_euler.z",
+    "scale.x",
+    "scale.y",
+    "scale.z",
+    "deform.bend.angle",
+    "material.color.r",
+    "material.color.g",
+    "material.color.b"
+  ],
+  "deform_types": [
+    "bend"
+  ],
+  "attach_modes": [
+    "rigid"
+  ],
+  "engines": [
+    "fast",
+    "quality"
+  ],
+  "output_formats": [
+    "mp4",
+    "png_sequence"
+  ]
+}
