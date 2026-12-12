@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from engine_ir.branding import BRAND
+from engine_ir.branding import BRAND, env
 
 from .compile import compile_file
 from .errors import Stage1Error
@@ -32,8 +32,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cfg_path = Path(args.config)
+    root_override = env("PROJECT_ROOT")
+    project_root = Path(root_override) if root_override else cfg_path.resolve().parent
     try:
-        result = compile_file(cfg_path, project_root=cfg_path.parent)
+        result = compile_file(cfg_path, project_root=project_root)
     except Stage1Error as exc:
         if args.json:
             print(exc.to_json(), file=sys.stderr)

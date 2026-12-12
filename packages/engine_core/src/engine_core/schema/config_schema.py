@@ -313,10 +313,21 @@ def normalize_and_validate_output_path(raw_path: str, fmt: str) -> str:
     return clean
 
 
+class ImportFragmentModel(StrictConfigModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    import_: Optional[Union[str, list[str]]] = Field(default=None, alias="import")
+    actions: dict[Identifier, ActionConfig] = Field(default_factory=dict)
+    objects: dict[Identifier, ObjectConfig] = Field(default_factory=dict)
+
+
 class RootConfigModel(StrictConfigModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    import_: Optional[Union[str, list[str]]] = Field(default=None, alias="import")
     video: VideoConfig
     actions: dict[Identifier, ActionConfig] = Field(default_factory=dict)
-    objects: dict[Identifier, ObjectConfig] = Field(..., min_length=1)
+    objects: dict[Identifier, ObjectConfig] = Field(default_factory=dict)
     story: list[StoryEntryConfig] = Field(default_factory=list)
     scene: SceneSectionConfig = Field(default_factory=SceneSectionConfig)
     camera: CameraConfig = Field(default_factory=CameraConfig)
@@ -331,7 +342,9 @@ class RootConfigModel(StrictConfigModel):
         return OutputObjectConfig(path=clean, format=v.format)
 
     @model_validator(mode="after")
-    def _check_story_time_bounds(self) -> "RootConfigModel":
+    def _check_objects_and_story_bounds(self) -> "RootConfigModel":
+        if not self.objects and not self.import_:
+            raise ValueError("objects must contain at least one object")
         vid_len = float(LENGTH_S_RE.match(self.video.length).group(1))  # type: ignore[union-attr]
         for idx, entry in enumerate(self.story):
             m = TIME_RANGE_RE.match(entry.time)
@@ -366,6 +379,8 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
                 continue
             if s == "from_":
                 s = "from"
+            elif s == "import_":
+                s = "import"
             parts.append(s)
     return ".".join(parts) if parts else "<root>"
 
@@ -389,10 +404,11 @@ def lookup_source_loc(source_map: dict[str, SourceLocation], yaml_path: str) -> 
     return SourceLocation(file=root.file, line=root.line, column=root.column, yaml_path=yaml_path)
 
 
-def validate_config(parsed: ParsedDocument) -> RootConfigModel:
+def validate_config(parsed: ParsedDocument, model_cls: type[BaseModel] = RootConfigModel) -> Any:
     """Validates `parsed.data`, collecting all schema, reserved-key, and range errors."""
     diagnostics: list[Stage1Diagnostic] = []
     data = dict(parsed.data)
+    allowed_keys = TOP_LEVEL_KEYS if model_cls is RootConfigModel else frozenset({"import", "actions", "objects"})
 
     for key in list(data.keys()):
         if key in RESERVED_TOP_KEYS:
@@ -401,13 +417,7 @@ def validate_config(parsed: ParsedDocument) -> RootConfigModel:
                 Stage1Diagnostic("E_RESERVED_KEY", f"Reserved key '{key}' is not supported in v1", loc)
             )
             data.pop(key)
-        elif key == "import":
-            loc = lookup_source_loc(parsed.source_map, key)
-            diagnostics.append(
-                Stage1Diagnostic("E_NOT_IMPLEMENTED", "'import' is planned for M6 and not yet implemented", loc)
-            )
-            data.pop(key)
-        elif key not in TOP_LEVEL_KEYS:
+        elif key not in allowed_keys:
             loc = lookup_source_loc(parsed.source_map, key)
             diagnostics.append(
                 Stage1Diagnostic("E_SCHEMA", f"Unknown top-level key '{key}'", loc)
@@ -415,7 +425,7 @@ def validate_config(parsed: ParsedDocument) -> RootConfigModel:
             data.pop(key)
 
     try:
-        model = RootConfigModel.model_validate(data)
+        model = model_cls.model_validate(data)
     except ValidationError as exc:
         for err in exc.errors():
             msg = str(err.get("msg", "validation error"))

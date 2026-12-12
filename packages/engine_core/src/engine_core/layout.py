@@ -155,12 +155,12 @@ def _layout_object_parts(
     parts: dict[str, PartConfig],
     part_pivots: dict[str, str],
     part_bends: dict[str, str],
+    asset_infos: dict[str, tuple[str, dict[str, Any]]],
     smap: dict[str, SourceLocation],
     default_roughness: float,
     default_metallic: float,
 ) -> tuple[list[LayoutNode], AABB]:
     """Computes local transforms and object-frame AABBs for all parts of one object."""
-    # Topological sort for attach_to inside the object
     ordered_names: list[str] = []
     visited: set[str] = set()
 
@@ -178,80 +178,95 @@ def _layout_object_parts(
         visit(pname)
 
     part_obj_boxes: dict[str, AABB] = {}
+    part_obj_origins: dict[str, tuple[float, float, float]] = {}
     part_nodes_by_name: dict[str, LayoutNode] = {}
 
     for pname in ordered_names:
         part = parts[pname]
-        assert part.shape is not None
-        sx, sy, sz = _part_size_vec(part)
+        part_key = f"{obj_name}.{pname}"
+        part_loc_src = lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}")
         ox, oy = float(part.offset[0]), float(part.offset[1])
         elev = float(part.elevation)
 
+        if part.asset is not None:
+            asset_id, sidecar = asset_infos[part_key]
+            bmin = sidecar["bbox"]["min"]
+            bmax = sidecar["bbox"]["max"]
+            local_box = AABB((float(bmin[0]), float(bmin[1]), float(bmin[2])), (float(bmax[0]), float(bmax[1]), float(bmax[2])))
+            geometry_ir: dict[str, Any] = {"kind": "asset", "asset_id": asset_id}
+            material_ir: dict[str, Any] | None = None
+            pre_subdivide_ir: dict[str, Any] | None = None
+            if pname in part_bends:
+                segs_axis = int(sidecar["segments"][part_bends[pname].lower()])
+                pre_subdivide_ir = compute_pre_subdivide(segs_axis, part_loc_src)
+        else:
+            assert part.shape is not None
+            sx, sy, sz = _part_size_vec(part)
+            local_box = AABB((-sx / 2.0, -sy / 2.0, -sz / 2.0), (sx / 2.0, sy / 2.0, sz / 2.0))
+            segs = int(part.segments) if part.segments is not None else _default_segments(part.shape)
+            if pname in part_bends:
+                min_bend_segs = 32 if part.shape == "sphere" else 16
+                segs = max(segs, min_bend_segs)
+            geometry_ir = {"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs}
+            rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
+            material_ir = {"color": rgba, "roughness": default_roughness, "metallic": default_metallic}
+            pre_subdivide_ir = None
+
+        cx, cy, _cz = local_box.center
         if part.attach_to is not None:
             target_part, anchor_name = part.attach_to.split(".", 1)
             anchor_pt = part_obj_boxes[target_part].anchor(anchor_name)
-            # Part location relative to target_part (whose center is at target_part_box.center)
-            target_center = part_obj_boxes[target_part].center
+            target_origin = part_obj_origins[target_part]
             local_loc = (
-                anchor_pt[0] - target_center[0] + ox,
-                anchor_pt[1] - target_center[1] + oy,
-                anchor_pt[2] - target_center[2] + elev + sz / 2.0,
+                anchor_pt[0] - target_origin[0] + ox - cx,
+                anchor_pt[1] - target_origin[1] + oy - cy,
+                anchor_pt[2] - target_origin[2] + elev - local_box.min_pt[2],
             )
-            obj_center = (
-                anchor_pt[0] + ox,
-                anchor_pt[1] + oy,
-                anchor_pt[2] + elev + sz / 2.0,
+            obj_origin = (
+                anchor_pt[0] + ox - cx,
+                anchor_pt[1] + oy - cy,
+                anchor_pt[2] + elev - local_box.min_pt[2],
             )
             parent_id = f"{obj_name}.{target_part}"
             attach = {"to": parent_id, "anchor": anchor_name, "mode": "rigid"}
         else:
-            local_loc = (ox, oy, elev + sz / 2.0)
-            obj_center = local_loc
+            local_loc = (ox - cx, oy - cy, elev - local_box.min_pt[2])
+            obj_origin = local_loc
             parent_id = obj_name
             attach = None
 
-        part_obj_boxes[pname] = AABB(
-            (obj_center[0] - sx / 2.0, obj_center[1] - sy / 2.0, obj_center[2] - sz / 2.0),
-            (obj_center[0] + sx / 2.0, obj_center[1] + sy / 2.0, obj_center[2] + sz / 2.0),
-        )
-
-        part_loc_src = lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}")
-        rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
-        segs = int(part.segments) if part.segments is not None else _default_segments(part.shape)
+        part_obj_origins[pname] = obj_origin
+        part_obj_boxes[pname] = local_box.translated(obj_origin)
 
         deform_spec: dict[str, Any] = {}
         if pname in part_bends:
-            min_bend_segs = 32 if part.shape == "sphere" else 16
-            segs = max(segs, min_bend_segs)
             deform_spec = {
                 "bend": {
                     "axis": part_bends[pname].upper(),
                     "angle": 0.0,
-                    "pivot": (0.0, 0.0, 0.0),
+                    "pivot": local_box.center,
                 }
             }
 
         pivot_vec: tuple[float, float, float] | None = None
         if pname in part_pivots:
-            local_box = AABB((-sx / 2.0, -sy / 2.0, -sz / 2.0), (sx / 2.0, sy / 2.0, sz / 2.0))
             anchor_local = local_box.anchor(part_pivots[pname])
             if anchor_local != (0.0, 0.0, 0.0):
                 pivot_vec = anchor_local
 
         part_nodes_by_name[pname] = LayoutNode(
-            id=f"{obj_name}.{pname}",
+            id=part_key,
             src=part_loc_src,
             parent=parent_id,
             attach=attach,
             pivot=pivot_vec,
-            geometry={"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs},
-            material={"color": rgba, "roughness": default_roughness, "metallic": default_metallic},
+            geometry=geometry_ir,
+            material=material_ir,
             location=local_loc,
             deform=deform_spec,
-            pre_subdivide=None,
+            pre_subdivide=pre_subdivide_ir,
         )
 
-    # Preserve YAML declaration order for output nodes
     ordered_nodes = [part_nodes_by_name[pname] for pname in parts]
     combined_box = AABB.union(list(part_obj_boxes.values()))
     return ordered_nodes, combined_box
@@ -283,7 +298,14 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             if ctrl.type == "bend" and ctrl.axis is not None
         }
         p_nodes, local_box = _layout_object_parts(
-            obj_name, obj.parts, part_pivots, part_bends, smap, roughness, metallic
+            obj_name,
+            obj.parts,
+            part_pivots,
+            part_bends,
+            resolved.asset_infos,
+            smap,
+            roughness,
+            metallic,
         )
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box

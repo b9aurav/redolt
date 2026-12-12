@@ -23,19 +23,36 @@ class CompileOutput:
     warnings: list[Stage1Diagnostic] = field(default_factory=list)
 
 
-def compile_parsed(parsed: ParsedDocument, target: str = "blender") -> CompileOutput:
+def compile_parsed(
+    parsed: ParsedDocument,
+    target: str = "blender",
+    project_root: Path | None = None,
+    entry_file: Path | None = None,
+) -> CompileOutput:
     """Runs Stage 1 steps 2..8 on a `ParsedDocument`."""
+    root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
     model = validate_config(parsed)
-    parsed_with_imports, assets = resolve_imports(parsed)
-    resolved = resolve_names(model, parsed_with_imports, assets=assets)
+    merged_model, merged_smap, part_base_dirs = resolve_imports(
+        model,
+        parsed,
+        project_root=root_dir,
+        entry_file=entry_file,
+    )
+    resolved = resolve_names(
+        merged_model,
+        parsed,
+        source_map_override=merged_smap,
+        project_root=root_dir,
+        part_base_dirs=part_base_dirs,
+    )
     spans = expand_story(resolved)
 
-    m_size = SIZE_WXH_RE.match(model.video.size)
+    m_size = SIZE_WXH_RE.match(merged_model.video.size)
     assert m_size is not None
     width, height = int(m_size.group(1)), int(m_size.group(2))
 
     layout = compute_layout(resolved, width=width, height=height)
-    tracks = build_timeline_for_compile(spans, layout, model.video.fps)
+    tracks = build_timeline_for_compile(spans, layout, merged_model.video.fps)
 
     # Enforce Section 8.1 pivot restriction: pivoted nodes allow rotation_euler.* (and color), not location/scale
     pivot_diags: list[Stage1Diagnostic] = []
@@ -76,10 +93,16 @@ def build_timeline_for_compile(spans, layout, fps: int):
     return build_timeline(spans, layout, fps)
 
 
-def compile_text(raw_text: str, file_label: str = "video.yaml", target: str = "blender") -> CompileOutput:
+def compile_text(
+    raw_text: str,
+    file_label: str = "video.yaml",
+    target: str = "blender",
+    project_root: str | Path | None = None,
+) -> CompileOutput:
     """Compiles YAML 1.2 / JSON text directly to `SceneIR` and canonical JSON."""
     parsed = parse_config_text(raw_text, file_label=file_label)
-    return compile_parsed(parsed, target=target)
+    root_path = Path(project_root) if project_root is not None else None
+    return compile_parsed(parsed, target=target, project_root=root_path)
 
 
 def compile_file(
@@ -88,5 +111,7 @@ def compile_file(
     target: str = "blender",
 ) -> CompileOutput:
     """Compiles a YAML/JSON file on disk to `SceneIR` and canonical JSON."""
-    parsed = parse_config_file(config_path, project_root=project_root)
-    return compile_parsed(parsed, target=target)
+    cfg_path = Path(config_path)
+    root_path = Path(project_root) if project_root is not None else cfg_path.resolve().parent
+    parsed = parse_config_file(cfg_path, project_root=root_path)
+    return compile_parsed(parsed, target=target, project_root=root_path, entry_file=cfg_path)

@@ -1,8 +1,12 @@
-"""Stage 1 import resolution (M6 stub) and name/reference resolution."""
+"""Stage 1 sandbox, import resolution, sidecar verification, and name resolution."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import hashlib
+import json
+import os
+from pathlib import Path
 import re
 from typing import Any
 
@@ -15,15 +19,25 @@ from .data import (
     round_half_up,
 )
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error, suggest_near_match
-from .parse import ParsedDocument
-from .schema.config_schema import DO_CALL_RE, LENGTH_S_RE, PARAM_REF_RE, RootConfigModel, StoryStateConfig, lookup_source_loc
+from .parse import ParsedDocument, parse_config_file
+from .schema.config_schema import (
+    DO_CALL_RE,
+    LENGTH_S_RE,
+    PARAM_REF_RE,
+    ImportFragmentModel,
+    RootConfigModel,
+    StoryStateConfig,
+    lookup_source_loc,
+    validate_config,
+)
 
 VALID_ANCHORS = frozenset({"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"})
+SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
 
 
 @dataclass(frozen=True)
 class ResolvedConfig:
-    """Validated and reference-checked config paired with source metadata."""
+    """Validated and reference-checked config paired with source metadata and assets."""
 
     model: RootConfigModel
     source_map: dict[str, SourceLocation]
@@ -31,6 +45,7 @@ class ResolvedConfig:
     sha256: str
     assets: list[dict[str, Any]]
     easings_canonical: dict[str, str]
+    asset_infos: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
 
 
 def parse_do_call(do_str: str) -> tuple[str, list[float]]:
@@ -44,9 +59,171 @@ def parse_do_call(do_str: str) -> tuple[str, list[float]]:
     return name, [float(a.strip()) for a in raw_args.split(",")]
 
 
-def resolve_imports(parsed: ParsedDocument) -> tuple[ParsedDocument, list[dict[str, Any]]]:
-    """Resolves `import` entries (implemented in M6; rejected at schema step until then)."""
-    return parsed, []
+def compute_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def resolve_sandboxed_path(
+    raw_path: str,
+    base_dir: Path,
+    project_root: Path,
+    src: SourceLocation,
+) -> Path:
+    """Resolves `raw_path` relative to `base_dir` and guarantees it stays within `project_root`."""
+    if not raw_path or "://" in raw_path:
+        raise Stage1Error([Stage1Diagnostic("E_PATH_ESCAPE", f"Path escapes sandbox or is a URL: {raw_path!r}", src)])
+    norm = raw_path.replace("\\", "/")
+    if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha()):
+        raise Stage1Error([Stage1Diagnostic("E_PATH_ESCAPE", f"Absolute paths are forbidden: {raw_path!r}", src)])
+
+    root_abs = Path(os.path.abspath(project_root))
+    base_abs = Path(os.path.abspath(base_dir))
+    lex_candidate = Path(os.path.normpath(os.path.join(base_abs, norm)))
+    try:
+        lex_candidate.relative_to(root_abs)
+    except ValueError as exc:
+        raise Stage1Error(
+            [Stage1Diagnostic("E_PATH_ESCAPE", f"Path escapes project root: {raw_path!r}", src)]
+        ) from exc
+
+    root_real = project_root.resolve()
+    cand_real = lex_candidate.resolve()
+    try:
+        cand_real.relative_to(root_real)
+    except ValueError as exc:
+        raise Stage1Error(
+            [Stage1Diagnostic("E_PATH_ESCAPE", f"Symlink target escapes project root: {raw_path!r}", src)]
+        ) from exc
+
+    return cand_real
+
+
+def _sanitize_asset_id(stem: str, used_ids: set[str]) -> str:
+    clean = re.sub(r"[^a-z0-9_]", "_", stem.lower())
+    if not clean or not clean[0].isalpha():
+        clean = f"a_{clean}"
+    cand = clean
+    suffix = 2
+    while cand in used_ids:
+        cand = f"{clean}_{suffix}"
+        suffix += 1
+    used_ids.add(cand)
+    return cand
+
+
+def resolve_imports(
+    model: RootConfigModel,
+    parsed: ParsedDocument,
+    project_root: Path,
+    entry_file: Path | None = None,
+) -> tuple[RootConfigModel, dict[str, SourceLocation], dict[str, Path]]:
+    """Loads `import` files recursively, detecting cycles, depth limits, and sandbox escapes."""
+    max_depth = int(get_constants()["limits"]["max_import_depth"])
+    root_real = project_root.resolve()
+    entry_real = entry_file.resolve() if entry_file is not None else (root_real / parsed.entry_name)
+    entry_dir = entry_real.parent
+
+    # Verify entry file itself lies inside project_root when a real file exists
+    if entry_file is not None:
+        try:
+            entry_real.relative_to(root_real)
+        except ValueError as exc:
+            root_loc = lookup_source_loc(parsed.source_map, "<root>")
+            raise Stage1Error(
+                [Stage1Diagnostic("E_PATH_ESCAPE", f"Entry file '{entry_file}' is outside project root", root_loc)]
+            ) from exc
+
+    merged_actions = dict(model.actions)
+    merged_objects = dict(model.objects)
+    merged_smap = dict(parsed.source_map)
+    part_base_dirs: dict[str, Path] = {
+        f"{oname}.{pname}": entry_dir
+        for oname, o in model.objects.items()
+        for pname in o.parts
+    }
+
+    active_stack: list[Path] = [entry_real]
+    loaded_files: set[Path] = {entry_real}
+
+    def _merge_imports(import_spec: str | list[str] | None, cur_dir: Path, cur_smap: dict[str, SourceLocation], depth: int) -> None:
+        if not import_spec:
+            return
+        items = [import_spec] if isinstance(import_spec, str) else list(import_spec)
+        imp_base_loc = lookup_source_loc(cur_smap, "import")
+
+        if depth > max_depth:
+            raise Stage1Error(
+                [Stage1Diagnostic("E_LIMIT", f"Import depth {depth} exceeds limit ({max_depth})", imp_base_loc)]
+            )
+
+        for idx, raw_imp in enumerate(items):
+            imp_loc = lookup_source_loc(
+                cur_smap, f"import[{idx}]" if isinstance(import_spec, list) else "import"
+            )
+            imp_path = resolve_sandboxed_path(raw_imp, cur_dir, root_real, imp_loc)
+            if imp_path in active_stack:
+                raise Stage1Error(
+                    [Stage1Diagnostic("E_IMPORT_CYCLE", f"Cyclic import detected for '{raw_imp}'", imp_loc)]
+                )
+            if not imp_path.is_file():
+                raise Stage1Error(
+                    [Stage1Diagnostic("E_SCHEMA", f"Imported file not found: '{raw_imp}'", imp_loc)]
+                )
+            if imp_path in loaded_files:
+                continue
+
+            sub_parsed = parse_config_file(imp_path, project_root=root_real)
+            sub_model: ImportFragmentModel = validate_config(sub_parsed, model_cls=ImportFragmentModel)
+
+            active_stack.append(imp_path)
+            _merge_imports(sub_model.import_, imp_path.parent, sub_parsed.source_map, depth + 1)
+            active_stack.pop()
+            loaded_files.add(imp_path)
+
+            for act_name, act_def in sub_model.actions.items():
+                if act_name in merged_actions:
+                    raise Stage1Error(
+                        [
+                            Stage1Diagnostic(
+                                "E_DUPLICATE_ID",
+                                f"Duplicate action '{act_name}' from import '{raw_imp}'",
+                                lookup_source_loc(sub_parsed.source_map, f"actions.{act_name}"),
+                            )
+                        ]
+                    )
+                merged_actions[act_name] = act_def
+            for k, loc in sub_parsed.source_map.items():
+                if k.startswith("actions.") or k.startswith("objects."):
+                    merged_smap[k] = loc
+
+            for obj_name, obj_def in sub_model.objects.items():
+                if obj_name in merged_objects:
+                    raise Stage1Error(
+                        [
+                            Stage1Diagnostic(
+                                "E_DUPLICATE_ID",
+                                f"Duplicate object '{obj_name}' from import '{raw_imp}'",
+                                lookup_source_loc(sub_parsed.source_map, f"objects.{obj_name}"),
+                            )
+                        ]
+                    )
+                merged_objects[obj_name] = obj_def
+                for pname in obj_def.parts:
+                    part_base_dirs[f"{obj_name}.{pname}"] = imp_path.parent
+
+    _merge_imports(model.import_, entry_dir, parsed.source_map, depth=1)
+
+    if not merged_objects:
+        raise Stage1Error(
+            [Stage1Diagnostic("E_SCHEMA", "Config must define at least one object", lookup_source_loc(merged_smap, "<root>"))]
+        )
+
+    merged_model = model.model_copy(update={"actions": merged_actions, "objects": merged_objects, "import_": None})
+    return merged_model, merged_smap, part_base_dirs
 
 
 def _check_color(val: str, loc: SourceLocation, colors: dict[str, str], diags: list[Stage1Diagnostic]) -> None:
@@ -83,14 +260,97 @@ def _detect_cycle(edges: dict[str, str | None]) -> str | None:
     return None
 
 
+def _load_and_verify_sidecar(
+    raw_asset: str,
+    base_dir: Path,
+    project_root: Path,
+    loc: SourceLocation,
+    used_asset_ids: set[str],
+    assets_by_key: dict[tuple[str, str], dict[str, Any]],
+) -> tuple[str, dict[str, Any]]:
+    asset_path = resolve_sandboxed_path(raw_asset, base_dir, project_root, loc)
+    if asset_path.suffix.lower() not in SUPPORTED_ASSET_EXTS:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    f"Unsupported asset extension '{asset_path.suffix}' (expected .glb or .blend)",
+                    loc,
+                )
+            ]
+        )
+    if not asset_path.is_file():
+        raise Stage1Error(
+            [Stage1Diagnostic("E_ASSET_MISSING", f"Asset file not found: '{raw_asset}'", loc)]
+        )
+
+    rel_posix = asset_path.relative_to(project_root.resolve()).as_posix()
+    actual_sha = compute_sha256(asset_path)
+
+    sidecar_primary = asset_path.with_suffix(".assetinfo.json")
+    sidecar_alt = Path(f"{asset_path}.assetinfo.json")
+    sidecar_path = sidecar_primary if sidecar_primary.is_file() else (sidecar_alt if sidecar_alt.is_file() else None)
+
+    inspect_cmd = (
+        f"blender --factory-startup -b -P packages/engine_blender/src/engine_blender/tools/inspect_asset.py -- {rel_posix}"
+    )
+    if sidecar_path is None:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_ASSETINFO_MISSING",
+                    f"Missing assetinfo sidecar for '{rel_posix}'",
+                    loc,
+                    hint=f"Run: {inspect_cmd}",
+                )
+            ]
+        )
+
+    try:
+        sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        bbox = sidecar["bbox"]
+        _min, _max = bbox["min"], bbox["max"]
+        if len(_min) != 3 or len(_max) != 3:
+            raise ValueError("bbox must have 3-element min/max")
+        segs = sidecar["segments"]
+        _ = (int(segs["x"]), int(segs["y"]), int(segs["z"]))
+        _ = sidecar["sha256"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise Stage1Error(
+            [Stage1Diagnostic("E_SCHEMA", f"Invalid assetinfo sidecar '{sidecar_path.name}': {exc}", loc)]
+        ) from exc
+
+    if sidecar["sha256"] != actual_sha:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_ASSETINFO_STALE",
+                    f"Assetinfo sidecar '{sidecar_path.name}' sha256 does not match '{rel_posix}'",
+                    loc,
+                    hint=f"Re-run: {inspect_cmd}",
+                )
+            ]
+        )
+
+    key = (rel_posix, actual_sha)
+    if key not in assets_by_key:
+        asset_id = _sanitize_asset_id(asset_path.stem, used_asset_ids)
+        assets_by_key[key] = {"id": asset_id, "path": rel_posix, "sha256": actual_sha}
+    return assets_by_key[key]["id"], sidecar
+
+
 def resolve_names(
     model: RootConfigModel,
     parsed: ParsedDocument,
-    assets: list[dict[str, Any]] | None = None,
+    source_map_override: dict[str, SourceLocation] | None = None,
+    project_root: Path | None = None,
+    part_base_dirs: dict[str, Path] | None = None,
 ) -> ResolvedConfig:
-    """Resolves all object, part, action, parameter, anchor, preset, and color names."""
+    """Resolves all object, part, action, parameter, anchor, preset, color, and asset references."""
     diags: list[Stage1Diagnostic] = []
-    smap = parsed.source_map
+    smap = source_map_override if source_map_override is not None else parsed.source_map
+    root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
+    base_dirs = part_base_dirs or {}
 
     constants = get_constants()
     colors = get_colors_table()
@@ -123,9 +383,13 @@ def resolve_names(
             )
         )
 
-    # Objects, parts, on_top_of, attach_to, colors
+    # Objects, parts, on_top_of, attach_to, colors, assets
     obj_names = set(model.objects.keys())
     on_top_edges: dict[str, str | None] = {}
+    used_asset_ids: set[str] = set()
+    assets_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    asset_infos: dict[str, tuple[str, dict[str, Any]]] = {}
+
     for obj_name, obj in model.objects.items():
         obj_loc = lookup_source_loc(smap, f"objects.{obj_name}")
         on_top_edges[obj_name] = obj.on_top_of
@@ -143,16 +407,24 @@ def resolve_names(
         part_names = set(obj.parts.keys())
         attach_edges: dict[str, str | None] = {}
         for part_name, part in obj.parts.items():
+            part_key = f"{obj_name}.{part_name}"
             part_path = f"objects.{obj_name}.parts.{part_name}"
             if part.asset is not None:
-                diags.append(
-                    Stage1Diagnostic(
-                        "E_NOT_IMPLEMENTED",
-                        "Imported asset parts are planned for M6",
+                try:
+                    aid, sidecar = _load_and_verify_sidecar(
+                        part.asset,
+                        base_dirs.get(part_key, root_dir),
+                        root_dir,
                         lookup_source_loc(smap, f"{part_path}.asset"),
+                        used_asset_ids,
+                        assets_by_key,
                     )
-                )
-            _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
+                    asset_infos[part_key] = (aid, sidecar)
+                except Stage1Error as exc:
+                    diags.extend(exc.items)
+            else:
+                _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
+
             if part.attach_to is not None:
                 target_part, anchor = part.attach_to.split(".", 1)
                 attach_edges[part_name] = target_part
@@ -348,6 +620,7 @@ def resolve_names(
                     )
                 )
             continue
+
         act_name, args = parse_do_call(entry.do)
         do_loc = lookup_source_loc(smap, f"story[{idx}].do")
         if act_name not in model.actions:
@@ -404,6 +677,7 @@ def resolve_names(
         source_map=smap,
         entry_name=parsed.entry_name,
         sha256=parsed.sha256,
-        assets=assets or [],
+        assets=list(assets_by_key.values()),
         easings_canonical=canonical_easings,
+        asset_infos=asset_infos,
     )
