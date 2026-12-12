@@ -179,8 +179,8 @@ output: ../escape.mp4
         assert d.src.column >= 1
 
 
-def test_not_implemented_and_schema_negative_cases() -> None:
-    # import -> E_NOT_IMPLEMENTED
+def test_schema_negative_cases() -> None:
+    # import must be string or list of strings -> E_SCHEMA
     with pytest.raises(Stage1Error) as exc_imp:
         compile_text(
             "video: {length: 2s, fps: 24, size: 640x480, quality: low}\n"
@@ -188,7 +188,7 @@ def test_not_implemented_and_schema_negative_cases() -> None:
             "objects: {a: {parts: {p: {shape: box, size: 1}}}}\n"
             "output: out.mp4\n"
         )
-    assert exc_imp.value.items[0].code == "E_NOT_IMPLEMENTED"
+    assert exc_imp.value.items[0].code == "E_SCHEMA"
 
     # first step with ease -> E_SCHEMA
     with pytest.raises(Stage1Error) as exc_ease:
