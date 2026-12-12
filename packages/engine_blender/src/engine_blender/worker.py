@@ -26,6 +26,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--ir", required=True, help="Path to scene_ir.json")
     p.add_argument("--mode", choices=("preview", "final"), default="preview")
     p.add_argument("--out", default=".", help="Base output directory")
+    p.add_argument("--root", default=None, help="Project root directory for resolving IR asset paths")
     p.add_argument("--frames", default=None, help="Optional inclusive frame slice A-B")
     p.add_argument("--no-render", action="store_true", help="Build scene without rendering")
     return p.parse_args(argv)
@@ -54,8 +55,9 @@ def main() -> int:
         emit_engine_error("X_BUILD_FAILED", "bpy module is unavailable outside Blender runtime")
         return 3
 
+    project_root = os.path.abspath(args.root) if args.root else os.path.dirname(os.path.abspath(args.ir))
     try:
-        built = build_scene_from_ir(ir)
+        built = build_scene_from_ir(ir, project_root=project_root)
         if not args.no_render:
             render_scene(built["scene"], ir, args.mode, args.out, frames_arg=args.frames)
     except EngineBlenderError as exc:

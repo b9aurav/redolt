@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from typing import Any, Callable
+
+from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
 from .primitives import create_primitive_mesh
 
@@ -29,14 +31,14 @@ SUPPORTED_CHANNELS: tuple[str, ...] = (
 )
 
 
-def build_group_object(node: dict[str, Any]):
+def build_group_object(node: dict[str, Any], **_kwargs: Any):
     """Builds an Empty object for an IR `group` node."""
     import bpy
 
     return bpy.data.objects.new(node["id"], None)
 
 
-def build_primitive_object(node: dict[str, Any]):
+def build_primitive_object(node: dict[str, Any], **_kwargs: Any):
     """Builds a Mesh object for an IR `primitive` node."""
     import bpy
 
@@ -51,16 +53,48 @@ def build_primitive_object(node: dict[str, Any]):
     return bpy.data.objects.new(node["id"], mesh)
 
 
-def build_asset_object(node: dict[str, Any]):
-    """Placeholder until M6 asset import is implemented."""
-    raise EngineBlenderError(
-        "X_ASSET_IMPORT_FAILED",
-        f"Asset import is not implemented yet for node '{node['id']}'",
-        src=node.get("src"),
-    )
+def build_asset_object(
+    node: dict[str, Any],
+    *,
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+    scene: Any = None,
+):
+    """Imports an IR `asset` part under one root Empty (Section 9)."""
+    import bpy
+
+    src = node.get("src")
+    asset_id = (node.get("geometry") or {}).get("asset_id")
+    if not assets_by_id or asset_id not in assets_by_id:
+        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown asset_id '{asset_id}'", src=src)
+    if not project_root:
+        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for asset import", src=src)
+
+    asset_entry = assets_by_id[asset_id]
+    asset_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"], src=src)
+    actual_sha = compute_sha256(asset_path)
+    if actual_sha != asset_entry["sha256"]:
+        raise EngineBlenderError(
+            "X_ASSET_IMPORT_FAILED",
+            f"Asset '{asset_entry['path']}' sha256 mismatch against IR",
+            src=src,
+        )
+
+    root_empty = bpy.data.objects.new(node["id"], None)
+    target_col = scene.collection if scene is not None else bpy.context.scene.collection
+    kept, _meshes, _meta = import_asset_objects(asset_path, target_collection=target_col, src=src)
+
+    for imp_obj in kept:
+        if imp_obj.parent is None:
+            world_mat = imp_obj.matrix_world.copy()
+            imp_obj.parent = root_empty
+            imp_obj.matrix_parent_inverse.identity()
+            imp_obj.matrix_basis = world_mat
+
+    return root_empty
 
 
-GEOMETRY_BUILDERS: dict[str, Callable[[dict[str, Any]], Any]] = {
+GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "group": build_group_object,
     "primitive": build_primitive_object,
     "asset": build_asset_object,

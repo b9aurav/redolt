@@ -84,7 +84,12 @@ def _order_nodes_parents_first(nodes: list[dict[str, Any]]) -> list[dict[str, An
     return ordered
 
 
-def build_objects(scene: Any, nodes: list[dict[str, Any]]) -> dict[str, Any]:
+def build_objects(
+    scene: Any,
+    nodes: list[dict[str, Any]],
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+) -> dict[str, Any]:
     """Creates all IR object nodes in parent-first order with transforms and materials."""
     created: dict[str, Any] = {}
     for node in _order_nodes_parents_first(nodes):
@@ -92,7 +97,7 @@ def build_objects(scene: Any, nodes: list[dict[str, Any]]) -> dict[str, Any]:
         builder = GEOMETRY_BUILDERS.get(kind)
         if builder is None:
             raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=node.get("src"))
-        obj = builder(node)
+        obj = builder(node, assets_by_id=assets_by_id, project_root=project_root, scene=scene)
         scene.collection.objects.link(obj)
 
         parent_id = node.get("parent")
@@ -235,24 +240,45 @@ def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
         scene.collection.objects.link(floor_obj)
 
 
+def _collect_own_meshes(obj: Any, ir_object_set: set[Any]) -> list[Any]:
+    """Collects mesh objects belonging to `obj` (itself or asset descendants), stopping at other IR nodes."""
+    if obj.type == "MESH":
+        return [obj]
+    meshes: list[Any] = []
+    stack = list(obj.children)
+    while stack:
+        cur = stack.pop(0)
+        if cur in ir_object_set:
+            continue
+        if cur.type == "MESH":
+            meshes.append(cur)
+        stack.extend(cur.children)
+    return meshes
+
+
 def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[str, Any]) -> dict[str, Any]:
     """Configures pre-subdivision and SimpleDeform BEND modifiers with origin Empties."""
     import bpy
 
+    ir_object_set = set(objects_by_id.values())
     bend_origins: dict[str, Any] = {}
     for node in nodes:
         nid = node["id"]
         obj = objects_by_id[nid]
-
         pre = node.get("pre_subdivide")
-        if pre is not None:
-            sub = obj.modifiers.new("engine_pre_subdivide", "SUBSURF")
-            sub.subdivision_type = pre.get("mode", "SIMPLE")
-            levels = int(pre["levels"])
-            sub.levels = levels
-            sub.render_levels = levels
-
         bend = (node.get("deform") or {}).get("bend")
+        if pre is None and bend is None:
+            continue
+
+        target_meshes = _collect_own_meshes(obj, ir_object_set)
+        if pre is not None:
+            for mesh_obj in target_meshes:
+                sub = mesh_obj.modifiers.new("engine_pre_subdivide", "SUBSURF")
+                sub.subdivision_type = pre.get("mode", "SIMPLE")
+                levels = int(pre["levels"])
+                sub.levels = levels
+                sub.render_levels = levels
+
         if bend is not None:
             piv = bend["pivot"]
             origin_obj = bpy.data.objects.new(f"{nid}.bend_origin", None)
@@ -260,20 +286,21 @@ def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[s
             origin_obj.parent = obj
             origin_obj.location = (float(piv[0]), float(piv[1]), float(piv[2]))
 
-            mod = obj.modifiers.new("engine_bend", "SIMPLE_DEFORM")
-            mod.deform_method = "BEND"
-            mod.deform_axis = bend["axis"]
-            mod.origin = origin_obj
-            mod.angle = float(bend.get("angle", 0.0))
-            if bend.get("limit") is not None:
-                lim = bend["limit"]
-                mod.limits = (float(lim[0]), float(lim[1]))
+            for mesh_obj in target_meshes:
+                mod = mesh_obj.modifiers.new("engine_bend", "SIMPLE_DEFORM")
+                mod.deform_method = "BEND"
+                mod.deform_axis = bend["axis"]
+                mod.origin = origin_obj
+                mod.angle = float(bend.get("angle", 0.0))
+                if bend.get("limit") is not None:
+                    lim = bend["limit"]
+                    mod.limits = (float(lim[0]), float(lim[1]))
             bend_origins[nid] = origin_obj
 
     return bend_origins
 
 
-def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]:
+def build_scene_from_ir(ir: dict[str, Any], scene: Any = None, project_root: str | None = None) -> dict[str, Any]:
     """Validates envelope and builds the entire Blender scene from `ir`."""
     import bpy
 
@@ -282,13 +309,20 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]
 
     clear_default_scene(target_scene)
     configure_scene_basics(target_scene, ir)
-    objects_by_id = build_objects(target_scene, ir.get("objects", []))
+    assets_by_id = {a["id"]: a for a in ir.get("assets", [])}
+    objects_by_id = build_objects(
+        target_scene,
+        ir.get("objects", []),
+        assets_by_id=assets_by_id,
+        project_root=project_root,
+    )
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
     camera_obj = build_camera(target_scene, ir["camera"])
     light_objs = build_lights(target_scene, ir.get("lights", []))
     build_environment(target_scene, ir["environment"])
 
+    ir_object_set = set(objects_by_id.values())
     for trk in ir.get("tracks", []):
         target = trk["target"]
         obj_id = target["object"]
@@ -306,7 +340,7 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None) -> dict[str, Any]
                 src=trk.get("src"),
             )
         target_obj = pivot_empties[obj_id] if (obj_id in pivot_empties and channel.startswith("rotation_euler.")) else objects_by_id[obj_id]
-        apply_track(target_obj, trk)
+        apply_track(target_obj, trk, ir_object_set=ir_object_set)
 
     target_scene.frame_set(target_scene.frame_start)
     return {

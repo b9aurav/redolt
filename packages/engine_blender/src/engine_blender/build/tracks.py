@@ -133,29 +133,50 @@ def apply_color_track(obj: Any, trk: dict[str, Any]) -> None:
     _apply_keyframe_easings(fcurve, keys, trk)
 
 
-def apply_bend_track(obj: Any, trk: dict[str, Any]) -> None:
-    """Inserts keyframes for `deform.bend.angle` on the object's `engine_bend` modifier."""
+def _find_bend_targets(obj: Any, ir_object_set: set[Any] | None = None) -> list[tuple[Any, Any]]:
+    """Returns `(mesh_obj, engine_bend_mod)` pairs for `obj` or its asset mesh children."""
+    if obj.type == "MESH":
+        mod = obj.modifiers.get("engine_bend") if hasattr(obj, "modifiers") else None
+        return [(obj, mod)] if mod is not None else []
+    targets: list[tuple[Any, Any]] = []
+    excluded = ir_object_set or set()
+    stack = list(obj.children)
+    while stack:
+        cur = stack.pop(0)
+        if cur in excluded:
+            continue
+        if cur.type == "MESH":
+            mod = cur.modifiers.get("engine_bend") if hasattr(cur, "modifiers") else None
+            if mod is not None:
+                targets.append((cur, mod))
+        stack.extend(cur.children)
+    return targets
+
+
+def apply_bend_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = None) -> None:
+    """Inserts keyframes for `deform.bend.angle` on `engine_bend` modifiers."""
     src = trk.get("src")
     keys = trk.get("keys") or []
-    mod = obj.modifiers.get("engine_bend") if hasattr(obj, "modifiers") else None
-    if mod is None:
+    targets = _find_bend_targets(obj, ir_object_set=ir_object_set)
+    if not targets:
         raise EngineBlenderError(
             "X_BUILD_FAILED",
             f"Object '{obj.name}' missing 'engine_bend' modifier for deform.bend.angle",
             src=src,
         )
 
-    for key in keys:
-        b_frame = ir_frame_to_blender(int(key["frame"]))
-        mod.angle = float(key["value"])
-        mod.keyframe_insert("angle", frame=b_frame)
+    for mesh_obj, mod in targets:
+        for key in keys:
+            b_frame = ir_frame_to_blender(int(key["frame"]))
+            mod.angle = float(key["value"])
+            mod.keyframe_insert("angle", frame=b_frame)
 
-    data_path = f'modifiers["{mod.name}"].angle'
-    fcurve = find_fcurve(obj.animation_data, data_path, 0)
-    _apply_keyframe_easings(fcurve, keys, trk)
+        data_path = f'modifiers["{mod.name}"].angle'
+        fcurve = find_fcurve(mesh_obj.animation_data, data_path, 0)
+        _apply_keyframe_easings(fcurve, keys, trk)
 
 
-def apply_track(obj: Any, trk: dict[str, Any]) -> None:
+def apply_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = None) -> None:
     """Inserts keyframes for one IR track, configures easing, and verifies key count."""
     src = trk.get("src")
     target = trk.get("target") or {}
@@ -167,7 +188,7 @@ def apply_track(obj: Any, trk: dict[str, Any]) -> None:
         return
 
     if channel == "deform.bend.angle":
-        apply_bend_track(obj, trk)
+        apply_bend_track(obj, trk, ir_object_set=ir_object_set)
         return
 
     if channel not in CHANNEL_DATA_PATHS:
