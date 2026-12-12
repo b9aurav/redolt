@@ -1,0 +1,116 @@
+video: {length: 10s, fps: 24, size: 1920x1080, quality: high, seed: 7}
+
+actions:
+  liftoff:
+    params: [altitude, times]
+    repeat: $times
+    steps:
+      - {at: 0%,   up: 0}
+      - {at: 10%,  up: 0.08,      ease: ease_out}
+      - {at: 18%,  up: 0.03,      ease: ease_in_out}
+      - {at: 100%, up: $altitude, ease: ease_in}
+
+objects:
+  launchpad:
+    position: center
+    parts:
+      base:       {shape: box,      size: [3.8, 2.4, 0.24], elevation: 0.00, color: "#2C3E50"}
+      deck:       {shape: box,      size: [3.2, 1.9, 0.16], elevation: 0.24, color: "#34495E"}
+      blast_ring: {shape: cylinder, size: [1.3, 1.3, 0.12], elevation: 0.40, color: "#1C2833"}
+
+  rocket:
+    on_top_of: launchpad
+    side: center
+    parts:
+      nozzle:        {shape: cone,     size: [0.34, 0.34, 0.26], elevation: 0.00, color: "#212F3C"}
+      engine_skirt:  {shape: cylinder, size: [0.54, 0.54, 0.22], elevation: 0.22, color: "#566573"}
+      lower_stage:   {shape: cylinder, size: [0.58, 0.58, 0.95], elevation: 0.44, color: "#ECF0F1"}
+      band_red:      {shape: cylinder, size: [0.60, 0.60, 0.14], elevation: 1.39, color: "#C0392B"}
+      upper_stage:   {shape: cylinder, size: [0.56, 0.56, 0.65], elevation: 1.53, color: "#F7F9F9"}
+      interstage:    {shape: cylinder, size: [0.46, 0.46, 0.20], elevation: 2.18, color: "#2C3E50"}
+      capsule:       {shape: cylinder, size: [0.44, 0.44, 0.44], elevation: 2.38, color: "#ECF0F1"}
+      viewport_ring: {shape: cylinder, size: [0.46, 0.46, 0.10], elevation: 2.55, color: "#2980B9"}
+      nosecone:      {shape: cone,     size: [0.44, 0.44, 0.52], elevation: 2.82, color: "#E74C3C"}
+      spire:         {shape: cylinder, size: [0.05, 0.05, 0.28], elevation: 3.34, color: "#BDC3C7"}
+
+  gantry:
+    on_top_of: launchpad
+    side: left
+    parts:
+      foot:         {shape: box,      size: [0.56, 0.56, 0.18], elevation: 0.00, color: "#34495E"}
+      lower_tower:  {shape: box,      size: [0.36, 0.36, 1.30], elevation: 0.18, color: "#7F8C8D"}
+      mid_platform: {shape: box,      size: [0.52, 0.52, 0.10], elevation: 1.48, color: "#D35400"}
+      upper_tower:  {shape: box,      size: [0.30, 0.30, 1.20], elevation: 1.58, color: "#95A5A6"}
+      crown:        {shape: box,      size: [0.46, 0.46, 0.12], elevation: 2.78, color: "#D35400"}
+      beacon_pole:  {shape: cylinder, size: [0.05, 0.05, 0.25], elevation: 2.90, color: "#566573"}
+      beacon_light: {shape: sphere,   size: [0.16, 0.16, 0.16], elevation: 3.12, color: "#E74C3C"}
+
+  upper_arm:
+    position: [-0.55, 0.0, 2.95]
+    parts:
+      arm: {shape: box, size: [0.56, 0.12, 0.12], elevation: 0.0, color: "#E67E22"}
+    controls:
+      swing: {part: arm, type: rotate, axis: z, pivot: left_edge}
+    states:
+      locked:    {swing: 0}
+      retracted: {swing: 78}
+
+  lower_arm:
+    position: [-0.55, 0.0, 1.85]
+    parts:
+      arm: {shape: box, size: [0.56, 0.10, 0.10], elevation: 0.0, color: "#F39C12"}
+    controls:
+      swing: {part: arm, type: rotate, axis: z, pivot: left_edge}
+    states:
+      locked:    {swing: 0}
+      retracted: {swing: 85}
+
+  clamp_left:
+    position: [-0.39, 0.0, 0.52]
+    parts:
+      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, color: "#E67E22"}
+    controls:
+      release: {part: jaw, type: rotate, axis: y, pivot: bottom}
+    states:
+      clamped:  {release: 0}
+      released: {release: -45}
+
+  clamp_right:
+    position: [0.39, 0.0, 0.52]
+    parts:
+      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, color: "#E67E22"}
+    controls:
+      release: {part: jaw, type: rotate, axis: y, pivot: bottom}
+    states:
+      clamped:  {release: 0}
+      released: {release: 45}
+
+  comm_mast:
+    on_top_of: launchpad
+    side: right
+    parts:
+      pedestal: {shape: cylinder, size: [0.32, 0.32, 0.25], elevation: 0.00, color: "#34495E"}
+      whip:     {shape: cylinder, size: [0.08, 0.08, 1.85], elevation: 0.25, color: "#F1C40F"}
+    controls:
+      blast_bend: {part: whip, type: bend, axis: y}
+    states:
+      calm:       {blast_bend: 0}
+      blast_peak: {blast_bend: 38}
+      rebound:    {blast_bend: -18}
+
+story:
+  - {object: upper_arm,   from: locked,     to: retracted,  time: 0.5-2.5s}
+  - {object: lower_arm,   from: locked,     to: retracted,  time: 1.2-3.0s}
+  - {object: clamp_left,  from: clamped,    to: released,   time: 3.2-4.2s}
+  - {object: clamp_right, from: clamped,    to: released,   time: 3.2-4.2s}
+  - {object: rocket,      do: "liftoff(10.0, 1)",           time: 3.8-9.5s}
+  - {object: comm_mast,   from: calm,       to: blast_peak, time: 4.0-5.2s}
+  - {object: comm_mast,   from: blast_peak, to: rebound,    time: 5.2-6.4s}
+  - {object: comm_mast,   from: rebound,    to: calm,       time: 6.4-7.8s}
+  - {object: clamp_left,  from: released,   to: clamped,    time: 7.0-9.0s}
+  - {object: clamp_right, from: released,   to: clamped,    time: 7.0-9.0s}
+  - {object: upper_arm,   from: retracted,  to: locked,     time: 7.2-9.5s}
+
+scene: {floor: {color: "#2F3640"}, background: soft_blue, light: morning}
+camera: {view: front, shot: medium, look_at: rocket}
+output: rocket_launch.mp4

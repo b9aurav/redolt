@@ -101,11 +101,12 @@ def build_timeline(
         keys = _compile_span_keys(span, fps, rest_offset)
         grouped.setdefault((span.target_object, span.channel), []).append((span, keys))
 
-    # Merge touching equal-value consecutive tracks on the same channel, or detect overlap conflicts
+    # Merge all non-overlapping spans on the same channel into a single track, or detect overlap conflicts
     merged_tracks: list[tuple[int, CompiledTrack]] = []
     for (obj_id, channel), items in grouped.items():
         items.sort(key=lambda pair: (pair[1][0]["frame"], pair[1][-1]["frame"], pair[0].story_index))
-        cur_span, cur_keys = items[0]
+        cur_span, first_keys = items[0]
+        cur_keys = list(first_keys)
         cur_first_story = cur_span.story_index
 
         for next_span, next_keys in items[1:]:
@@ -134,33 +135,10 @@ def build_timeline(
                 cur_keys[-1]["outgoing_ease"] = next_keys[0]["outgoing_ease"]
                 cur_keys.extend(next_keys[1:])
             else:
-                if len(cur_keys) > max_keys:
-                    diags.append(
-                        Stage1Diagnostic(
-                            "E_LIMIT",
-                            f"Track on '{obj_id}.{channel}' has {len(cur_keys)} keys (limit {max_keys})",
-                            cur_span.src,
-                        )
-                    )
-                cur_keys[-1]["outgoing_ease"] = "linear"
-                merged_tracks.append(
-                    (
-                        cur_first_story,
-                        CompiledTrack(
-                            id="",
-                            src=cur_span.src,
-                            target_object=obj_id,
-                            channel=channel,
-                            keys=[
-                                CompiledKey(frame=k["frame"], value=k["value"], easing=k["outgoing_ease"])
-                                for k in cur_keys
-                            ],
-                        ),
-                    )
-                )
-                cur_span = next_span
-                cur_keys = next_keys
-                cur_first_story = next_span.story_index
+                # Idle gap on the same channel: hold the previous value with "step"
+                # and continue on the same track so each (object, channel) emits one track.
+                cur_keys[-1]["outgoing_ease"] = "step"
+                cur_keys.extend(next_keys)
 
         if len(cur_keys) > max_keys:
             diags.append(

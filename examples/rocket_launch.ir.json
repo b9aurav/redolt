@@ -1,0 +1,2044 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      0.0,
+      -9.047708,
+      4.754326
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      2.33
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.318547,
+      0.520996,
+      0.791298,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.028426,
+        0.036889,
+        0.051269,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.85,
+        0.7
+      ],
+      "energy": 3.0,
+      "preset": "morning",
+      "rotation_euler": [
+        0.9,
+        0.0,
+        0.6
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "launchpad",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 14,
+        "yaml_path": "objects.launchpad"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          3.8,
+          2.4,
+          0.24
+        ]
+      },
+      "id": "launchpad.base",
+      "material": {
+        "color": [
+          0.025187,
+          0.048172,
+          0.08022,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 17,
+        "yaml_path": "objects.launchpad.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.12
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          3.2,
+          1.9,
+          0.16
+        ]
+      },
+      "id": "launchpad.deck",
+      "material": {
+        "color": [
+          0.03434,
+          0.066626,
+          0.111932,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 18,
+        "yaml_path": "objects.launchpad.parts.deck"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.32
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          1.3,
+          1.3,
+          0.12
+        ]
+      },
+      "id": "launchpad.blast_ring",
+      "material": {
+        "color": [
+          0.011612,
+          0.021219,
+          0.033105,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 19,
+        "yaml_path": "objects.launchpad.parts.blast_ring"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.46
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "launchpad"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "rocket",
+      "material": null,
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 21,
+        "yaml_path": "objects.rocket"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.52
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cone",
+        "size": [
+          0.34,
+          0.34,
+          0.26
+        ]
+      },
+      "id": "rocket.nozzle",
+      "material": {
+        "color": [
+          0.015209,
+          0.028426,
+          0.045186,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 25,
+        "yaml_path": "objects.rocket.parts.nozzle"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.13
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.54,
+          0.54,
+          0.22
+        ]
+      },
+      "id": "rocket.engine_skirt",
+      "material": {
+        "color": [
+          0.093059,
+          0.130136,
+          0.171441,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 26,
+        "yaml_path": "objects.rocket.parts.engine_skirt"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.33
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.58,
+          0.58,
+          0.95
+        ]
+      },
+      "id": "rocket.lower_stage",
+      "material": {
+        "color": [
+          0.838799,
+          0.871367,
+          0.879622,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 27,
+        "yaml_path": "objects.rocket.parts.lower_stage"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.915
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.6,
+          0.6,
+          0.14
+        ]
+      },
+      "id": "rocket.band_red",
+      "material": {
+        "color": [
+          0.527115,
+          0.040915,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 28,
+        "yaml_path": "objects.rocket.parts.band_red"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.46
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.56,
+          0.56,
+          0.65
+        ]
+      },
+      "id": "rocket.upper_stage",
+      "material": {
+        "color": [
+          0.930111,
+          0.947307,
+          0.947307,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 29,
+        "yaml_path": "objects.rocket.parts.upper_stage"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.855
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.46,
+          0.46,
+          0.2
+        ]
+      },
+      "id": "rocket.interstage",
+      "material": {
+        "color": [
+          0.025187,
+          0.048172,
+          0.08022,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 30,
+        "yaml_path": "objects.rocket.parts.interstage"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          2.28
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.44,
+          0.44,
+          0.44
+        ]
+      },
+      "id": "rocket.capsule",
+      "material": {
+        "color": [
+          0.838799,
+          0.871367,
+          0.879622,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 31,
+        "yaml_path": "objects.rocket.parts.capsule"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          2.6
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.46,
+          0.46,
+          0.1
+        ]
+      },
+      "id": "rocket.viewport_ring",
+      "material": {
+        "color": [
+          0.022174,
+          0.215861,
+          0.48515,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 32,
+        "yaml_path": "objects.rocket.parts.viewport_ring"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          2.6
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cone",
+        "size": [
+          0.44,
+          0.44,
+          0.52
+        ]
+      },
+      "id": "rocket.nosecone",
+      "material": {
+        "color": [
+          0.799103,
+          0.072272,
+          0.045186,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 33,
+        "yaml_path": "objects.rocket.parts.nosecone"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          3.08
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.05,
+          0.28
+        ]
+      },
+      "id": "rocket.spire",
+      "material": {
+        "color": [
+          0.508881,
+          0.545724,
+          0.571125,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "rocket",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 34,
+        "yaml_path": "objects.rocket.parts.spire"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          3.48
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "launchpad"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "gantry",
+      "material": null,
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 36,
+        "yaml_path": "objects.gantry"
+      },
+      "transform": {
+        "location": [
+          -0.95,
+          0.0,
+          0.52
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.56,
+          0.56,
+          0.18
+        ]
+      },
+      "id": "gantry.foot",
+      "material": {
+        "color": [
+          0.03434,
+          0.066626,
+          0.111932,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 40,
+        "yaml_path": "objects.gantry.parts.foot"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.09
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.36,
+          0.36,
+          1.3
+        ]
+      },
+      "id": "gantry.lower_tower",
+      "material": {
+        "color": [
+          0.212231,
+          0.262251,
+          0.266356,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 41,
+        "yaml_path": "objects.gantry.parts.lower_tower"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.83
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.52,
+          0.52,
+          0.1
+        ]
+      },
+      "id": "gantry.mid_platform",
+      "material": {
+        "color": [
+          0.651406,
+          0.088656,
+          0.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 42,
+        "yaml_path": "objects.gantry.parts.mid_platform"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.53
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.3,
+          0.3,
+          1.2
+        ]
+      },
+      "id": "gantry.upper_tower",
+      "material": {
+        "color": [
+          0.300544,
+          0.376262,
+          0.381326,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 43,
+        "yaml_path": "objects.gantry.parts.upper_tower"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          2.18
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.46,
+          0.46,
+          0.12
+        ]
+      },
+      "id": "gantry.crown",
+      "material": {
+        "color": [
+          0.651406,
+          0.088656,
+          0.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 44,
+        "yaml_path": "objects.gantry.parts.crown"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          2.84
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.05,
+          0.25
+        ]
+      },
+      "id": "gantry.beacon_pole",
+      "material": {
+        "color": [
+          0.093059,
+          0.130136,
+          0.171441,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 45,
+        "yaml_path": "objects.gantry.parts.beacon_pole"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          3.025
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "sphere",
+        "size": [
+          0.16,
+          0.16,
+          0.16
+        ]
+      },
+      "id": "gantry.beacon_light",
+      "material": {
+        "color": [
+          0.799103,
+          0.072272,
+          0.045186,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "gantry",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 46,
+        "yaml_path": "objects.gantry.parts.beacon_light"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          3.2
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "upper_arm",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 48,
+        "yaml_path": "objects.upper_arm"
+      },
+      "transform": {
+        "location": [
+          -0.55,
+          0.0,
+          2.95
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.56,
+          0.12,
+          0.12
+        ]
+      },
+      "id": "upper_arm.arm",
+      "material": {
+        "color": [
+          0.791298,
+          0.208637,
+          0.015996,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "upper_arm",
+      "pivot": [
+        -0.28,
+        0.0,
+        0.0
+      ],
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 51,
+        "yaml_path": "objects.upper_arm.parts.arm"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.06
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "lower_arm",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 58,
+        "yaml_path": "objects.lower_arm"
+      },
+      "transform": {
+        "location": [
+          -0.55,
+          0.0,
+          1.85
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.56,
+          0.1,
+          0.1
+        ]
+      },
+      "id": "lower_arm.arm",
+      "material": {
+        "color": [
+          0.896269,
+          0.332452,
+          0.006049,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lower_arm",
+      "pivot": [
+        -0.28,
+        0.0,
+        0.0
+      ],
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 61,
+        "yaml_path": "objects.lower_arm.parts.arm"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.05
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "clamp_left",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 68,
+        "yaml_path": "objects.clamp_left"
+      },
+      "transform": {
+        "location": [
+          -0.39,
+          0.0,
+          0.52
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.14,
+          0.22,
+          0.52
+        ]
+      },
+      "id": "clamp_left.jaw",
+      "material": {
+        "color": [
+          0.791298,
+          0.208637,
+          0.015996,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "clamp_left",
+      "pivot": [
+        0.0,
+        0.0,
+        -0.26
+      ],
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 71,
+        "yaml_path": "objects.clamp_left.parts.jaw"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.26
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "clamp_right",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 78,
+        "yaml_path": "objects.clamp_right"
+      },
+      "transform": {
+        "location": [
+          0.39,
+          0.0,
+          0.52
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.14,
+          0.22,
+          0.52
+        ]
+      },
+      "id": "clamp_right.jaw",
+      "material": {
+        "color": [
+          0.791298,
+          0.208637,
+          0.015996,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "clamp_right",
+      "pivot": [
+        0.0,
+        0.0,
+        -0.26
+      ],
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 81,
+        "yaml_path": "objects.clamp_right.parts.jaw"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.26
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "launchpad"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "comm_mast",
+      "material": null,
+      "parent": "launchpad",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "rocket_launch.yaml",
+        "line": 88,
+        "yaml_path": "objects.comm_mast"
+      },
+      "transform": {
+        "location": [
+          0.95,
+          0.0,
+          0.52
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.32,
+          0.32,
+          0.25
+        ]
+      },
+      "id": "comm_mast.pedestal",
+      "material": {
+        "color": [
+          0.03434,
+          0.066626,
+          0.111932,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "comm_mast",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 92,
+        "yaml_path": "objects.comm_mast.parts.pedestal"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.125
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "Y",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.08,
+          0.08,
+          1.85
+        ]
+      },
+      "id": "comm_mast.whip",
+      "material": {
+        "color": [
+          0.879622,
+          0.552011,
+          0.004777,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "comm_mast",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "rocket_launch.yaml",
+        "line": 93,
+        "yaml_path": "objects.comm_mast.parts.whip"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.175
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 1080,
+      "samples": 128,
+      "width": 1920
+    },
+    "format": "mp4",
+    "frame_end": 240,
+    "frame_start": 0,
+    "path": "rocket_launch.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 540,
+      "samples": 16,
+      "width": 960
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 7,
+  "source": {
+    "entry": "rocket_launch.yaml",
+    "sha256": "e63dbf4eb869edad07264c0b66af23301b662872c330a6a8f41405de0370bc56"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 12,
+          "value": 0.0
+        },
+        {
+          "easing": "step",
+          "frame": 60,
+          "value": 1.361357
+        },
+        {
+          "easing": "linear",
+          "frame": 173,
+          "value": 1.361357
+        },
+        {
+          "easing": "linear",
+          "frame": 228,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 102,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "upper_arm.arm"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 29,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 1.48353
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 103,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "lower_arm.arm"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 77,
+          "value": 0.0
+        },
+        {
+          "easing": "step",
+          "frame": 101,
+          "value": -0.785398
+        },
+        {
+          "easing": "linear",
+          "frame": 168,
+          "value": -0.785398
+        },
+        {
+          "easing": "linear",
+          "frame": 216,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 104,
+        "yaml_path": "story[2]"
+      },
+      "target": {
+        "channel": "rotation_euler.y",
+        "object": "clamp_left.jaw"
+      }
+    },
+    {
+      "id": "t4",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 77,
+          "value": 0.0
+        },
+        {
+          "easing": "step",
+          "frame": 101,
+          "value": 0.785398
+        },
+        {
+          "easing": "linear",
+          "frame": 168,
+          "value": 0.785398
+        },
+        {
+          "easing": "linear",
+          "frame": 216,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 105,
+        "yaml_path": "story[3]"
+      },
+      "target": {
+        "channel": "rotation_euler.y",
+        "object": "clamp_right.jaw"
+      }
+    },
+    {
+      "id": "t5",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 91,
+          "value": 0.52
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 105,
+          "value": 0.6
+        },
+        {
+          "easing": "ease_in",
+          "frame": 116,
+          "value": 0.55
+        },
+        {
+          "easing": "linear",
+          "frame": 228,
+          "value": 10.52
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 106,
+        "yaml_path": "story[4]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "rocket"
+      }
+    },
+    {
+      "id": "t6",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 96,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 125,
+          "value": 0.663225
+        },
+        {
+          "easing": "linear",
+          "frame": 154,
+          "value": -0.314159
+        },
+        {
+          "easing": "linear",
+          "frame": 187,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "rocket_launch.yaml",
+        "line": 107,
+        "yaml_path": "story[5]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "comm_mast.whip"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 240,
+    "frame_start": 0,
+    "height": 1080,
+    "width": 1920
+  }
+}
