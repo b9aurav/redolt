@@ -45,7 +45,7 @@ requires_blender = pytest.mark.skipif(BLENDER_BIN is None, reason="blender binar
 def _run_blender_expr(expr: str) -> subprocess.CompletedProcess[str]:
     assert BLENDER_BIN is not None
     return subprocess.run(
-        [BLENDER_BIN, "--factory-startup", "-b", "--python-expr", expr],
+        [BLENDER_BIN, "--factory-startup", "-b", "--python-exit-code", "1", "--python-expr", expr],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
