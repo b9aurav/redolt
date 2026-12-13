@@ -1,4 +1,4 @@
-"""CLI entry point for config checking, compilation, preview, and rendering."""
+"""CLI entry point for config checking, compilation, preview, rendering, and IR migration."""
 
 from __future__ import annotations
 
@@ -8,9 +8,10 @@ from pathlib import Path
 import sys
 
 from engine_ir.branding import BRAND, env
+from engine_ir.migrate import IRMigrationError, migrate_ir_file
 
 from .compile import compile_file
-from .errors import Stage1Error
+from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .executor import format_executor_error, run_blender_executor, validate_frames_slice
 
 
@@ -29,7 +30,15 @@ def build_parser() -> argparse.ArgumentParser:
         elif cmd_name in ("preview", "render"):
             p.add_argument("--out", default=None, help="Base output directory (default: project root)")
             p.add_argument("--frames", default=None, help="Inclusive IR frame slice A-B")
+            p.add_argument("--frame", type=int, default=None, help="Single 0-based IR frame N (shortcut for --frames N-N)")
+            p.add_argument("--greybox", action="store_true", help="Render with neutral gray lighting and materials (preview only)")
             p.add_argument("--ir", default=None, help="Optional path to save compiled IR JSON")
+
+    p_mig = sub.add_parser("migrate-ir", help="Upgrade an older scene_ir.json file")
+    p_mig.add_argument("ir_file", help="Path to existing scene_ir.json file")
+    p_mig.add_argument("-o", "--out", default=None, help="Output path (defaults to overwriting input file)")
+    p_mig.add_argument("--to", default="0.2.0", help="Target IR version (default: 0.2.0)")
+    p_mig.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
     return parser
 
 
@@ -37,19 +46,68 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "migrate-ir":
+        src_ir = Path(args.ir_file)
+        dst_ir = Path(args.out) if args.out else src_ir
+        try:
+            written, migrated = migrate_ir_file(src_ir, dst_path=dst_ir, target_version=args.to)
+        except (OSError, json.JSONDecodeError, IRMigrationError) as exc:
+            err = Stage1Error(
+                [
+                    Stage1Diagnostic(
+                        "E_SCHEMA",
+                        str(exc),
+                        SourceLocation(file=str(src_ir), line=1, column=1, yaml_path="<root>"),
+                    )
+                ]
+            )
+            if args.json:
+                print(err.to_json(), file=sys.stderr)
+            else:
+                print(str(err), file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"status": "ok", "ir": str(written), "ir_version": migrated["ir_version"]}, sort_keys=True))
+        else:
+            print(f"Migrated IR -> {written} ({migrated['ir_version']})")
+        return 0
+
     cfg_path = Path(args.config)
     root_override = env("PROJECT_ROOT")
     project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
 
     try:
+        if args.command == "render" and args.greybox:
+            raise Stage1Error(
+                [
+                    Stage1Diagnostic(
+                        "E_SCHEMA",
+                        "--greybox is only supported with 'preview', not 'render'",
+                        SourceLocation(file="<cli>", line=1, column=1, yaml_path="--greybox"),
+                    )
+                ]
+            )
+
         result = compile_file(cfg_path, project_root=project_root)
         frames_arg: str | None = None
-        if args.command in ("preview", "render") and args.frames is not None:
-            frames_arg = validate_frames_slice(
-                args.frames,
-                result.ir.output.frame_start,
-                result.ir.output.frame_end,
-            )
+        if args.command in ("preview", "render"):
+            if args.frame is not None and args.frames is not None:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            "Cannot specify both --frame and --frames",
+                            SourceLocation(file="<cli>", line=1, column=1, yaml_path="--frame"),
+                        )
+                    ]
+                )
+            raw_slice = f"{args.frame}-{args.frame}" if args.frame is not None else args.frames
+            if raw_slice is not None:
+                frames_arg = validate_frames_slice(
+                    raw_slice,
+                    result.ir.output.frame_start,
+                    result.ir.output.frame_end,
+                )
     except Stage1Error as exc:
         if args.json:
             print(exc.to_json(), file=sys.stderr)
@@ -57,7 +115,13 @@ def main(argv: list[str] | None = None) -> int:
             print(str(exc), file=sys.stderr)
         return 1
     except Exception as exc:  # pragma: no cover
-        print(f"Internal error: {exc}", file=sys.stderr)
+        if args.json:
+            print(
+                json.dumps({"code": "E_INTERNAL", "message": str(exc), "src": None, "hint": None}, sort_keys=True),
+                file=sys.stderr,
+            )
+        else:
+            print(f"Internal error: {exc}", file=sys.stderr)
         return 2
 
     if not args.json:
@@ -70,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(
                     {
                         "status": "ok",
+                        "triangles": result.triangle_totals,
                         "warnings": [w.to_dict() for w in result.warnings],
                     },
                     sort_keys=True,
@@ -81,7 +146,16 @@ def main(argv: list[str] | None = None) -> int:
         out_path = Path(args.out) if args.out else cfg_path.with_suffix(".ir.json")
         out_path.write_text(result.ir_json, encoding="utf-8", newline="\n")
         if args.json:
-            print(json.dumps({"status": "ok", "ir": str(out_path)}, sort_keys=True))
+            print(
+                json.dumps(
+                    {
+                        "status": "ok",
+                        "ir": str(out_path),
+                        "warnings": [w.to_dict() for w in result.warnings],
+                    },
+                    sort_keys=True,
+                )
+            )
         else:
             print(f"Wrote {out_path}")
         return 0
@@ -96,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=out_dir,
         project_root=project_root,
         frames=frames_arg,
+        greybox=bool(args.greybox),
         ir_save_path=ir_save,
     )
     if rc != 0:

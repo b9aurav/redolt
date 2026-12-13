@@ -19,4 +19,7 @@ def validate_ir_dict(payload: dict[str, Any]) -> SceneIR:
 
 def dumps_canonical_ir(ir: SceneIR) -> str:
     """Serializes `SceneIR` deterministically with sorted keys and stable formatting."""
-    return json.dumps(ir.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
+    data = ir.model_dump(mode="json")
+    if not data.get("features"):
+        data.pop("features", None)
+    return json.dumps(data, sort_keys=True, indent=2) + "\n"

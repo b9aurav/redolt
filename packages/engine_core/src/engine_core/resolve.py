@@ -127,7 +127,6 @@ def resolve_imports(
     entry_real = entry_file.resolve() if entry_file is not None else (root_real / parsed.entry_name)
     entry_dir = entry_real.parent
 
-    # Verify entry file itself lies inside project_root when a real file exists
     if entry_file is not None:
         try:
             entry_real.relative_to(root_real)
@@ -315,6 +314,9 @@ def _load_and_verify_sidecar(
         segs = sidecar["segments"]
         _ = (int(segs["x"]), int(segs["y"]), int(segs["z"]))
         _ = sidecar["sha256"]
+        if "triangles" in sidecar and sidecar["triangles"] is not None:
+            if isinstance(sidecar["triangles"], bool) or int(sidecar["triangles"]) < 0:
+                raise ValueError("triangles must be a non-negative integer")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise Stage1Error(
             [Stage1Diagnostic("E_SCHEMA", f"Invalid assetinfo sidecar '{sidecar_path.name}': {exc}", loc)]
@@ -359,7 +361,6 @@ def resolve_names(
     canonical_easings.update(easings_raw["aliases"])
     light_presets = get_light_presets()
 
-    # Check limits: total frames and total IR object nodes
     vid_len_s = float(LENGTH_S_RE.match(model.video.length).group(1))  # type: ignore[union-attr]
     total_frames = round_half_up(vid_len_s * model.video.fps) + 1
     max_frames = int(constants["limits"]["max_total_frames"])
@@ -383,7 +384,6 @@ def resolve_names(
             )
         )
 
-    # Objects, parts, on_top_of, attach_to, colors, assets
     obj_names = set(model.objects.keys())
     on_top_edges: dict[str, str | None] = {}
     used_asset_ids: set[str] = set()
@@ -456,6 +456,7 @@ def resolve_names(
         ctrl_names = set(obj.controls.keys())
         part_rotate_pivots: dict[str, str] = {}
         part_bend_axes: dict[str, str] = {}
+        part_bend_pivots: dict[str, str] = {}
         for ctrl_name, ctrl in obj.controls.items():
             ctrl_path = f"objects.{obj_name}.controls.{ctrl_name}"
             if ctrl.part not in part_names:
@@ -490,6 +491,28 @@ def resolve_names(
                         hint=hint,
                     )
                 )
+            elif ctrl.type == "bend":
+                bend_piv = ctrl.pivot or "center"
+                if bend_piv not in ("center", "bottom") or (bend_piv == "bottom" and ctrl.axis not in ("x", "y")):
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_PIVOT_UNSUPPORTED",
+                            f"Bend control '{ctrl_name}' does not support pivot '{bend_piv}' with axis '{ctrl.axis}'",
+                            lookup_source_loc(smap, f"{ctrl_path}.pivot" if ctrl.pivot is not None else ctrl_path),
+                        )
+                    )
+                else:
+                    prev_bend_piv = part_bend_pivots.get(ctrl.part)
+                    if prev_bend_piv is not None and prev_bend_piv != bend_piv:
+                        diags.append(
+                            Stage1Diagnostic(
+                                "E_PIVOT_UNSUPPORTED",
+                                f"Part '{obj_name}.{ctrl.part}' has conflicting bend pivots '{prev_bend_piv}' and '{bend_piv}'",
+                                lookup_source_loc(smap, ctrl_path),
+                            )
+                        )
+                    else:
+                        part_bend_pivots[ctrl.part] = bend_piv
             if ctrl.type == "rotate":
                 piv_name = ctrl.pivot or "center"
                 prev_piv = part_rotate_pivots.get(ctrl.part)
@@ -540,7 +563,7 @@ def resolve_names(
         if cyc_part is not None:
             diags.append(
                 Stage1Diagnostic(
-                    "E_SCHEMA",
+                    "E_ATTACH_CYCLE",
                     f"Cyclic attach_to dependency involving '{obj_name}.{cyc_part}'",
                     obj_loc,
                 )
@@ -550,13 +573,12 @@ def resolve_names(
     if cyc_obj is not None:
         diags.append(
             Stage1Diagnostic(
-                "E_SCHEMA",
+                "E_ATTACH_CYCLE",
                 f"Cyclic on_top_of dependency involving '{cyc_obj}'",
                 lookup_source_loc(smap, f"objects.{cyc_obj}"),
             )
         )
 
-    # Actions: params, easings, color steps
     for act_name, act in model.actions.items():
         param_set = set(act.params)
         if isinstance(act.repeat, str):
@@ -575,12 +597,11 @@ def resolve_names(
                 )
             if step.color is not None:
                 _check_color(step.color, lookup_source_loc(smap, f"{step_path}.color"), colors, diags)
-            for field in ("up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to"):
-                fval = getattr(step, field)
+            for field_name in ("up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to"):
+                fval = getattr(step, field_name)
                 if fval is not None:
-                    _check_param_refs_in_value(fval, param_set, lookup_source_loc(smap, f"{step_path}.{field}"), diags)
+                    _check_param_refs_in_value(fval, param_set, lookup_source_loc(smap, f"{step_path}.{field_name}"), diags)
 
-    # Story entries
     for idx, entry in enumerate(model.story):
         obj_loc = lookup_source_loc(smap, f"story[{idx}].object")
         obj_exists = entry.object in obj_names
@@ -644,7 +665,6 @@ def resolve_names(
                     )
                 )
 
-    # Scene & Camera
     if model.scene.floor is not None:
         _check_color(model.scene.floor.color, lookup_source_loc(smap, "scene.floor.color"), colors, diags)
     _check_color(model.scene.background, lookup_source_loc(smap, "scene.background"), colors, diags)

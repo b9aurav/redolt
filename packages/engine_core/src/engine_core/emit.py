@@ -32,6 +32,18 @@ def emit_ir(
     supported_kinds = set(caps["geometry_kinds"])
     supported_shapes = set(caps["primitive_shapes"])
     supported_formats = set(caps["output_formats"])
+    supported_features = set(caps.get("features", []))
+
+    features: list[str] = []
+    for feat in features:
+        if feat not in supported_features:
+            diags.append(
+                Stage1Diagnostic(
+                    "E_UNSUPPORTED_BY_TARGET",
+                    f"Target '{target}' does not support feature '{feat}'",
+                    lookup_source_loc(smap, "<root>"),
+                )
+            )
 
     for node in layout.nodes:
         kind = node.geometry["kind"]
@@ -75,7 +87,6 @@ def emit_ir(
     if diags:
         raise Stage1Error(diags)
 
-    # Video metadata & render profiles
     vid_len_s = float(LENGTH_S_RE.match(model.video.length).group(1))  # type: ignore[union-attr]
     m_size = SIZE_WXH_RE.match(model.video.size)
     assert m_size is not None
@@ -86,7 +97,6 @@ def emit_ir(
     preview_samples = int(q_preset["preview_samples"])
     final_samples = int(q_preset["final_samples"])
 
-    # Light
     preset_name = model.scene.light
     lp = get_light_presets()[preset_name]
     rx, ry, rz = lp["rotation_euler_deg"]
@@ -98,7 +108,6 @@ def emit_ir(
         "rotation_euler": (deg_to_rad(rx), deg_to_rad(ry), deg_to_rad(rz)),
     }
 
-    # Environment
     bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
     floor_ir: dict[str, Any] | None = None
     if model.scene.floor is not None:
@@ -111,7 +120,8 @@ def emit_ir(
         }
 
     ir_payload: dict[str, Any] = {
-        "ir_version": "0.1.0",
+        "ir_version": "0.1.0" if not features else "0.2.0",
+        "features": features,
         "producer": {"name": "engine-core", "version": "0.1.0"},
         "source": {"entry": resolved.entry_name, "sha256": resolved.sha256},
         "canonical": {

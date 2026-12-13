@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from engine_ir import SceneIR
 
+from .data import get_constants
 from .emit import emit_ir
 from .errors import Stage1Diagnostic, Stage1Error
 from .expand import expand_story
 from .layout import compute_layout
 from .parse import ParsedDocument, parse_config_file, parse_config_text
 from .resolve import resolve_imports, resolve_names
-from .schema import SIZE_WXH_RE, validate_config
+from .schema import SIZE_WXH_RE, lookup_source_loc, validate_config
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class CompileOutput:
     ir: SceneIR
     ir_json: str
     warnings: list[Stage1Diagnostic] = field(default_factory=list)
+    triangle_totals: dict[str, Any] = field(default_factory=dict)
 
 
 def compile_parsed(
@@ -83,8 +86,48 @@ def compile_parsed(
                 )
             )
 
+    # Section 24.2: Heavy asset triangle check (optional `triangles` in sidecar)
+    constants = get_constants()
+    warn_asset_limit = int(constants.get("triangle_warn_asset", 150000))
+    warn_scene_limit = int(constants.get("triangle_warn_scene", 1000000))
+    scene_triangles = 0
+    per_part_triangles: dict[str, int] = {}
+
+    for node in layout.nodes:
+        if node.geometry["kind"] != "asset":
+            continue
+        _, sidecar = resolved.asset_infos[node.id]
+        raw_tris = sidecar.get("triangles")
+        if raw_tris is None:
+            continue
+        levels = int(node.pre_subdivide["levels"]) if node.pre_subdivide is not None else 0
+        eff_tris = int(raw_tris) * (4 ** levels)
+        per_part_triangles[node.id] = eff_tris
+        scene_triangles += eff_tris
+        if eff_tris > warn_asset_limit:
+            warnings.append(
+                Stage1Diagnostic(
+                    "W_HEAVY_ASSET",
+                    f"Asset part '{node.id}' has {eff_tris} triangles (threshold {warn_asset_limit})",
+                    node.src,
+                )
+            )
+
+    if scene_triangles > warn_scene_limit:
+        warnings.append(
+            Stage1Diagnostic(
+                "W_HEAVY_ASSET",
+                f"Scene total of {scene_triangles} asset triangles exceeds threshold {warn_scene_limit}",
+                lookup_source_loc(merged_smap, "objects"),
+            )
+        )
+
+    triangle_totals = {
+        "scene_triangles": scene_triangles,
+        "asset_parts": per_part_triangles,
+    }
     ir_model, ir_json = emit_ir(resolved, layout, tracks, target=target)
-    return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings)
+    return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings, triangle_totals=triangle_totals)
 
 
 def build_timeline_for_compile(spans, layout, fps: int):

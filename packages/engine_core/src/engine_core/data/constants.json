@@ -78,6 +78,8 @@
     "metallic": 0.0
   },
   "floor_size_m": 50.0,
+  "triangle_warn_asset": 150000,
+  "triangle_warn_scene": 1000000,
   "limits": {
     "max_file_size_bytes": 2097152,
     "max_import_depth": 8,

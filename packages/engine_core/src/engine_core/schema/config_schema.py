@@ -39,7 +39,7 @@ PositionWord = Literal["center", "left", "right", "front", "back"]
 SideWord = Literal["left", "right", "front", "back", "center"]
 ShapeName = Literal["box", "sphere", "cylinder", "cone"]
 QualityName = Literal["low", "medium", "high"]
-ViewName = Literal["front", "back", "left", "right", "top"]
+ViewName = Literal["front", "back", "left", "right", "top", "three_quarter"]
 ShotName = Literal["close", "medium", "wide"]
 AxisName = Literal["x", "y", "z"]
 ControlType = Literal["rotate", "bend", "move", "scale", "color"]
@@ -136,8 +136,8 @@ class ControlConfig(StrictConfigModel):
             raise ValueError(f"control of type '{self.type}' requires 'axis'")
         if self.type == "color" and self.axis is not None:
             raise ValueError("control of type 'color' does not allow 'axis'")
-        if self.type != "rotate" and self.pivot is not None:
-            raise ValueError(f"'pivot' is only allowed on 'rotate' controls, not '{self.type}'")
+        if self.type not in ("rotate", "bend") and self.pivot is not None:
+            raise ValueError(f"'pivot' is only allowed on 'rotate' or 'bend' controls, not '{self.type}'")
         return self
 
 
@@ -374,7 +374,6 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
             s = str(elem)
             if s in ("StoryDoConfig", "StoryStateConfig", "str", "OutputObjectConfig"):
                 continue
-            # Skip Discriminator Tag("do"/"state") inserted right after story[i]
             if s in ("do", "state") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
                 continue
             if s == "from_":
@@ -438,7 +437,6 @@ def validate_config(parsed: ParsedDocument, model_cls: type[BaseModel] = RootCon
                     code = tag
                     msg = msg[msg.index("]") + 1 :].strip()
             ypath = _loc_to_yaml_path(tuple(err.get("loc", ())))
-            # Refine yaml_path if message mentions story[idx].time
             if ypath == "<root>" and "story[" in msg:
                 m_idx = re.search(r"story\[(\d+)\]\.time", msg)
                 if m_idx:

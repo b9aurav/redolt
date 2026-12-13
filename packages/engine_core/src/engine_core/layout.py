@@ -17,6 +17,7 @@ VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "back": (0.0, 1.0, 0.0),
     "left": (-1.0, 0.0, 0.0),
     "right": (1.0, 0.0, 0.0),
+    "three_quarter": (0.707107, -0.707107, 0.0),
 }
 
 
@@ -155,6 +156,7 @@ def _layout_object_parts(
     parts: dict[str, PartConfig],
     part_pivots: dict[str, str],
     part_bends: dict[str, str],
+    part_bend_pivots: dict[str, str],
     asset_infos: dict[str, tuple[str, dict[str, Any]]],
     smap: dict[str, SourceLocation],
     default_roughness: float,
@@ -240,13 +242,15 @@ def _layout_object_parts(
 
         deform_spec: dict[str, Any] = {}
         if pname in part_bends:
-            deform_spec = {
-                "bend": {
-                    "axis": part_bends[pname].upper(),
-                    "angle": 0.0,
-                    "pivot": local_box.center,
-                }
+            bend_pivot_name = part_bend_pivots.get(pname, "center")
+            bend_entry: dict[str, Any] = {
+                "axis": part_bends[pname].upper(),
+                "angle": 0.0,
+                "pivot": local_box.anchor(bend_pivot_name),
             }
+            if bend_pivot_name == "bottom":
+                bend_entry["limit"] = (0.0, 1.0)
+            deform_spec = {"bend": bend_entry}
 
         pivot_vec: tuple[float, float, float] | None = None
         if pname in part_pivots:
@@ -267,7 +271,7 @@ def _layout_object_parts(
             pre_subdivide=pre_subdivide_ir,
         )
 
-    ordered_nodes = [part_nodes_by_name[pname] for pname in parts]
+    ordered_nodes = [part_nodes_by_name[pname] for pname in ordered_names]
     combined_box = AABB.union(list(part_obj_boxes.values()))
     return ordered_nodes, combined_box
 
@@ -283,7 +287,6 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     roughness = float(def_mat["roughness"])
     metallic = float(def_mat["metallic"])
 
-    # Build part layouts and local AABBs for every object first
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
     for obj_name, obj in model.objects.items():
@@ -297,11 +300,17 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             for ctrl in obj.controls.values()
             if ctrl.type == "bend" and ctrl.axis is not None
         }
+        part_bend_pivots = {
+            ctrl.part: (ctrl.pivot or "center")
+            for ctrl in obj.controls.values()
+            if ctrl.type == "bend"
+        }
         p_nodes, local_box = _layout_object_parts(
             obj_name,
             obj.parts,
             part_pivots,
             part_bends,
+            part_bend_pivots,
             resolved.asset_infos,
             smap,
             roughness,
@@ -376,11 +385,11 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             pre_subdivide=None,
         )
 
-    # Emit flat node list in YAML object order: root then its parts
+    # Emit flat node list in topological order (parents first): root then its parts
     flat_nodes: list[LayoutNode] = []
     node_locations: dict[str, tuple[float, float, float]] = {}
     node_pivots: dict[str, tuple[float, float, float] | None] = {}
-    for oname in model.objects:
+    for oname in ordered_objs:
         rnode = root_nodes[oname]
         flat_nodes.append(rnode)
         node_locations[rnode.id] = rnode.location
@@ -404,7 +413,6 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
         radius = default_radius_m
     else:
         if isinstance(look_at_cfg, str):
-            # Target object + everything attached to it directly or indirectly
             included = {look_at_cfg}
             changed = True
             while changed:

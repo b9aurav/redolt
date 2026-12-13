@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -100,6 +99,7 @@ def run_blender_executor(
     out_dir: Path,
     project_root: Path,
     frames: str | None = None,
+    greybox: bool = False,
     ir_save_path: Path | None = None,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
     """Invokes Stage 2 `worker.py` in a headless Blender subprocess (list args only)."""
@@ -125,12 +125,12 @@ def run_blender_executor(
     if ir_save_path is not None:
         ir_save_path.parent.mkdir(parents=True, exist_ok=True)
         ir_save_path.write_text(ir_json, encoding="utf-8", newline="\n")
-        return _exec_worker(blender_bin, worker_path, ir_save_path, mode, out_dir, project_root, frames)
+        return _exec_worker(blender_bin, worker_path, ir_save_path, mode, out_dir, project_root, frames, greybox)
 
     with tempfile.TemporaryDirectory(prefix="engine_ir_") as tmp_dir:
         tmp_ir = Path(tmp_dir) / "scene_ir.json"
         tmp_ir.write_text(ir_json, encoding="utf-8", newline="\n")
-        return _exec_worker(blender_bin, worker_path, tmp_ir, mode, out_dir, project_root, frames)
+        return _exec_worker(blender_bin, worker_path, tmp_ir, mode, out_dir, project_root, frames, greybox)
 
 
 def _exec_worker(
@@ -141,6 +141,7 @@ def _exec_worker(
     out_dir: Path,
     project_root: Path,
     frames: str | None,
+    greybox: bool = False,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
     cmd: list[str] = [
         blender_bin,
@@ -160,6 +161,8 @@ def _exec_worker(
     ]
     if frames is not None:
         cmd.extend(["--frames", frames])
+    if greybox:
+        cmd.append("--greybox")
 
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode == 0:

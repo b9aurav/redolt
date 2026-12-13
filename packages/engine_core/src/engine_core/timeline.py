@@ -49,9 +49,24 @@ def _compile_span_keys(span: ExpandedSpan, fps: int, rest_offset: float) -> list
 
     raw_keys: list[dict[str, Any]] = []
     for k, rep_pts in enumerate(span.repeats):
+        rep_len_frames = round_half_up((k + 1) * duration_f / repeat) - round_half_up(k * duration_f / repeat)
         rep_keys: list[dict[str, Any]] = []
         for pt in rep_pts:
             frame = start_f + round_half_up((k + pt.fraction) * duration_f / repeat)
+            if rep_keys and frame <= rep_keys[-1]["frame"]:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_TIME_RANGE",
+                            f"Sub-frame steps on '{span.target_object}.{span.channel}' collide at frame {frame}",
+                            span.src,
+                            hint=(
+                                f"Target '{span.target_object}.{span.channel}' has repeat length "
+                                f"{rep_len_frames} frame(s) for {len(rep_pts)} steps"
+                            ),
+                        )
+                    ]
+                )
             rep_keys.append(
                 {
                     "frame": frame,
@@ -60,11 +75,9 @@ def _compile_span_keys(span: ExpandedSpan, fps: int, rest_offset: float) -> list
                     "outgoing_ease": "linear",
                 }
             )
-        # Shift arriving_ease of step i to outgoing_ease of step i - 1
         for i in range(1, len(rep_keys)):
             rep_keys[i - 1]["outgoing_ease"] = rep_keys[i]["arriving_ease"]
 
-        # Merge boundary key if last key of repeat k-1 and first key of repeat k share frame & value
         if raw_keys and rep_keys and raw_keys[-1]["frame"] == rep_keys[0]["frame"]:
             if raw_keys[-1]["value"] == rep_keys[0]["value"]:
                 raw_keys[-1]["outgoing_ease"] = rep_keys[0]["outgoing_ease"]
@@ -94,14 +107,12 @@ def build_timeline(
     max_keys = int(get_constants()["limits"]["max_keys_per_track"])
     diags: list[Stage1Diagnostic] = []
 
-    # Group spans by (target_object, channel) preserving story chronological order
     grouped: dict[tuple[str, str], list[tuple[ExpandedSpan, list[dict[str, Any]]]]] = {}
     for span in spans:
         rest_offset = _rest_offset_for_span(span, layout)
         keys = _compile_span_keys(span, fps, rest_offset)
         grouped.setdefault((span.target_object, span.channel), []).append((span, keys))
 
-    # Merge all non-overlapping spans on the same channel into a single track, or detect overlap conflicts
     merged_tracks: list[tuple[int, CompiledTrack]] = []
     for (obj_id, channel), items in grouped.items():
         items.sort(key=lambda pair: (pair[1][0]["frame"], pair[1][-1]["frame"], pair[0].story_index))
@@ -131,12 +142,9 @@ def build_timeline(
                         )
                     )
                     continue
-                # Merge touching key, preserving outgoing easing of the second segment
                 cur_keys[-1]["outgoing_ease"] = next_keys[0]["outgoing_ease"]
                 cur_keys.extend(next_keys[1:])
             else:
-                # Idle gap on the same channel: hold the previous value with "step"
-                # and continue on the same track so each (object, channel) emits one track.
                 cur_keys[-1]["outgoing_ease"] = "step"
                 cur_keys.extend(next_keys)
 

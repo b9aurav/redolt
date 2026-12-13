@@ -1,0 +1,2756 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      0.0,
+      -16.89348,
+      4.696594
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.17
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.423268,
+      0.672443,
+      0.879622,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.01096,
+        0.019382,
+        0.030713,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.85,
+        0.7
+      ],
+      "energy": 3.0,
+      "preset": "morning",
+      "rotation_euler": [
+        0.9,
+        0.0,
+        0.6
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "courtyard",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 14,
+        "yaml_path": "objects.courtyard"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          5.8,
+          3.8,
+          0.16
+        ]
+      },
+      "id": "courtyard.pond_frame",
+      "material": {
+        "color": [
+          0.025187,
+          0.048172,
+          0.08022,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "courtyard",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 17,
+        "yaml_path": "objects.courtyard.parts.pond_frame"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.08
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          5.4,
+          3.4,
+          0.04
+        ]
+      },
+      "id": "courtyard.water",
+      "material": {
+        "color": [
+          0.007499,
+          0.056128,
+          0.116971,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "courtyard",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 18,
+        "yaml_path": "objects.courtyard.parts.water"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.16
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          3.4,
+          2.2,
+          0.12
+        ]
+      },
+      "id": "courtyard.island_stone",
+      "material": {
+        "color": [
+          0.093059,
+          0.130136,
+          0.171441,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "courtyard",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 19,
+        "yaml_path": "objects.courtyard.parts.island_stone"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.22
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          3.1,
+          1.9,
+          0.06
+        ]
+      },
+      "id": "courtyard.moss",
+      "material": {
+        "color": [
+          0.048172,
+          0.147027,
+          0.064803,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "courtyard",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 20,
+        "yaml_path": "objects.courtyard.parts.moss"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.31
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "torii_left",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 23,
+        "yaml_path": "objects.torii_left"
+      },
+      "transform": {
+        "location": [
+          -0.85,
+          0.15,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.24,
+          0.24,
+          0.18
+        ]
+      },
+      "id": "torii_left.base",
+      "material": {
+        "color": [
+          0.011612,
+          0.021219,
+          0.033105,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_left",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 26,
+        "yaml_path": "objects.torii_left.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.09
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.16,
+          0.16,
+          1.85
+        ]
+      },
+      "id": "torii_left.shaft",
+      "material": {
+        "color": [
+          0.527115,
+          0.040915,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_left",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 27,
+        "yaml_path": "objects.torii_left.parts.shaft"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.105
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "torii_right",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 29,
+        "yaml_path": "objects.torii_right"
+      },
+      "transform": {
+        "location": [
+          0.85,
+          0.15,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.24,
+          0.24,
+          0.18
+        ]
+      },
+      "id": "torii_right.base",
+      "material": {
+        "color": [
+          0.011612,
+          0.021219,
+          0.033105,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_right",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 32,
+        "yaml_path": "objects.torii_right.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.09
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.16,
+          0.16,
+          1.85
+        ]
+      },
+      "id": "torii_right.shaft",
+      "material": {
+        "color": [
+          0.527115,
+          0.040915,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_right",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 33,
+        "yaml_path": "objects.torii_right.parts.shaft"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.105
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "torii_beams",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 35,
+        "yaml_path": "objects.torii_beams"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.15,
+          1.95
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.25,
+          0.1,
+          0.12
+        ]
+      },
+      "id": "torii_beams.nuki",
+      "material": {
+        "color": [
+          0.527115,
+          0.040915,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_beams",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 38,
+        "yaml_path": "objects.torii_beams.parts.nuki"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.06
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.24,
+          0.14,
+          0.28
+        ]
+      },
+      "id": "torii_beams.plaque",
+      "material": {
+        "color": [
+          0.011612,
+          0.021219,
+          0.033105,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_beams",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 39,
+        "yaml_path": "objects.torii_beams.parts.plaque"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.26
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.45,
+          0.18,
+          0.12
+        ]
+      },
+      "id": "torii_beams.shimaki",
+      "material": {
+        "color": [
+          0.527115,
+          0.040915,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_beams",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 40,
+        "yaml_path": "objects.torii_beams.parts.shimaki"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.44
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.75,
+          0.24,
+          0.1
+        ]
+      },
+      "id": "torii_beams.kasagi",
+      "material": {
+        "color": [
+          0.011612,
+          0.021219,
+          0.033105,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "torii_beams",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 41,
+        "yaml_path": "objects.torii_beams.parts.kasagi"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.55
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "stone_lantern",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 44,
+        "yaml_path": "objects.stone_lantern"
+      },
+      "transform": {
+        "location": [
+          -1.95,
+          -0.35,
+          0.18
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.68,
+          0.68,
+          0.16
+        ]
+      },
+      "id": "stone_lantern.plinth",
+      "material": {
+        "color": [
+          0.093059,
+          0.130136,
+          0.171441,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 47,
+        "yaml_path": "objects.stone_lantern.parts.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.08
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.42,
+          0.42,
+          0.14
+        ]
+      },
+      "id": "stone_lantern.pedestal",
+      "material": {
+        "color": [
+          0.212231,
+          0.262251,
+          0.266356,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 48,
+        "yaml_path": "objects.stone_lantern.parts.pedestal"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.23
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.18,
+          0.18,
+          0.68
+        ]
+      },
+      "id": "stone_lantern.post",
+      "material": {
+        "color": [
+          0.300544,
+          0.376262,
+          0.381326,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 49,
+        "yaml_path": "objects.stone_lantern.parts.post"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.64
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.48,
+          0.48,
+          0.1
+        ]
+      },
+      "id": "stone_lantern.platform",
+      "material": {
+        "color": [
+          0.212231,
+          0.262251,
+          0.266356,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 50,
+        "yaml_path": "objects.stone_lantern.parts.platform"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.03
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.28,
+          0.28,
+          0.3
+        ]
+      },
+      "id": "stone_lantern.glow_core",
+      "material": {
+        "color": [
+          0.904661,
+          0.630757,
+          0.049707,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 51,
+        "yaml_path": "objects.stone_lantern.parts.glow_core"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.23
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cone",
+        "size": [
+          0.78,
+          0.78,
+          0.3
+        ]
+      },
+      "id": "stone_lantern.roof",
+      "material": {
+        "color": [
+          0.093059,
+          0.130136,
+          0.171441,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 52,
+        "yaml_path": "objects.stone_lantern.parts.roof"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.53
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "sphere",
+        "size": [
+          0.12,
+          0.12,
+          0.12
+        ]
+      },
+      "id": "stone_lantern.finial",
+      "material": {
+        "color": [
+          0.212231,
+          0.262251,
+          0.266356,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "stone_lantern",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 53,
+        "yaml_path": "objects.stone_lantern.parts.finial"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.72
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "fountain_base",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 56,
+        "yaml_path": "objects.fountain_base"
+      },
+      "transform": {
+        "location": [
+          1.65,
+          -0.55,
+          0.18
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.72,
+          0.72,
+          0.16
+        ]
+      },
+      "id": "fountain_base.basin",
+      "material": {
+        "color": [
+          0.074214,
+          0.093059,
+          0.093059,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "fountain_base",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 59,
+        "yaml_path": "objects.fountain_base.parts.basin"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.08
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.58,
+          0.58,
+          0.04
+        ]
+      },
+      "id": "fountain_base.water_fill",
+      "material": {
+        "color": [
+          0.022174,
+          0.215861,
+          0.48515,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "fountain_base",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 60,
+        "yaml_path": "objects.fountain_base.parts.water_fill"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.16
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.08,
+          0.08,
+          0.62
+        ]
+      },
+      "id": "fountain_base.post",
+      "material": {
+        "color": [
+          0.109462,
+          0.051269,
+          0.038204,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "fountain_base",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 61,
+        "yaml_path": "objects.fountain_base.parts.post"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.47
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "fountain_arm",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 63,
+        "yaml_path": "objects.fountain_arm"
+      },
+      "transform": {
+        "location": [
+          1.65,
+          -0.55,
+          0.8
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.8,
+          0.1,
+          0.1
+        ]
+      },
+      "id": "fountain_arm.tube",
+      "material": {
+        "color": [
+          0.205079,
+          0.337164,
+          0.084376,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "fountain_arm",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 66,
+        "yaml_path": "objects.fountain_arm.parts.tube"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.05
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "bamboo_1",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 74,
+        "yaml_path": "objects.bamboo_1"
+      },
+      "transform": {
+        "location": [
+          1.5,
+          0.85,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "Y",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.09,
+          0.09,
+          2.55
+        ]
+      },
+      "id": "bamboo_1.stalk",
+      "material": {
+        "color": [
+          0.012983,
+          0.23074,
+          0.066626,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "bamboo_1",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 77,
+        "yaml_path": "objects.bamboo_1.parts.stalk"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.275
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "bamboo_2",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 85,
+        "yaml_path": "objects.bamboo_2"
+      },
+      "transform": {
+        "location": [
+          1.8,
+          0.6,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "Y",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.1,
+          0.1,
+          2.25
+        ]
+      },
+      "id": "bamboo_2.stalk",
+      "material": {
+        "color": [
+          0.020289,
+          0.423268,
+          0.116971,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "bamboo_2",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 88,
+        "yaml_path": "objects.bamboo_2.parts.stalk"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.125
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "bamboo_3",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 96,
+        "yaml_path": "objects.bamboo_3"
+      },
+      "transform": {
+        "location": [
+          2.1,
+          0.35,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "Y",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.08,
+          0.08,
+          1.9
+        ]
+      },
+      "id": "bamboo_3.stalk",
+      "material": {
+        "color": [
+          0.027321,
+          0.603827,
+          0.165132,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "bamboo_3",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 99,
+        "yaml_path": "objects.bamboo_3.parts.stalk"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.95
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "bamboo_4",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 107,
+        "yaml_path": "objects.bamboo_4"
+      },
+      "transform": {
+        "location": [
+          -1.75,
+          0.75,
+          0.34
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": {
+          "angle": 0.0,
+          "axis": "Y",
+          "limit": null,
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.09,
+          0.09,
+          2.2
+        ]
+      },
+      "id": "bamboo_4.stalk",
+      "material": {
+        "color": [
+          0.015996,
+          0.318547,
+          0.088656,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "bamboo_4",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 110,
+        "yaml_path": "objects.bamboo_4.parts.stalk"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          1.1
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "lantern_float_1",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 119,
+        "yaml_path": "objects.lantern_float_1"
+      },
+      "transform": {
+        "location": [
+          -0.75,
+          -1.15,
+          0.18
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.3,
+          0.3,
+          0.04
+        ]
+      },
+      "id": "lantern_float_1.raft",
+      "material": {
+        "color": [
+          0.109462,
+          0.051269,
+          0.038204,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_1",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 122,
+        "yaml_path": "objects.lantern_float_1.parts.raft"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.02
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.18,
+          0.18,
+          0.24
+        ]
+      },
+      "id": "lantern_float_1.paper",
+      "material": {
+        "color": [
+          0.955973,
+          0.679542,
+          0.351533,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_1",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 123,
+        "yaml_path": "objects.lantern_float_1.parts.paper"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.16
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.2,
+          0.2,
+          0.03
+        ]
+      },
+      "id": "lantern_float_1.rim",
+      "material": {
+        "color": [
+          0.396755,
+          0.031896,
+          0.019382,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_1",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 124,
+        "yaml_path": "objects.lantern_float_1.parts.rim"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.295
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "lantern_float_2",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "zen_courtyard.yaml",
+        "line": 131,
+        "yaml_path": "objects.lantern_float_2"
+      },
+      "transform": {
+        "location": [
+          0.4,
+          -1.3,
+          0.18
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.26,
+          0.26,
+          0.04
+        ]
+      },
+      "id": "lantern_float_2.raft",
+      "material": {
+        "color": [
+          0.109462,
+          0.051269,
+          0.038204,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_2",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 134,
+        "yaml_path": "objects.lantern_float_2.parts.raft"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.02
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.16,
+          0.16,
+          0.2
+        ]
+      },
+      "id": "lantern_float_2.paper",
+      "material": {
+        "color": [
+          0.947307,
+          0.799103,
+          0.346704,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_2",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 135,
+        "yaml_path": "objects.lantern_float_2.parts.paper"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.14
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.18,
+          0.18,
+          0.03
+        ]
+      },
+      "id": "lantern_float_2.rim",
+      "material": {
+        "color": [
+          0.396755,
+          0.031896,
+          0.019382,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "lantern_float_2",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "zen_courtyard.yaml",
+        "line": 136,
+        "yaml_path": "objects.lantern_float_2.parts.rim"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.255
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 1080,
+      "samples": 128,
+      "width": 1920
+    },
+    "format": "mp4",
+    "frame_end": 288,
+    "frame_start": 0,
+    "path": "zen_courtyard.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 540,
+      "samples": 16,
+      "width": 960
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 12,
+  "source": {
+    "entry": "zen_courtyard.yaml",
+    "sha256": "b64883a1e3a0646e684b0c741c2143ca08f3aba0b0e04158b2e95f8c7a81f1f4"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 12,
+          "value": 0.05236
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 0.418879
+        },
+        {
+          "easing": "linear",
+          "frame": 132,
+          "value": -0.122173
+        },
+        {
+          "easing": "linear",
+          "frame": 204,
+          "value": 0.05236
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 145,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "bamboo_4.stalk"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 29,
+          "value": 0.069813
+        },
+        {
+          "easing": "linear",
+          "frame": 89,
+          "value": 0.453786
+        },
+        {
+          "easing": "linear",
+          "frame": 149,
+          "value": -0.139626
+        },
+        {
+          "easing": "linear",
+          "frame": 221,
+          "value": 0.069813
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 149,
+        "yaml_path": "story[3]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "bamboo_1.stalk"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 38,
+          "value": 0.034907
+        },
+        {
+          "easing": "linear",
+          "frame": 98,
+          "value": 0.523599
+        },
+        {
+          "easing": "linear",
+          "frame": 158,
+          "value": -0.174533
+        },
+        {
+          "easing": "linear",
+          "frame": 230,
+          "value": 0.034907
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 153,
+        "yaml_path": "story[6]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "bamboo_2.stalk"
+      }
+    },
+    {
+      "id": "t4",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 108,
+          "value": 0.593412
+        },
+        {
+          "easing": "linear",
+          "frame": 168,
+          "value": -0.20944
+        },
+        {
+          "easing": "linear",
+          "frame": 240,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 157,
+        "yaml_path": "story[9]"
+      },
+      "target": {
+        "channel": "deform.bend.angle",
+        "object": "bamboo_3.stalk"
+      }
+    },
+    {
+      "id": "t5",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 12,
+          "value": -0.314159
+        },
+        {
+          "easing": "linear",
+          "frame": 91,
+          "value": 0.593412
+        },
+        {
+          "easing": "step",
+          "frame": 103,
+          "value": -0.314159
+        },
+        {
+          "easing": "linear",
+          "frame": 156,
+          "value": -0.314159
+        },
+        {
+          "easing": "linear",
+          "frame": 235,
+          "value": 0.593412
+        },
+        {
+          "easing": "linear",
+          "frame": 247,
+          "value": -0.314159
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 162,
+        "yaml_path": "story[12]"
+      },
+      "target": {
+        "channel": "rotation_euler.y",
+        "object": "fountain_arm.tube"
+      }
+    },
+    {
+      "id": "t6",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 0,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 36,
+          "value": 0.24
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 72,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 108,
+          "value": 0.24
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 144,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 180,
+          "value": 0.24
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 216,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 252,
+          "value": 0.24
+        },
+        {
+          "easing": "linear",
+          "frame": 288,
+          "value": 0.18
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 168,
+        "yaml_path": "story[16]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "lantern_float_1"
+      }
+    },
+    {
+      "id": "t7",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 288,
+          "value": 1.570796
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 169,
+        "yaml_path": "story[17]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "lantern_float_1.paper"
+      }
+    },
+    {
+      "id": "t8",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 12,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 56,
+          "value": 0.23
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 100,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 144,
+          "value": 0.23
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 188,
+          "value": 0.18
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 232,
+          "value": 0.23
+        },
+        {
+          "easing": "linear",
+          "frame": 276,
+          "value": 0.18
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 170,
+        "yaml_path": "story[18]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "lantern_float_2"
+      }
+    },
+    {
+      "id": "t9",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 12,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 276,
+          "value": -1.308997
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "zen_courtyard.yaml",
+        "line": 171,
+        "yaml_path": "story[19]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "lantern_float_2.paper"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 288,
+    "frame_start": 0,
+    "height": 1080,
+    "width": 1920
+  }
+}

@@ -1,7 +1,9 @@
 # ARCHITECTURE.md — Config-to-Animation Engine (working title: `ENGINE`)
 
-Status: design v0.2. Written for AI coding agents. Read it fully before writing code.
-v0.2 fixes the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
+Status: design v0.6. Written for AI coding agents. Read it fully before writing code.
+
+**How to read this file.** Sections 0 to 18 describe the engine as designed for IR `0.1.0` and are reported implemented (milestones M0 to M7, section 19). Sections 20 to 27 are marked **[planned]**: they describe the next versions (IR `0.2.0` and later). **Do not implement a [planned] section until its phase is started in section 15.1.** Owner decisions recorded in v0.3: Blender 5.0+ only (CI on 5.2 LTS and 5.3), four visual quality targets, camera work before text and titles.
+v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
 ## 0. Rules for the implementing agent
 
@@ -12,6 +14,7 @@ v0.2 fixes the v0.1 contradictions: object/part hierarchy, `elevation` instead o
 5. **Every behavior in this file needs a test** (section 14). No test, no merge.
 6. Prefer boring code: small functions, plain dataclasses/Pydantic models (Stage 1 only), no metaprogramming.
 7. **If this file contradicts itself, or a rule cannot be implemented as written, stop and report both locations (or the problem).** Do not pick an interpretation silently.
+8. **Sections marked [planned] are design only.** Implement them only when the owner starts the matching phase (section 15.1). The IR must carry a `features` list (section 20.1) so that an executor that lacks a feature fails loudly.
 
 ## 1. Goal and v1 scope
 
@@ -154,7 +157,7 @@ output: video.mp4
 
 | Object key | Meaning |
 |---|---|
-| `parts` | Required. Map of part name to part |
+| `parts` | Required and **non-empty** (at least one part; `minProperties: 1` in the config JSON Schema, otherwise `E_SCHEMA`). Map of part name to part. This guarantees that actions such as `color`, which fan out to every part, always have a target |
 | `position` | Top-level objects only. A word (`center`, `left`, `right`, `front`, `back`) or `[x, y, z]` meters. Places the object **root origin** |
 | `on_top_of` | Another object's name. Places this object on it (section 7) and attaches it rigidly (section 8) |
 | `side` | With `on_top_of`: `left`, `right`, `front`, `back`, `center` (default `center`) |
@@ -181,7 +184,7 @@ Each `story` entry is one of:
 
 `time` is `A-Bs` with `0 <= A < B <= video.length`, otherwise `E_TIME_RANGE`. Unknown `object`: `E_UNKNOWN_OBJECT`.
 
-**Which node is animated:** `do` entries animate the object's **root node**. State transitions animate the **part** named by each control.
+**Which node is animated:** `do` entries animate the object's **root node**. State transitions animate the **part** named by each control. The one exception is the `color` action keyword, which fans out to every part (section 5.4).
 
 ### 5.4 Actions
 
@@ -196,7 +199,7 @@ An action has `params` (optional list), `repeat` (integer or `$param`, default 1
 | `scale_by` | **relative** | multiplier of the base value (number or `[x,y,z]`) | `scale.x/y/z` |
 | `rotate_to` | **absolute** | `[x, y, z]` degrees | `rotation_euler.x/y/z` |
 | `scale_to` | **absolute** | number or `[x, y, z]` | `scale.x/y/z` |
-| `color` | **absolute** | a color (applies to all parts of the object) | `material.color.r/g/b` |
+| `color` | **absolute** | a color. **Fans out:** Stage 1 emits `material.color.r/g/b` tracks on **every part node** (`<object>.<part>`) of the object; the root has no material | `material.color.r/g/b` (on each part) |
 
 Semantics:
 - **Relative** step values are offsets from the **base value**: the channel's value at the moment the action (or repeat) starts. The base is the value held after any earlier track on that channel, or the rest value if none.
@@ -205,7 +208,9 @@ Semantics:
 - `ease` on a step is the easing of the segment that **ends** at that step. The first step must not have `ease` (`E_SCHEMA`). Default `linear`.
 - Easing names (`data/easings.json`): `linear`, `ease_in`, `ease_out`, `ease_in_out`, `step`. Aliases: `speed_up` = `ease_in`, `slow_down` = `ease_out`. Nothing else is valid.
 - Key frames of repeat `k` (`0 <= k < repeat`) at fraction `p` of the repeat: `frame = start + round_half_up((k + p) * (end - start) / repeat)`, where `start` and `end` are the story entry's frames. Use this exact formula so boundaries never drift.
-- **Boundary merge:** if the last key of repeat `k` and the first key of repeat `k+1` fall on the same frame (they must have equal values), emit **one** key. It carries the easing of repeat `k+1`'s first segment (the outgoing one). The same rule applies when two consecutive tracks on one channel touch at a frame with equal values.
+- **Sub-frame steps are an error.** After rounding, the frames of the steps inside one repeat must be strictly increasing (the shared repeat boundary is merged, see below). If two steps land on the same frame, raise `E_TIME_RANGE` with a hint naming the action, the repeat length in frames and the step count. Never collapse keys silently, because that would drop motion without telling the author. The same applies when `frame(A)` equals `frame(B)` for a story `time` of `A-B`.
+- **Conflicts are checked per node and channel.** After fan-out, an action's `color` track and a `color` control on the same part that overlap in time raise `E_CONFLICT`, exactly like any other pair of tracks.
+- **Boundary merge:** if the last key of repeat `k` and the first key of repeat `k+1` fall on the same frame (they must have equal values), emit **one** key. It carries the easing of repeat `k+1`'s first segment (the outgoing one). Joining two consecutive tracks on one `(node, channel)` follows the interval rules in section 10 (overlapping, touching, disjoint).
 
 ### 5.5 Controls and states
 
@@ -228,14 +233,14 @@ Control keys: `part` (required), `type` (required), `axis` (`x|y|z`), `pivot`.
 | `scale` | factor along `axis`, or uniform if `axis` is omitted | optional | `scale.<axis>` or all three |
 | `color` | a color | not allowed | `material.color.r/g/b` |
 
-- `pivot` is allowed on `rotate` only. It is an anchor name of the **part's** bounding box (section 7.1). Default `center`. Unknown anchor: `E_UNKNOWN_ANCHOR`.
+- `pivot` is allowed on `rotate` and on `bend`. It is an anchor name of the **part's** bounding box (section 7.1). Default `center`. Unknown anchor: `E_UNKNOWN_ANCHOR`. For `rotate`, any anchor is allowed and it becomes the node's `pivot` (section 8.1). For `bend`, only `center` and `bottom` are allowed (`bottom` from P0), and `bottom` requires `axis` `x` or `y` (a stem that runs along the part's local Z); any other combination is `E_PIVOT_UNSUPPORTED`. A bend pivot becomes `deform.bend.pivot` and the limit, **not** the node's `pivot` (section 8.2).
 - A state is a map `control -> value`. Controls not listed keep their current value. Unknown control: `E_UNKNOWN_CONTROL`. Unknown state: `E_UNKNOWN_STATE`. Unknown part in a control: `E_UNKNOWN_PART`.
 - A transition creates one track per control whose value changes. Rest value of every control is `0` (`1` for `scale`).
 
 ### 5.6 Scene, camera, output
 
 - `scene.floor`: `{color: C}` or omitted (no floor). `scene.background`: a color (default `soft_blue`). `scene.light`: `morning`, `noon`, `sunset` or `studio` (default `studio`; values in `data/light_presets.json`). Unknown name: `E_UNKNOWN_PRESET`.
-- `camera.view`: `front`, `back`, `left`, `right`, `top` (default `front`). `camera.shot`: `close`, `medium`, `wide` (default `medium`). `camera.look_at`: an object name or `[x, y, z]`; default is the center of all top-level objects combined. The camera is **static** in v1. Framing formulas: section 7.4.
+- `camera.view`: `front`, `back`, `left`, `right`, `top`, `three_quarter` (default `front`). `camera.shot`: `close`, `medium`, `wide` (default `medium`). `camera.look_at`: an object name or `[x, y, z]`; default is the center of all top-level objects combined. The camera is **static** in v1. Framing formulas: section 7.4.
 - `output` is required: a path ending in `.mp4`, or `{path, format}` with `format` `mp4` or `png_sequence`. The path is **relative to the project root** and Stage 1 copies it into the IR exactly as written, after normalizing only the separators to `/` and removing a leading `./` (so `video.mp4` stays `"video.mp4"`; Stage 1 never adds a folder such as `out/`). Absolute paths and `..` are `E_PATH_ESCAPE`. For `png_sequence` the path is a folder name.
 
 ## 6. The IR (`scene_ir.json`)
@@ -348,6 +353,7 @@ All layout uses axis-aligned bounding boxes (AABB) in meters, from analytic prim
   The child root gets `parent = P` and `attach = {to: P, anchor: "top", mode: "rigid"}`.
 - Worked check (must be a test): table top part at elevation 0.9, size `[2, 1, 0.1]` gives `PB.max.z = 1.0`. Ball with `size 0.3` has `CB.min.z = 0`. Ball root `location = (-0.5, 0, 1.0)`; the ball part center is at `z = 0.15`.
 - Layout is computed once, at the rest pose. Animation never re-runs layout.
+- **Ordering and cycles:** Stage 2 builds nodes in list order, parents first (section 11). Stage 1 therefore sorts `objects[]` topologically: object roots by `on_top_of`, and the parts of each object by `attach_to`, with an object's parts following its root. Independent items keep declaration order. A circular chain (`on_top_of` or `attach_to`, including a reference to itself) raises `E_ATTACH_CYCLE`.
 
 ### 7.3 Primitive mesh density (`segments`)
 
@@ -359,7 +365,7 @@ Constants in `data/constants.json` (provisional): `lens_mm = 50`, `sensor_width_
 1. Target AABB = combined world AABB of the `look_at` object and every object attached to it (directly or indirectly). `T` = its center; `R` = half of its diagonal length. For an explicit `[x, y, z]`, `T` is that point and `R = default_radius_m`. With no `look_at`, use all top-level objects.
 2. Horizontal FOV `h = 2 * atan(sensor_width / (2 * lens))`. Aspect `a = width / height`. Vertical FOV `v = 2 * atan(tan(h / 2) / a)`. `f = min(h, v)`.
 3. Distance `d = shot_factor * R / sin(f / 2)`.
-4. Horizontal directions: front `(0, -1, 0)`, back `(0, 1, 0)`, left `(-1, 0, 0)`, right `(1, 0, 0)`. Location = `T + d * (dir * cos(el) + (0, 0, sin(el)))` with `el = elevation_deg`. For `top`: location = `T + (0, 0, d)` and the camera's up vector is `+Y`.
+4. Horizontal directions: front `(0, -1, 0)`, back `(0, 1, 0)`, left `(-1, 0, 0)`, right `(1, 0, 0)`, three_quarter `(0.707107, -0.707107, 0)` (front-right). Location = `T + d * (dir * cos(el) + (0, 0, sin(el)))` with `el = elevation_deg`. For `top`: location = `T + (0, 0, d)` and the camera's up vector is `+Y`.
 5. Check (must be a test): for the section 5 example the formula gives location `(0, -5.527647, 2.581128)` looking at `(0, 0, 1.1)`. The test computes the expected value with an **independent reference implementation written in the test itself**, and compares with tolerance `1e-3`. Never paste rounded numbers from this document into golden files; golden IR files are generated by Stage 1 (section 14).
 
 ### 7.5 Floor
@@ -377,7 +383,7 @@ A `rotate` control with `pivot: <anchor>` compiles to `pivot = [x, y, z]` on the
 
 Stage 2 builds the pivot like this: create an Empty `<id>.pivot`, set its parent to the part's parent, place it at `part.location + pivot` (parent frame), and parent the part to it with local location `-pivot`. Tracks on `rotation_euler.*` for that id are applied to the **pivot Empty**. This is exact: no sampled arcs.
 
-Restrictions (in v1, guaranteed by "no rest rotation or scale"): a part with a non-null `pivot` may have only `rotation_euler.*` tracks. Any `location.*` or `scale.*` track on it is `E_PIVOT_UNSUPPORTED`. The default pivot is `center`. Stage 1 emits `pivot = null` when the pivot point equals the part origin (always true for primitives, whose origin is their center), and an explicit `pivot` otherwise (for example for assets).
+Restrictions (in v1, guaranteed by "no rest rotation or scale"): a part with a non-null `pivot` may have only `rotation_euler.*` tracks. Any `location.*` or `scale.*` track on it is `E_PIVOT_UNSUPPORTED`. A part has **at most one pivot**: all `rotate` controls on one part must resolve to the same pivot point (different axes with the same pivot are fine), otherwise `E_PIVOT_UNSUPPORTED`. The default pivot is `center`. Stage 1 emits `pivot = null` only when the resolved pivot point equals the part origin. For primitives, whose origin is their center, that is true **only for `pivot: center`**; `left_edge`, `bottom` and every other anchor give an explicit `pivot`. Assets compare the same way against their own origin.
 
 ### 8.2 Bend
 
@@ -386,6 +392,8 @@ Restrictions (in v1, guaranteed by "no rest rotation or scale"): a part with a n
 Bend needs vertex rows along its axis. Stage 1 checks the minimum of **16 rows**:
 - Primitives: Stage 1 raises `segments` (section 7.3).
 - Assets: if `segments.<axis>` from the sidecar is below 16, Stage 1 adds `"pre_subdivide": {"levels": n, "mode": "SIMPLE"}` to the node, with `n` the smallest integer so that `segments * 2^n >= 16`. Mode **SIMPLE** only (Catmull-Clark would round hard edges). Maximum `n = 4`. If `segments == 0` or `n > 4`: `E_DENSITY_LOW`.
+- **Modifier order on a node (decided in v0.3):** pre-subdivision (SIMPLE, along the bend axis) -> Simple Deform (BEND) -> Bevel (section 22, item 5). A golden test with bend and bevel on a box must show no pinched edge triangles.
+- **Anchored bend (planned, P0):** a bend control may use `pivot: bottom` (section 5.5). Stage 1 sets `deform.bend.pivot` to the part's `bottom` anchor and `limit = [0, 1]`, so a tall stem bends from its base instead of its midpoint. Stage 1 emits `limit` only for validated axis and anchor pairs (`x` or `y` with `bottom`); Stage 2 just applies the `limit` it finds in the IR and holds no axis logic. The review of v0.4 states that Blender's Simple Deform applies limits along local Z when the bend axis is X or Y, and along local X when it is Z. This file has not verified that. P0 must include a Blender test, for axis `x` and for axis `y`, that builds a stem with `pivot: bottom` and checks that the base vertices do not move when the angle changes. If the test fails, stop and report; do not adapt the rule silently.
 
 ## 9. Asset info sidecars
 
@@ -398,6 +406,8 @@ File: `<asset>.assetinfo.json`, generated once by `engine_blender/tools/inspect_
   "bbox": {"min": [-1, -2, 0], "max": [1, 2, 1.5]},
   "anchors": {"top": [0, 0, 1.5], "front_edge": [0, -2, 0.7]},
   "segments": {"x": 24, "y": 60, "z": 18},
+  "triangles": 54210,
+  "clips": [{"name": "walk", "frames": 48, "fps": 24, "root_motion": false}],
   "shape_keys": ["smile"], "bones": ["door.L"], "materials": ["paint"]
 }
 ```
@@ -405,6 +415,7 @@ File: `<asset>.assetinfo.json`, generated once by `engine_blender/tools/inspect_
 - Values are in canonical space (Z up, meters) **after import**. glTF is Y-up; Blender's importer converts it, so measure after import.
 - **Import rules (identical in `inspect_asset.py` and Stage 2):** ignore every imported object that is not a mesh or an empty (cameras, lights and armatures are skipped in v1). The bounding box is the combined world-space AABB over **all** imported meshes. Stage 2 parents all imported meshes under **one root Empty** per asset part, and positions that Empty using the IR `location` (section 7.1).
 - `segments.<axis>` = number of distinct vertex rows along that axis over all meshes (merge tolerance 1e-4 m).
+- `triangles` = triangle count of all imported meshes after triangulation. `clips` = the animations found in the file, each with `name`, `frames`, `fps` and `root_motion` (true when the root's travel over the clip exceeds a small provisional threshold). **Both are optional**: sidecars written before v0.6 omit them and stay valid (no triangle warning, no playable clips).
 - Primitives need no sidecar; Stage 1 computes them analytically, and Stage 2 must build them with exactly the same extents (golden test).
 - Missing sidecar for an imported asset: `E_ASSETINFO_MISSING` with the command to generate it.
 - Sidecar `sha256` must match the asset file, otherwise `E_ASSETINFO_STALE`.
@@ -421,7 +432,10 @@ Order (each step is a pure function; do not merge steps):
 7. `timeline`: seconds to frames, easing shift (config `ease` on the arriving segment becomes `easing` on the previous key), boundary merge (section 5.4), **conflict check**.
 8. `emit`: build the IR, validate it, write it with sorted keys and stable formatting (so diffs and golden tests are stable).
 
-**Conflict rule (v1):** two tracks on the same `(object, channel)` whose frame ranges overlap raise `E_CONFLICT`. Touching at exactly one frame is allowed only if the values are equal (then the keys merge); otherwise `E_CONFLICT`.
+**Track joining (v1), by frame interval.** For two tracks A and B on the same `(node, channel)`, with A first:
+- **Overlapping** (`start_B < end_A`): `E_CONFLICT`.
+- **Touching** (`end_A == start_B`): if the values are equal, merge into one key that carries B's outgoing easing; if they differ, `E_CONFLICT`. Two different values on one frame would overwrite each other in Blender and trip `X_KEYFRAME_MISMATCH`.
+- **Disjoint** (`end_A < start_B`): merge into one F-curve. The key at `end_A` gets easing `step`, so the value is held across the idle gap and changes at `start_B`.
 
 **Error format** (human text, and JSON with `--json`):
 ```json
@@ -432,9 +446,38 @@ Order (each step is a pure function; do not merge steps):
 
 Unknown top-level keys and wrong types are `E_SCHEMA`. Unknown names get their specific code below, not `E_SCHEMA`.
 
-**Stage 1 codes (v1):** `E_SCHEMA`, `E_RESERVED_KEY`, `E_NOT_IMPLEMENTED`, `E_DUPLICATE_ID`, `E_UNKNOWN_OBJECT`, `E_UNKNOWN_PART`, `E_UNKNOWN_CONTROL`, `E_UNKNOWN_STATE`, `E_UNKNOWN_ACTION`, `E_UNKNOWN_PARAM`, `E_PARAMS`, `E_UNKNOWN_ANCHOR`, `E_UNKNOWN_PRESET`, `E_COLOR`, `E_TIME_RANGE`, `E_CONFLICT`, `E_REPEAT_DISCONTINUITY`, `E_PATH_ESCAPE`, `E_ASSET_MISSING`, `E_ASSETINFO_MISSING`, `E_ASSETINFO_STALE`, `E_DENSITY_LOW`, `E_UNSUPPORTED_ATTACH_MODE`, `E_PIVOT_UNSUPPORTED`, `E_UNSUPPORTED_BY_TARGET`, `E_IMPORT_CYCLE`, `E_LIMIT`. Warnings start with `W_` (`W_RIGID_ON_DEFORM`).
+**Stage 1 codes (v1):** `E_SCHEMA`, `E_RESERVED_KEY`, `E_NOT_IMPLEMENTED`, `E_DUPLICATE_ID`, `E_UNKNOWN_OBJECT`, `E_UNKNOWN_PART`, `E_UNKNOWN_CONTROL`, `E_UNKNOWN_STATE`, `E_UNKNOWN_ACTION`, `E_UNKNOWN_PARAM`, `E_PARAMS`, `E_UNKNOWN_ANCHOR`, `E_UNKNOWN_PRESET`, `E_COLOR`, `E_TIME_RANGE`, `E_CONFLICT`, `E_REPEAT_DISCONTINUITY`, `E_PATH_ESCAPE`, `E_ASSET_MISSING`, `E_ASSETINFO_MISSING`, `E_ASSETINFO_STALE`, `E_DENSITY_LOW`, `E_UNSUPPORTED_ATTACH_MODE`, `E_PIVOT_UNSUPPORTED`, `E_UNSUPPORTED_BY_TARGET`, `E_IMPORT_CYCLE`, `E_ATTACH_CYCLE`, `E_LAYOUT_CHANGED`, `E_LIMIT`. Warnings start with `W_` (`W_RIGID_ON_DEFORM`, `W_HEAVY_ASSET`).
 
-**Stage 2 codes (v1), printed as `ENGINE_ERROR`:** `X_IR_VERSION`, `X_UNKNOWN_KIND`, `X_UNKNOWN_CHANNEL`, `X_ASSET_IMPORT_FAILED`, `X_ENCODER_UNAVAILABLE`, `X_KEYFRAME_MISMATCH`, `X_BUILD_FAILED`.
+**Stage 2 codes (v1), printed as `ENGINE_ERROR`:** `X_IR_VERSION`, `X_IR_FEATURE`, `X_BLENDER_VERSION`, `X_UNKNOWN_KIND`, `X_UNKNOWN_CHANNEL`, `X_ASSET_IMPORT_FAILED`, `X_ENCODER_UNAVAILABLE`, `X_KEYFRAME_MISMATCH`, `X_BUILD_FAILED`.
+
+**Where each Stage 1 code is raised** (every code needs one positive trigger test):
+
+| Code | Raised when | See |
+|---|---|---|
+| `E_SCHEMA` | wrong type, unknown top-level key, bad name pattern, `position` together with `on_top_of`, `ease` on a first step, a **duplicate mapping key in YAML** (load with `ruamel.yaml` duplicate keys disallowed and map its error to `E_SCHEMA`) | 5 |
+| `E_RESERVED_KEY` | `text`, `audio`, `advanced` or `effects` used at top level | 5 |
+| `E_NOT_IMPLEMENTED` | a documented key that this build does not implement yet | 5 |
+| `E_DUPLICATE_ID` | the same object, action or state name defined twice across files (the entry file and an import, or two imports) | 10 step 3 |
+| `E_UNKNOWN_OBJECT` | `story`, `on_top_of` or `look_at` names an unknown object | 5.2, 5.3, 5.6 |
+| `E_UNKNOWN_PART` | a control `part` or `attach_to` names an unknown part | 5.2, 5.5 |
+| `E_UNKNOWN_CONTROL`, `E_UNKNOWN_STATE` | a state or story entry names an unknown control or state | 5.5 |
+| `E_UNKNOWN_ACTION`, `E_UNKNOWN_PARAM`, `E_PARAMS` | unknown action, unknown `$param`, wrong argument count | 5.3, 5.4 |
+| `E_UNKNOWN_ANCHOR` | an unknown anchor name in `attach_to` or `pivot` | 5.2, 5.5, 7.1 |
+| `E_UNKNOWN_PRESET` | an unknown light, camera or material preset | 5.6, 22 |
+| `E_COLOR` | an invalid color name or hex string | 5.2 |
+| `E_TIME_RANGE` | `A-B` outside the video, `A >= B`, or two steps rounding to one frame | 5.3, 5.4 |
+| `E_CONFLICT` | overlapping tracks, or touching tracks with different values | 10 |
+| `E_REPEAT_DISCONTINUITY` | an absolute action with `repeat > 1` whose first and last values differ | 5.4 |
+| `E_PATH_ESCAPE` | an absolute path, `..`, URL or symlink leaving the project root | 5.6, 13 |
+| `E_ASSET_MISSING`, `E_ASSETINFO_MISSING`, `E_ASSETINFO_STALE` | asset file missing, sidecar missing, sidecar hash mismatch | 9 |
+| `E_DENSITY_LOW` | bend needs more vertex rows than 4 subdivision levels can give | 8.2 |
+| `E_UNSUPPORTED_ATTACH_MODE` | an attach mode other than `rigid` | 8 |
+| `E_PIVOT_UNSUPPORTED` | a location or scale track on a pivoted part, two different pivots on one part, or a bend `pivot` other than `center` (or `bottom` on an axis other than `x` or `y`) | 5.5, 8.1, 8.2 |
+| `E_UNSUPPORTED_BY_TARGET` | the scene uses a feature the chosen target lacks | 12, 20.1 |
+| `E_IMPORT_CYCLE` | `import` files include each other | 10 step 3 |
+| `E_ATTACH_CYCLE` | circular `on_top_of` or `attach_to` | 7.2 |
+| `E_LAYOUT_CHANGED` | `engine check --lock` finds a node that was added, removed or changed since the lock was written | 27.1 |
+| `E_LIMIT` | a limit in section 13 is exceeded | 13 |
 
 Do not add codes without adding a test. CLI exit codes: `0` ok, `1` config errors, `2` internal error, `3` executor error.
 
@@ -442,11 +485,12 @@ Do not add codes without adding a test. CLI exit codes: `0` ok, `1` config error
 
 Command:
 ```
-blender --factory-startup -b -P packages/engine_blender/src/engine_blender/worker.py -- --ir scene_ir.json --mode preview|final --out DIR [--frames A-B]
+blender --factory-startup -b -P packages/engine_blender/src/engine_blender/worker.py -- --ir scene_ir.json --mode preview|final --out DIR [--frames A-B] [--greybox]
 ```
 
 Rules:
 - Standard library + `bpy` only (section 2). `worker.py` adds its own `src` directory to `sys.path`.
+- **Startup checks, in this order, before anything is deleted or imported:** (1) `bpy.app.version >= (5, 0, 0)`, otherwise `X_BLENDER_VERSION` with the found and required versions; (2) read the IR with `json` (unreadable or invalid JSON is `X_BUILD_FAILED`); (3) `ir_version` major matches, otherwise `X_IR_VERSION`; (4) read `features` as `ir.get("features", [])` (an absent key means no optional features, so IR and golden files written before `features` existed, including all M0 to M7 files, pass without regeneration), and every entry must be in Stage 2's supported set, otherwise `X_IR_FEATURE` naming the first unsupported feature. Only then delete the default scene objects and import assets. There are no Blender 4.x code paths (section 20.2).
 - Start from `--factory-startup` and **delete the default cube, camera and light** before building.
 - Use the data API (`bpy.data`) wherever possible. Avoid `bpy.ops` that depend on selection, active object or UI context.
 - Build order: scene settings, assets, objects (list order, parents first), pivot Empties, materials, deform setup (pre-subdivision, then bend), camera, lights, environment, tracks, render.
@@ -461,19 +505,19 @@ Rules:
 - **MP4 output uses Blender's built-in FFMPEG encoder.** Do not depend on an external `ffmpeg` binary. Set the format with a feature guard, never a version-number check:
   ```python
   img = scene.render.image_settings
-  if hasattr(img, "media_type"):      # Blender 5.x filters file_format by media type
-      img.media_type = 'VIDEO'
+  img.media_type = 'VIDEO'            # Blender 5.x filters file_format by media type
   img.file_format = 'FFMPEG'
   scene.render.ffmpeg.format = 'MPEG4'
   scene.render.ffmpeg.codec = 'H264'
   ```
-  For PNG frames do the reverse: `if hasattr(img, "media_type"): img.media_type = 'IMAGE'`, then `img.file_format = 'PNG'`. If the encoder is unavailable: `X_ENCODER_UNAVAILABLE`.
+  For PNG frames do the reverse: `img.media_type = 'IMAGE'`, then `img.file_format = 'PNG'`. If the encoder is unavailable: `X_ENCODER_UNAVAILABLE`.
 - **Output location:** `--out DIR` is the base directory (default: the project root). The file is `<DIR>/<output.path>`. Stage 2 refuses any resolved path outside `DIR`.
 - Slices (`--frames`) and `png_sequence` write one PNG per frame, rendered frame by frame (`frame_set`, then a still render to an explicit path), named `<path>/frame_<IR frame, 6 digits>.png`. File names use the **IR frame number (0-based)**, not Blender's. A full render with `format: mp4` writes the MP4 directly.
-- Any other API that differs between Blender versions (engine identifiers, `media_type`) uses feature checks the same way. The supported Blender version range is an open question (section 17); the executor must not assume one.
+- The supported range is Blender 5.0 and newer (section 20.2). Calls whose behavior differs **between 5.x releases** live in `engine_blender/compat.py` and use feature checks, never version-number comparisons. Engine identifiers are still resolved at runtime from the enum.
 - Seeds: apply `seed` to Python `random` and to any Blender seed property used.
 - Errors: print one line `ENGINE_ERROR {json}` with the same shape as section 10 (including the IR `src` object) and exit non-zero. Stage 1 prints it with the original YAML line.
 - Stage 2 does **not** validate the config, resolve names or compute layout. If something is wrong in the IR, report it.
+- `--greybox` is allowed only with `--mode preview` (section 27.2).
 
 ## 12. Capabilities
 
@@ -504,6 +548,8 @@ Test layers:
 
 ## 15. Milestones (do them in order; stop at each "done" and report)
 
+**Status:** M0 to M7 are reported complete (section 19). The next work is in section 15.1.
+
 | # | Build | Done when |
 |---|---|---|
 | M0 | Repo with the `packages/<pkg>/src/<pkg>/` layout and editable installs, `engine_ir` models + IR JSON Schema, `OPEN_QUESTIONS.md`, branding (section 18: `branding.json`, `BRAND`, `scripts/apply_branding.py`, rename test), CI checks (no `bpy` in Stage 1) | The section 6 example IR validates; an invalid IR fails; rename test passes |
@@ -514,6 +560,19 @@ Test layers:
 | M5 | `bend`, density checks, `pre_subdivide`, bend Empty | Stem bend example passes; low-density asset gives `E_DENSITY_LOW` |
 | M6 | Asset info tool, multi-mesh import rules, `import`, sandbox | Escape tests pass; sidecar workflow works |
 | M7 | `check`, `preview`, `render` CLI, frame slicing, final render, built-in MP4 encoding | Full example renders in both modes without an external ffmpeg |
+
+### 15.1 Next phases [planned]
+
+The former "Milestone 8" (Three.js adapter and public release) is now phase P5. Each phase ends when its exit criteria pass in CI.
+
+| Phase | Build | Exit criteria |
+|---|---|---|
+| P0 Foundation | Reconcile docs with code (section 19) and add the track-joining, sub-frame and attach-ordering tests; CI with golden IR tests and golden-image tests; Blender 5.2 and 5.3 matrix and the 5.0 version check; IR `features` list and `migrate-ir` skeleton (section 20); single-frame render `--frame N` for `preview` and `render`; `--greybox` preview mode (27.2); heavy-asset warning and the sidecar `triangles` field (24.2); modifier order and the bend + bevel golden test; anchored bend `pivot: bottom`; one reference frame per quality target committed (section 21) | CI is green on 5.2 and 5.3; the five benchmark scenes compile to committed golden IR and render a golden frame |
+| P1 Look-dev | Explicit PBR material fields and presets resolved in Stage 1; color management; sky and HDRI; glare; bevel and smooth shading (section 22); seeded roughness variation; layout lock, diagnostic views and contact sheet (27.1, 27.3) | The four quality targets render in EEVEE and Cycles and pass the acceptance rule in section 21 |
+| P2 Cinematography (IR 0.2) | Camera as an IR node, camera tracks, `look_at` target, presets, depth of field, multi-camera cuts (section 23) | Existing benchmark scenes get animated cameras; a 0.1 IR migrates to 0.2 and renders identically |
+| P3 Asset ergonomics | `.glb` height normalization with rest-scale rules, dynamic attachment, automatic sidecar generation, animation clips on rigged assets (section 24) | A third-party `.glb` at any authoring scale frames correctly and animates without pivot drift; a rigged `.glb` plays two clips in sequence |
+| P4 Content | Text and titles, audio, optional effects (section 25) | A scene with a 3D title and a soundtrack renders to MP4 |
+| P5 Release | Three.js preview adapter with a capabilities file, agent benchmark, `llms.txt` and tool definitions, license and name locked, `ir_version` 1.0.0 (sections 26, 27) | Benchmark results are reproducible and published; a fresh clone renders an MP4 within the documented time |
 
 ## 16. Common mistakes checklist (verify before every commit)
 
@@ -536,11 +595,22 @@ Test layers:
 - [ ] Unknown keys, channels, kinds, names and presets raise their specific error codes.
 - [ ] Engine identifiers are resolved at runtime, not hardcoded. MP4 uses Blender's built-in encoder.
 - [ ] IR output is deterministic (sorted keys, stable floats).
+- [ ] Stage 2 refuses Blender older than 5.0; no 4.x code paths exist; 5.x-specific calls live in `compat.py`.
+- [ ] Stage 1 emits the smallest `ir_version` and a `features` list that matches what the scene uses; Stage 2 rejects unknown features (`X_IR_FEATURE`).
+- [ ] Modifier order is subdivision -> bend -> bevel everywhere.
+- [ ] Presets and constants are resolved in Stage 1; the IR carries explicit values only.
+- [ ] No two keys share a frame in one F-curve; sub-frame steps raise `E_TIME_RANGE` and are never collapsed.
+- [ ] `objects[]` is sorted parents-first; circular attachment raises `E_ATTACH_CYCLE`.
+- [ ] Stage 2 startup order: Blender version, JSON, `ir_version`, `features`, then scene cleanup.
+- [ ] The layout lock covers structure only (no materials, lights, camera, tracks unless `--lock-tracks`); greybox never changes the IR; diagnostic views reuse the same seed and constants.
+- [ ] Randomness (roughness noise) is seeded from explicit IR fields, never from time or process state.
+- [ ] Sidecar fields added after the first version (`triangles`, `clips`) are optional; old sidecars stay valid.
+- [ ] Stage 1 computes all clip timing (frames, repeats, cuts); Stage 2 only places strips.
 - [ ] Every new behavior has a test and every new error code has a negative test.
 
 ## 17. Open questions (agent must not decide these)
 
-Create `OPEN_QUESTIONS.md` with these and leave them open: project name; license of Stage 1 and `engine_ir`; plugin manifest format; audio; additional targets and their adapters; surface/armature attachment; light transitions over time; camera animation; text objects; repeated parts; hosted rendering; the supported Blender version range. Also the **provisional constants** the owner will review: position words, `side` fractions, camera framing constants, named colors (`data/colors.json`), light presets (`data/light_presets.json`), quality presets, default roughness/metallic, floor size.
+Create `OPEN_QUESTIONS.md` with these and leave them open: project name; license of Stage 1 and `engine_ir`; plugin manifest format; audio; additional targets and their adapters; surface/armature attachment; light transitions over time; camera animation; text objects; repeated parts; hosted rendering. Also open (v0.3): the default view transform for scenes that do not set one (existing golden images use the current look); golden-image thresholds; how text layout gets its bounding box (section 25); the Three.js parity subset; license and name timing. Closed in v0.3: the supported Blender range (section 20.2), the four quality targets (section 21) and the phase order (camera before text). Also the **provisional constants** the owner will review: position words, `side` fractions, camera framing constants, named colors (`data/colors.json`), light presets (`data/light_presets.json`), quality presets, default roughness/metallic, floor size, the greybox gray and light setup, roughness-variation defaults, the `three_quarter` direction, the layout lock scope, the heavy-asset triangle thresholds, the root-motion threshold.
 
 ## 18. Project name and branding (must be easy to change)
 
@@ -596,3 +666,168 @@ Create `scripts/apply_branding.py`:
 ### 18.6 When the name is decided
 
 The only steps should be: edit `branding.json`, run `python scripts/apply_branding.py`, run the tests, commit. Registering the domain, GitHub organization, PyPI and npm names, and the trademark filing are done by the owner, not by the agent.
+
+## 19. Implementation status (reported, December 2026)
+
+Source: the owner's status report. This file does not re-verify it. An agent that touches these areas must check the code and tests first and, if they differ from the text here, report the difference instead of editing code to match this file.
+
+| Area | Reported state |
+|---|---|
+| Milestones | M0 to M7 complete; the former M8 (Three.js + release) is paused and is now P5 |
+| CLI | `engine check`, `engine preview` (EEVEE), `engine render` (Cycles) with `--out` and `--frames` |
+| Geometry and layout | Primitives and multi-part objects via `elevation`; explicit coordinates, stage words, `on_top_of` + `side` |
+| Assets | `.glb` import with `.assetinfo.json` sidecars (bbox, anchors, SHA-256 staleness check) and the path sandbox |
+| Timeline | Actions with `$params`, repeats, easings; state transitions; **tracks on the same (object, channel) that do not overlap are merged into one F-curve, with `step` holds across idle gaps**; `E_CONFLICT` for overlaps and `E_LIMIT` for size |
+| Controls | `rotate` with pivots `center`, `bottom`, `left_edge`; `bend` through Simple Deform |
+| Benchmarks | `stage_test`, `rocket_launch`, `glb_test`, `pbr_showcase`, `zen_courtyard` |
+
+Known differences from sections 5 to 10 to reconcile in P0:
+- Track joining: **resolved in v0.4** by interval (overlapping, touching, disjoint; section 10). P0 must verify that the code matches it and add one test per case.
+- Rotation pivots beyond `center` and `left_edge` (for example `bottom`) must be listed in section 7.1 only if the code supports them; verify.
+
+Known limitations (each is assigned to a phase): all materials share fixed values (`metallic 0.0`, `roughness 0.5`) and edges are sharp (P1); the camera is static (P2); `.glb` authoring scale is not normalized and bend cannot anchor at the base (P0, P3); only the Blender executor exists (P5).
+
+## 20. Versioning and Blender support [planned policy, applies from P0]
+
+### 20.1 IR versioning and `features`
+
+- `ir_version` is semver. While the major version is 0: new optional fields and features bump the **minor** version; fixes that do not change the schema bump the patch. Changing the meaning of anything in section 4 is **not allowed** before 1.0.0.
+- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
+- Stage 2 has a list of supported features. If the IR names a feature it does not support, it fails with `X_IR_FEATURE` (never ignore it). It also fails with `X_IR_VERSION` when the major version differs.
+- `engine migrate-ir <file>` upgrades an old IR. Migration functions live in `engine_ir` (no `bpy`). The first one converts a `0.1` static `camera` block into a `0.2` camera node, its target and one cut at frame 0.
+- `capabilities/<target>.json` lists the supported features per target; Stage 1 checks `features` against it (`E_UNSUPPORTED_BY_TARGET`).
+
+### 20.2 Blender support (owner decision)
+
+- **Minimum: Blender 5.0.** CI runs the executor tests on **5.2 LTS and 5.3**. A nightly job on the newest alpha may fail without blocking merges. The worker checks `bpy.app.version >= (5, 0, 0)` at startup (`X_BLENDER_VERSION`).
+- No 4.x code paths and no dual backends. Reason: Blender 5.0 changed the exact subsystems this roadmap touches: `scene.node_tree` was replaced by `scene.compositing_node_group`, the Composite node by a Group Output with interface sockets, compositor options moved onto input sockets, legacy Actions by slotted Actions (use channelbags), and the EEVEE engine identifier changed again. The executor is written against 5.x only.
+- Differences **between 5.x releases** (for example 5.2 and 5.3) are handled in `engine_blender/compat.py`, the only module allowed to branch on feature checks. Each branch needs a test on both versions.
+
+## 21. Quality targets and verification [planned, P0 and P1]
+
+The look-dev bar is four concrete targets: tactile studio, industrial design and architectural realism, not organic character VFX. The values below are targets for the provisional presets in `data/material_presets.json`.
+
+| # | Target | Benchmark scene | Must show |
+|---|---|---|---|
+| 1 | Dark-stage product hero | `pbr_showcase` | Brushed metal and matte polymer on a dark plinth, micro-beveled edge highlights from soft rim lights, grounded contact shadows, shallow depth of field (about f/2.8) |
+| 2 | Architectural and water diorama | `zen_courtyard` | Reflective water (roughness 0.03), rough matte stone (roughness 0.88), warm emissive lanterns with a subtle glare, Nishita golden-hour sky, AgX |
+| 3 | Precision mechanical assembly | `rocket_launch` (or a watch movement) | Metallic parts (metallic 0.92, roughness 0.25), glass enclosures (transmission 1.0, ior 1.45), crisp self-shadowing across moving joints |
+| 4 | 3D diagram and title composition | a new `titles` scene (P4) | Matte paper, anodized metal, extruded 3D type, soft sky and area bounce light, no clipped highlights |
+
+- Store **one reference frame per target** in `docs/quality_targets/` (supplied by the owner).
+- **Acceptance rule:** for each target, the EEVEE preview and the Cycles final of the same frame match in framing, exposure, shadow direction and material silhouette. Framing is identical by construction (same camera data). Exposure is compared by mean luminance with a provisional tolerance. Shadow direction and silhouette are a written review checklist until the owner approves an automatic metric.
+- **Test layers added in P0:** golden-image tests (CPU rendering, fixed seed, low samples, a single frame via `--frame N`, perceptual threshold provisional); the Blender version matrix (20.2); the benchmark scenes compile to committed golden IR. Golden images are small PNGs generated by a documented command and reviewed by a human.
+- **Single-frame render (P0):** `engine preview --frame N` and `engine render --frame N` write one PNG named by the 0-based IR frame (section 11 naming). They are shortcuts: the CLI passes `--frames N-N` (inclusive range) to Stage 2, so single-frame golden tests and multi-frame slices share one execution path.
+- **Agent benchmark (P5):** a fixed set of 5 scenes. For each, an LLM generates (a) raw `bpy` and (b) this engine's YAML from the same description. Record first-run pass rate, total tokens, repair turns and render time. Also record the model name and effort setting, the cost in dollars and the wall-clock time of every run, and repeat each run at least 3 times and report medians (a single run per model is an anecdote). For the same scenes also run the blind critic loop of section 27.4 and record rounds to acceptance and cost per accepted scene. The harness lives in `benchmarks/agent_vs_bpy/`, records model names, prompts and seeds, and is reproducible. No claim goes into the README or `llms.txt` before it is measured.
+
+## 22. Look-dev [planned, P1, IR 0.2]
+
+All values the executor needs are explicit in the IR. Preset names are resolved by Stage 1.
+
+1. **Material.** `material` gains optional fields: `emission: {color: [r,g,b], strength}`, `transmission` (0..1), `ior`. Existing `color`, `roughness`, `metallic` stay. Feature: `material_pbr`.
+   **Roughness variation (feature `material_noise`):** optional `roughness_variation: {amount, scale, seed}`. The effective roughness is `clamp(roughness + amount * (n - 0.5), 0, 1)`, where `n` in [0, 1] is a noise value. `scale` is the noise frequency per meter. `seed` is an integer. All three are explicit in the IR; Stage 1 derives a default `seed` from the global seed and the node id with a fixed algorithm (first 4 bytes of `sha256("<seed>:<node id>")`), so output is deterministic. Stage 2 builds Noise Texture (object coordinates, the seed as the W input) -> Map Range -> Roughness. The default `amount` is 0 (off), so existing scenes do not change. Preview and final must both render it (parity check, section 21).
+2. **Presets** (config key `material: <preset>` on a part, resolved from `data/material_presets.json`): `water`, `brushed_metal`, `glass`, `matte_stone`, `glow`. Provisional values from section 21: water roughness 0.03 and transmission with ior 1.33; brushed_metal metallic 0.92 and roughness 0.25; glass transmission 1.0 and ior 1.45; matte_stone roughness 0.88 with `roughness_variation` amount 0.2; glow emission strength set by the owner. A part may override any single field after naming a preset. Unknown preset: `E_UNKNOWN_PRESET`.
+3. **Color management.** `output.color_management: {"view_transform": "AgX", "look": "None", "exposure": 0.0}`. Feature: `color_management`. The default for scenes that do not set it is an open question (section 17), because it changes every existing image.
+4. **Environment.** `environment.sky` is one of `{"type": "color", "color"}` (current behavior), `{"type": "nishita", "sun_elevation_rad", "sun_rotation_rad", "air", "dust"}` (feature `sky_nishita`) or `{"type": "hdri", "asset_id", "rotation_rad", "strength"}` (feature `sky_hdri`; the asset is listed in `assets`, `.hdr` or `.exr`, inside the sandbox).
+5. **Shading and bevel.** A node may carry `shading: {"smooth": bool, "bevel": {"width_m", "segments", "angle_limit_rad", "clamp_overlap": true} | null}` (feature `shading_bevel`). Defaults for new scenes: smooth on sphere, cylinder and cone; bevel on box with `width_m = min(0.008, 0.1 * min(size))` and `clamp_overlap: true`, so small mechanical parts keep their shape. Part keys `smooth` and `bevel` override; `bevel: none` turns it off. Modifier order is fixed by section 8.2 (subdivision, bend, bevel).
+6. **Post.** `post.glare: {"type", "threshold", "strength", "size"}` (feature `post_glare`). The executor builds it with the 5.x compositor API (`compositing_node_group`, Group Output, sockets). The IR type names are abstract (`fog_glow`, `bloom`); Stage 2 maps them to what exists.
+7. **Parity.** Preview (EEVEE) and final (Cycles) must stay close for the four targets; any setting that exists in only one engine is listed in `capabilities/blender.json` with a note.
+
+## 23. Cinematography [planned, P2, IR 0.2]
+
+Camera becomes a **node**, so the existing track machinery applies and nothing is special-cased.
+
+- **IR:** `objects` may contain `{"id": "main", "geometry": {"kind": "camera", "lens_mm", "sensor_width_mm", "dof": {"focus_on": <id>, "fstop"} | null}, "track_to": "<id>.target" | null, ...}`. If `track_to` is set, Stage 1 also emits a `group` node `<id>.target`; Stage 2 constrains the camera to it. Features: `camera_nodes`, `dof`.
+- **Channels:** `location.x|y|z` on the camera and on its target, and `camera.lens_mm` on the camera. Animating `look_at` means animating the target's location.
+- **Up vector and poles:** world up is +Z. A camera with `track_to` uses a Track To constraint (track axis -Z, up axis Y) and must stay within **85 degrees** of elevation above or below its target, otherwise the view flips. Stage 1 samples the path of every animated or preset camera and raises `E_CAMERA_POLE` (a new code, added to section 10 when P2 starts) if it passes 85 degrees. `orbit` and `crane_up` clamp to 85 degrees. The static `top` view is emitted with `track_to: null` and an explicit `rotation_euler` that looks straight down with up = +Y, and it cannot carry tracks that leave the top view.
+- **Cuts:** `cuts: [{"frame", "camera"}]`, mapped by Stage 2 to timeline markers bound to cameras. Feature: `camera_cuts`. Frames are integer IR frames and strictly increasing; the first cut is at the first frame.
+- **Config:** `cameras:` is a map of named cameras. The existing `camera:` key stays as shorthand for a single camera named `main`. `story` entries may target a camera: `{camera: main, do: dolly_in(2), time: 0-3s}`. Cut events: `{cut: main, at: 4s}`.
+- **Presets** compile to ordinary tracks in Stage 1 using the framing formulas of section 7.4: `dolly_in(amount)`, `orbit(degrees)`, `crane_up(meters)`, `rack_zoom(lens_to)`. Stage 2 never knows a preset name.
+- **Depth of field:** `dof: {focus_on: <object>, fstop: <number>}` on a camera. Unknown object: `E_UNKNOWN_OBJECT`.
+- **Migration:** a `0.1` IR with a static `camera` block becomes camera `main`, its target and a cut at frame 0, and must render identically.
+
+## 24. Asset ergonomics [planned, P0 quick win and P3]
+
+- **Anchored bend (P0):** section 8.2.
+- **Height normalization (P3, IR 0.2):** an `asset` part may set `normalize: {height: <meters>}`. Stage 1 computes a uniform factor `s = height / (bbox.max.z - bbox.min.z)` from the sidecar and emits it as the part's rest `transform.scale` (feature `rest_scale`). Rules, in this order: (1) Stage 1 applies `s` **before** computing the part's AABB, anchors, pivots, `elevation` placement and every child anchor; (2) pivots and anchors in the IR are in the scaled frame; (3) `scale`, `scale_by` and `scale_to` values stay **channel values**, and Stage 1 multiplies them by the rest scale, so Stage 2 needs no new rule. The "no rest scale" convention in section 4 is relaxed only for uniform rest scale on asset parts created this way.
+- **Dynamic attachment (P3):** an object may attach to a part of another object that is animated. The IR already expresses this with `parent` and `attach` (section 6); the new work is the config syntax `attach_to: <object>.<part>.<anchor>` at object level, a test that the child follows rotations and moves of the parent, and the existing warning for bending parents.
+- **Automatic sidecars (P3):** `engine assets add <file>` runs `inspect_asset.py` in Blender and writes the sidecar next to the asset.
+
+### 24.1 Animation clips [planned, P3, IR 0.2, feature `clips`]
+
+- **Source.** Clips come from the asset: `.glb` animations imported by Blender. `inspect_asset.py` lists them in the sidecar (`clips`, section 9).
+- **Config.** A story entry `{object, part?, play: <clip>, time: A-B, loop: false, speed: 1.0}`. `part` is needed only when the object has several asset parts. A part without an asset is `E_SCHEMA`; an unknown clip name is `E_UNKNOWN_CLIP`.
+- **Timing (Stage 1 does all the math).** One pass lasts `L = round_half_up(frames / fps * video.fps / speed)` frames. Without `loop` the clip plays once from `frame(A)`. If `L` is longer than `frame(B) - frame(A)`, it is cut at `B` (warning `W_CLIP_CUT`); if shorter, the last pose is held until `B`. With `loop: true` it repeats until `B` and the last repeat is cut at `B`.
+- **IR.** A top-level `clips` list: `{"id", "src", "target": "<asset node id>", "clip": "<name>", "start_frame", "duration_frames", "repeat", "end_frame"}`. Stage 2 does no timing math: it places one strip of `duration_frames` at `start_frame`, repeated `repeat` times, and stops evaluating at `end_frame`.
+- **Poses.** Before the first clip on a node the asset is in its rest pose; after a clip ends, its last pose is held until the next clip on that node. Stage 2 chooses the mechanism (for example NLA strips with hold-forward extrapolation).
+- **Conflicts.** Two clips on one node whose frame ranges overlap raise `E_CONFLICT`. Crossfades are reserved.
+- **Root motion.** If a clip has `root_motion: true`, Stage 1 emits `W_ROOT_MOTION`, because combining it with a `move` action on the same object moves the character twice. Layout and camera framing use the **rest-pose** bounding box and ignore clip motion.
+- **Stage 2.** Imports the asset's actions through the Blender 5 slotted-action API. A clip name missing from the imported file is `X_CLIP_NOT_FOUND`. A Blender test must check that a known pose at a known frame matches the clip.
+- The codes `E_UNKNOWN_CLIP` and `X_CLIP_NOT_FOUND` and the warnings `W_CLIP_CUT` and `W_ROOT_MOTION` are added to section 10 when P3 starts, each with a test.
+
+### 24.2 Heavy asset warnings [planned, P0]
+
+- Stage 1 warns with `W_HEAVY_ASSET` when one asset exceeds `triangle_warn_asset` triangles, or when the sum over all asset parts exceeds `triangle_warn_scene`. Provisional constants in `data/constants.json`: 150000 and 1000000. A `pre_subdivide` multiplies an asset's count by `4 ** levels` before the check. Primitives are not counted. A missing `triangles` field gives no warning.
+- It is a warning only, never an error. `engine check --json` includes the totals.
+- Purpose: render time grows with triangle count, and generated hero assets can be much heavier than hand-modeled ones.
+
+## 25. Content [planned, P4]
+
+- **Text (IR 0.2, feature `text`):** `geometry: {"kind": "text", "text", "font_asset": <id> | null, "size_m", "extrude_m", "align"}`. Layout needs the text's bounding box, which depends on font metrics. Open decision (section 17): either (a) text is placed only by explicit anchors and never by its own bbox, or (b) a Stage 2 `measure` mode writes a `*.textinfo.json` that Stage 1 reads, like asset sidecars.
+- **Audio (IR 0.2, feature `audio`):** fill the reserved `audio` list: `{"asset_id", "start_frame", "volume"}`. Stage 2 mixes it into the MP4 with Blender's sequencer and built-in encoder. No external `ffmpeg`.
+- **Effects (later):** particles, smoke and fluids need baking and break frame slicing (section 14). Out of scope until a design is added to this file.
+- **Characters (optional module, not core):** playing clips on a rigged asset is core (section 24.1). Generating humans or animals is a separate optional package so the core stays small.
+
+## 26. Other targets [planned, P5]
+
+- **Three.js preview adapter:** a TypeScript package that reads `scene_ir.json` and renders in the browser with no GPU server. Coordinate conversion from the canonical frame (Z up, right-handed) to Three.js (Y up, right-handed): `(x, y, z) -> (x, z, -y)`. Rotation and keyframe conversion use the same mapping; add a test with a rotated object.
+- Each target has `capabilities/<target>.json`. Features the adapter lacks (for example `bend`, which has no Simple Deform equivalent) produce `E_UNSUPPORTED_BY_TARGET` or an explicit warning mode, never silent differences. The first parity subset is: primitives, assets, transforms, keyframes, pivots, static or animated camera, basic lights and materials.
+- Unity and Unreal adapters only after the Three.js adapter shows the IR is neutral.
+
+## 27. Developer experience and release [planned, P0 and P5]
+
+- **P0:** `--frame N` (a shortcut for `--frames N-N`); `--json` error output everywhere (so an agent can repair its own file); `engine check` finishes without opening Blender.
+- **P5:** `engine init` (starter project); a frame-strip command (several frames of one view in one image); render resume (skip frames that already exist) and an optional denoise setting in `output.final`; `llms.txt` containing the schema, the vocabulary and examples; tool definitions for MCP-style agents; license, name and trademark decided (section 18); examples gallery that uses the benchmark scenes.
+
+### 27.1 Layout lock [planned, P1]
+
+- `engine check --write-lock layout.lock.json` writes a lock from the compiled IR. `engine check --lock layout.lock.json` compiles and compares. Neither opens Blender.
+- The lock covers **static structure only**. For every node in `objects[]`: `id`, `parent`, `attach`, `pivot`, `geometry` (kind, shape, size, segments, asset id) and `transform`. It excludes materials, lights, camera, environment, post, output and tracks, so look-dev edits never trip it. `--lock-tracks` adds tracks (ids, channels, keys).
+- Format: `{"lock_version": 1, "ir_version": "...", "nodes": {"<id>": {...}}, "digest": "<sha256 of the nodes JSON with sorted keys>"}`. Node values are the IR values (already rounded to 6 decimals).
+- On any difference: `E_LAYOUT_CHANGED`, listing added, removed and changed nodes with the changed fields, exit code 1; `--json` gives the same data.
+- Purpose: an agent that iterates on lighting and materials cannot move approved geometry without noticing. Tests: changing a part's `size` fails and names the node; changing a color passes.
+
+### 27.2 Greybox preview [planned, P0]
+
+- `engine preview --greybox` (also with `--frame N`) compiles normally and passes `--greybox` to Stage 2. **The IR is not changed.**
+- In greybox mode Stage 2 replaces every material with one neutral gray (roughness 0.8, metallic 0), ignores the IR lights, sky, post-processing and color management, and uses one fixed neutral light setup defined in `engine_blender/greybox.py`. Geometry, modifiers (pre-subdivision, bend, bevel), transforms, tracks and camera stay exactly as in the IR.
+- Greybox is preview-only; `render --greybox` is an error.
+- Purpose: check proportions, placement and sightlines before any look-dev. Test: a golden image, and a check that silhouettes match the normal preview of the same frame.
+
+### 27.3 Diagnostic views and contact sheet [planned, P1]
+
+- `engine preview --views front,back,left,right,top,three_quarter --frame N`. These six are the default set; any subset of the `camera.view` presets (section 5.6) is allowed.
+- For each view the CLI compiles a variant of the **same config** with only `camera.view` replaced (same `shot`, `look_at`, seed and constants) and renders that frame. Output: `<out>/views/<view>/frame_<6-digit IR frame>.png`.
+- `--contact-sheet` joins the images into one PNG in the requested order, with the view name under each. The CLI does this (Stage 1 side) with Pillow as an optional dependency (`engine_core[sheet]`); Stage 2 never composites images.
+- After P2, the variants use temporary camera nodes; the command and output paths stay the same.
+- Purpose: a fixed, repeatable set of angles that an external critic can compare round after round. Tests: the same config and seed give identical view images on one machine; the sheet contains every requested view in order.
+
+### 27.4 Agent workflow guide, for `llms.txt` [planned, P5]
+
+This is advice for agents, not engine rules.
+1. **Brief first.** Fix the subject, scale, time of day, light sources, camera and the number of critic rounds before writing YAML.
+2. **Greybox.** Primitives and placement only. Check with `--greybox`, then write the layout lock.
+3. **Detail pass.** Add parts and small details. Run `engine check --lock` after every edit.
+4. **Look-dev in this order:** lighting and sky, then materials (presets, then overrides, then roughness variation), then emissive parts and atmosphere, then post-processing and color management.
+5. **Critic rounds.** Render `--views` with a contact sheet. Give **only the images** (no YAML, no edit history) to a separate, stateless critic. Fix at most the top one or two physical flaws per round. Stop at the round limit from the brief or when the critic finds nothing it can point to.
+
+### 27.5 Hero asset production guide, `docs/hero_assets.md` [planned, P5]
+
+How to make the `.glb` assets this engine consumes. This work happens **outside** the engine. It is advice, not engine rules.
+1. **Builder agent** builds the model in headless Blender from a concept sheet and renders it from the **same camera angle** as the concept, without judging its own work.
+2. A **separate reviewer** scores each component out of 10 and lists the top issues (the post that inspired this used a list of 8). The builder fixes them; repeat until approved.
+3. **Freeze the geometry.** Texturing then adds layers on top: base fills, wear, grime, rust, decals.
+4. **Retopology** to a triangle budget that fits section 24.2, then rigging and animation clips.
+5. Export `.glb`, run `engine assets add`, and use the asset by name.
+
+Check the license of every tool and clip library used (for example Mixamo or a motion-capture tool) before bundling any of the output in the examples gallery.

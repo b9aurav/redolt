@@ -184,6 +184,13 @@ class BendDeformIR(StrictIRModel):
     def _round_pivot(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
         return _round_vec3(v)
 
+    @field_validator("limit")
+    @classmethod
+    def _round_limit(cls, v: Optional[tuple[float, float]]) -> Optional[tuple[float, float]]:
+        if v is None:
+            return None
+        return (round_ir_float(v[0]), round_ir_float(v[1]))
+
 
 class DeformIR(StrictIRModel):
     bend: Optional[BendDeformIR] = None
@@ -343,12 +350,13 @@ class OutputIR(StrictIRModel):
     @classmethod
     def _validate_rel_path(cls, v: str) -> str:
         if v.startswith("/") or v.startswith("./") or "\\" in v or ".." in v.split("/"):
-            raise ValueError("output.path must be normalized relative path without leading './', '\', or '..'")
+            raise ValueError("output.path must be normalized relative path without leading './', '\\', or '..'")
         return v
 
 
 class SceneIR(StrictIRModel):
     ir_version: str = Field(..., pattern=SEMVER_PATTERN)
+    features: list[str] = Field(default_factory=list)
     producer: ProducerInfo
     source: SourceInfo
     canonical: CanonicalSpec

@@ -1,17 +1,16 @@
-"""Public exports for `engine_ir`."""
+"""Explicit intermediate representation (`scene_ir.json`) models, schema, and migration."""
 
-from .branding import BRAND, BrandConfig, env, load_brand
+from .migrate import IRMigrationError, migrate_ir_dict, migrate_ir_file
 from .models import SceneIR, round_ir_float
 from .schema import dumps_canonical_ir, get_ir_json_schema, validate_ir_dict
 
 __all__ = [
-    "BRAND",
-    "BrandConfig",
+    "IRMigrationError",
     "SceneIR",
     "dumps_canonical_ir",
-    "env",
     "get_ir_json_schema",
-    "load_brand",
+    "migrate_ir_dict",
+    "migrate_ir_file",
     "round_ir_float",
     "validate_ir_dict",
 ]

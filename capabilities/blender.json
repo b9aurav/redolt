@@ -1,6 +1,7 @@
 {
   "target": "blender",
   "ir_version_major": 0,
+  "features": [],
   "geometry_kinds": [
     "group",
     "primitive",
