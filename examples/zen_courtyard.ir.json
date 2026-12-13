@@ -38,22 +38,37 @@
         1.0
       ],
       "size": 50.0
+    },
+    "sky": {
+      "air": 1.2,
+      "dust": 1.4,
+      "sun_elevation_rad": 0.20944,
+      "sun_rotation_rad": 0.610865,
+      "type": "nishita"
     }
   },
-  "ir_version": "0.1.0",
+  "features": [
+    "color_management",
+    "material_noise",
+    "material_pbr",
+    "post_glare",
+    "shading_bevel",
+    "sky_nishita"
+  ],
+  "ir_version": "0.2.0",
   "lights": [
     {
       "color": [
         1.0,
-        0.85,
-        0.7
+        0.62,
+        0.42
       ],
-      "energy": 3.0,
-      "preset": "morning",
+      "energy": 2.5,
+      "preset": "sunset",
       "rotation_euler": [
-        0.9,
+        1.308997,
         0.0,
-        0.6
+        -0.785398
       ],
       "type": "SUN"
     }
@@ -121,11 +136,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 236176355
+        }
       },
       "parent": "courtyard",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -169,17 +198,33 @@
       "id": "courtyard.water",
       "material": {
         "color": [
-          0.007499,
-          0.056128,
-          0.116971,
+          0.01033,
+          0.07036,
+          0.155926,
           1.0
         ],
+        "ior": 1.33,
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.03,
+        "roughness_variation": {
+          "amount": 0.04,
+          "scale": 12.0,
+          "seed": 1284490213
+        },
+        "transmission": 0.9
       },
       "parent": "courtyard",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.004
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -223,17 +268,26 @@
       "id": "courtyard.island_stone",
       "material": {
         "color": [
-          0.093059,
-          0.130136,
-          0.171441,
+          0.155926,
+          0.165132,
+          0.177888,
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 921094203
+        }
       },
       "parent": "courtyard",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -283,11 +337,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.92,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 1837439318
+        }
       },
       "parent": "courtyard",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -375,11 +438,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 1656688342
+        }
       },
       "parent": "torii_left",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -429,11 +501,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.35
       },
       "parent": "torii_left",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -521,11 +597,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 3531994201
+        }
       },
       "parent": "torii_right",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -575,11 +660,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.35
       },
       "parent": "torii_right",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -667,11 +756,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.35
       },
       "parent": "torii_beams",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -721,11 +819,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.4
       },
       "parent": "torii_beams",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -775,11 +882,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.35
       },
       "parent": "torii_beams",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -829,11 +945,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.4
       },
       "parent": "torii_beams",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -921,11 +1046,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 3452076983
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -975,11 +1109,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 3393923356
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1029,11 +1172,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 3412184582
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1083,11 +1235,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 857851246
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1136,12 +1302,29 @@
           0.049707,
           1.0
         ],
+        "emission": {
+          "color": [
+            1.0,
+            0.603827,
+            0.132868
+          ],
+          "strength": 4.5
+        },
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.3
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1191,11 +1374,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 342653709
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1245,11 +1437,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 1020885625
+        }
       },
       "parent": "stone_lantern",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1337,11 +1538,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 1513046157
+        }
       },
       "parent": "fountain_base",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1385,17 +1595,28 @@
       "id": "fountain_base.water_fill",
       "material": {
         "color": [
-          0.022174,
-          0.215861,
-          0.48515,
+          0.01033,
+          0.07036,
+          0.155926,
           1.0
         ],
+        "ior": 1.33,
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.03,
+        "roughness_variation": {
+          "amount": 0.04,
+          "scale": 12.0,
+          "seed": 1244132967
+        },
+        "transmission": 0.9
       },
       "parent": "fountain_base",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1445,11 +1666,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.65
       },
       "parent": "fountain_base",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1537,11 +1762,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.45
       },
       "parent": "fountain_arm",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1638,11 +1872,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.38
       },
       "parent": "bamboo_1",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1739,11 +1977,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.38
       },
       "parent": "bamboo_2",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1840,11 +2082,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.38
       },
       "parent": "bamboo_3",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -1941,11 +2187,15 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.38
       },
       "parent": "bamboo_4",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2033,11 +2283,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.7
       },
       "parent": "lantern_float_1",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.004
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2086,12 +2345,24 @@
           0.351533,
           1.0
         ],
+        "emission": {
+          "color": [
+            1.0,
+            0.64448,
+            0.205079
+          ],
+          "strength": 2.5
+        },
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.3
       },
       "parent": "lantern_float_1",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2146,6 +2417,10 @@
       "parent": "lantern_float_1",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2233,11 +2508,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.7
       },
       "parent": "lantern_float_2",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.004
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2286,12 +2570,24 @@
           0.346704,
           1.0
         ],
+        "emission": {
+          "color": [
+            1.0,
+            0.64448,
+            0.205079
+          ],
+          "strength": 2.5
+        },
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.3
       },
       "parent": "lantern_float_2",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2346,6 +2642,10 @@
       "parent": "lantern_float_2",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "zen_courtyard.yaml",
@@ -2373,6 +2673,11 @@
     }
   ],
   "output": {
+    "color_management": {
+      "exposure": 0.0,
+      "look": "None",
+      "view_transform": "AgX"
+    },
     "final": {
       "engine": "quality",
       "height": 1080,
@@ -2390,6 +2695,14 @@
       "width": 960
     }
   },
+  "post": {
+    "glare": {
+      "size": 7,
+      "strength": 0.45,
+      "threshold": 1.0,
+      "type": "fog_glow"
+    }
+  },
   "producer": {
     "name": "engine-core",
     "version": "0.1.0"
@@ -2397,7 +2710,7 @@
   "seed": 12,
   "source": {
     "entry": "zen_courtyard.yaml",
-    "sha256": "b64883a1e3a0646e684b0c741c2143ca08f3aba0b0e04158b2e95f8c7a81f1f4"
+    "sha256": "981885348c6ef06e5b3445567bca7353fd3598ced9f0cd44558a952df4efefbc"
   },
   "tracks": [
     {

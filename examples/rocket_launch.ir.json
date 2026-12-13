@@ -38,9 +38,24 @@
         1.0
       ],
       "size": 50.0
+    },
+    "sky": {
+      "air": 1.0,
+      "dust": 1.0,
+      "sun_elevation_rad": 0.488692,
+      "sun_rotation_rad": 0.785398,
+      "type": "nishita"
     }
   },
-  "ir_version": "0.1.0",
+  "features": [
+    "color_management",
+    "material_noise",
+    "material_pbr",
+    "post_glare",
+    "shading_bevel",
+    "sky_nishita"
+  ],
+  "ir_version": "0.2.0",
   "lights": [
     {
       "color": [
@@ -121,11 +136,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 2974547387
+        }
       },
       "parent": "launchpad",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -175,11 +204,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 969634631
+        }
       },
       "parent": "launchpad",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -228,12 +271,21 @@
           0.033105,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 2968117097
+        }
       },
       "parent": "launchpad",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -324,12 +376,21 @@
           0.045186,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3860012649
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -378,12 +439,21 @@
           0.171441,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3627429720
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -432,12 +502,21 @@
           0.879622,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 220665483
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -486,12 +565,21 @@
           0.024158,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.3,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3586406225
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -540,12 +628,21 @@
           0.947307,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 724500123
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -594,12 +691,21 @@
           0.08022,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 2850832490
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -648,12 +754,21 @@
           0.879622,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 1064587877
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -697,17 +812,23 @@
       "id": "rocket.viewport_ring",
       "material": {
         "color": [
-          0.022174,
-          0.215861,
-          0.48515,
+          0.201556,
+          0.564712,
+          0.991102,
           1.0
         ],
+        "ior": 1.45,
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.04,
+        "transmission": 1.0
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -756,12 +877,21 @@
           0.045186,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.28,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 876532941
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -810,12 +940,21 @@
           0.571125,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3181412097
+        }
       },
       "parent": "rocket",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -907,11 +1046,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 2634123636
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -960,12 +1113,26 @@
           0.266356,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3244891568
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1014,12 +1181,26 @@
           0.0,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3735125256
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1068,12 +1249,26 @@
           0.381326,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 1806449284
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1122,12 +1317,26 @@
           0.0,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 1682034675
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1176,12 +1385,21 @@
           0.171441,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 1015586233
+        }
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1230,12 +1448,24 @@
           0.045186,
           1.0
         ],
+        "emission": {
+          "color": [
+            1.0,
+            0.043735,
+            0.028426
+          ],
+          "strength": 4.0
+        },
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.3
       },
       "parent": "gantry",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1322,8 +1552,13 @@
           0.015996,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3287130331
+        }
       },
       "parent": "upper_arm",
       "pivot": [
@@ -1332,6 +1567,15 @@
         0.0
       ],
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1418,8 +1662,13 @@
           0.006049,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 749987038
+        }
       },
       "parent": "lower_arm",
       "pivot": [
@@ -1428,6 +1677,15 @@
         0.0
       ],
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1514,8 +1772,13 @@
           0.015996,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 4137888744
+        }
       },
       "parent": "clamp_left",
       "pivot": [
@@ -1524,6 +1787,15 @@
         -0.26
       ],
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1610,8 +1882,13 @@
           0.015996,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3290112952
+        }
       },
       "parent": "clamp_right",
       "pivot": [
@@ -1620,6 +1897,15 @@
         -0.26
       ],
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1711,11 +1997,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 844407669
+        }
       },
       "parent": "comm_mast",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1773,12 +2068,21 @@
           0.004777,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3452613507
+        }
       },
       "parent": "comm_mast",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "rocket_launch.yaml",
@@ -1806,6 +2110,11 @@
     }
   ],
   "output": {
+    "color_management": {
+      "exposure": 0.0,
+      "look": "None",
+      "view_transform": "AgX"
+    },
     "final": {
       "engine": "quality",
       "height": 1080,
@@ -1823,6 +2132,14 @@
       "width": 960
     }
   },
+  "post": {
+    "glare": {
+      "size": 7,
+      "strength": 0.35,
+      "threshold": 1.2,
+      "type": "fog_glow"
+    }
+  },
   "producer": {
     "name": "engine-core",
     "version": "0.1.0"
@@ -1830,7 +2147,7 @@
   "seed": 7,
   "source": {
     "entry": "rocket_launch.yaml",
-    "sha256": "e63dbf4eb869edad07264c0b66af23301b662872c330a6a8f41405de0370bc56"
+    "sha256": "7192dd39afb508124e037ea688b9552e8d6103a96b31e7a7940010088b2ec820"
   },
   "tracks": [
     {

@@ -40,7 +40,14 @@
       "size": 50.0
     }
   },
-  "ir_version": "0.1.0",
+  "features": [
+    "color_management",
+    "material_noise",
+    "material_pbr",
+    "post_glare",
+    "shading_bevel"
+  ],
+  "ir_version": "0.2.0",
   "lights": [
     {
       "color": [
@@ -121,11 +128,20 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 267153975
+        }
       },
       "parent": "display_stage",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "pbr_showcase.yaml",
@@ -169,17 +185,26 @@
       "id": "display_stage.rim",
       "material": {
         "color": [
-          0.55834,
-          0.597202,
-          0.672443,
+          0.47932,
+          0.527115,
+          0.603827,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3022194195
+        }
       },
       "parent": "display_stage",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "pbr_showcase.yaml",
@@ -271,11 +296,25 @@
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.5
+        "roughness": 0.88,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 4278656547
+        }
       },
       "parent": "hero_assembly",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
       "src": {
         "column": 7,
         "file": "pbr_showcase.yaml",
@@ -323,17 +362,26 @@
       "id": "hero_assembly.column",
       "material": {
         "color": [
-          0.658375,
-          0.701102,
-          0.768151,
+          0.47932,
+          0.527115,
+          0.603827,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 3306300267
+        }
       },
       "parent": "hero_assembly.chassis",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "pbr_showcase.yaml",
@@ -345,6 +393,76 @@
           0.0,
           0.0,
           0.32
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "center",
+        "mode": "rigid",
+        "to": "hero_assembly.column"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.21,
+          0.21,
+          0.04
+        ]
+      },
+      "id": "hero_assembly.accent_ring",
+      "material": {
+        "color": [
+          0.132868,
+          0.603827,
+          1.0,
+          1.0
+        ],
+        "emission": {
+          "color": [
+            0.132868,
+            0.603827,
+            1.0
+          ],
+          "strength": 2.5
+        },
+        "metallic": 0.0,
+        "roughness": 0.3
+      },
+      "parent": "hero_assembly.column",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 22,
+        "yaml_path": "objects.hero_assembly.parts.accent_ring"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.02
         ],
         "rotation_euler": [
           0.0,
@@ -386,16 +504,25 @@
           0.017642,
           1.0
         ],
-        "metallic": 0.0,
-        "roughness": 0.5
+        "metallic": 0.92,
+        "roughness": 0.22,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 685408003
+        }
       },
       "parent": "hero_assembly.column",
       "pivot": null,
       "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
       "src": {
         "column": 7,
         "file": "pbr_showcase.yaml",
-        "line": 22,
+        "line": 29,
         "yaml_path": "objects.hero_assembly.parts.cap"
       },
       "transform": {
@@ -419,6 +546,11 @@
     }
   ],
   "output": {
+    "color_management": {
+      "exposure": 0.0,
+      "look": "None",
+      "view_transform": "AgX"
+    },
     "final": {
       "engine": "quality",
       "height": 360,
@@ -436,6 +568,14 @@
       "width": 320
     }
   },
+  "post": {
+    "glare": {
+      "size": 7,
+      "strength": 0.35,
+      "threshold": 1.2,
+      "type": "fog_glow"
+    }
+  },
   "producer": {
     "name": "engine-core",
     "version": "0.1.0"
@@ -443,7 +583,7 @@
   "seed": 202,
   "source": {
     "entry": "pbr_showcase.yaml",
-    "sha256": "7468c02ad22614b41203fb0208b8367dec8d12119519d9efe576ffd95fe547fd"
+    "sha256": "2d384d56e957ccbd6d703289f75063903ad1fb8096e64aed76da195311c0bc23"
   },
   "tracks": [
     {
@@ -463,7 +603,7 @@
       "src": {
         "column": 5,
         "file": "pbr_showcase.yaml",
-        "line": 25,
+        "line": 32,
         "yaml_path": "story[0]"
       },
       "target": {

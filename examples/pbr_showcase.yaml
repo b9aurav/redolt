@@ -11,15 +11,22 @@ objects:
   display_stage:
     position: center
     parts:
-      pedestal: {shape: cylinder, size: [1.6, 1.6, 0.25], color: "#232730"}
-      rim: {shape: cylinder, size: [1.66, 1.66, 0.04], elevation: 0.23, color: "#C5CBD6"}
+      pedestal: {shape: cylinder, size: [1.6, 1.6, 0.25], material: matte_stone, color: "#232730"}
+      rim: {shape: cylinder, size: [1.66, 1.66, 0.04], elevation: 0.23, material: brushed_metal}
   hero_assembly:
     on_top_of: display_stage
     side: center
     parts:
-      chassis: {shape: box, size: [0.7, 0.45, 0.22], color: "#363C48"}
-      column: {shape: cylinder, size: [0.18, 0.18, 0.42], attach_to: chassis.top, color: "#D4DAE3"}
-      cap: {shape: cone, size: [0.24, 0.24, 0.16], attach_to: column.top, color: "#D97724"}
+      chassis: {shape: box, size: [0.7, 0.45, 0.22], material: matte_stone, color: "#363C48"}
+      column: {shape: cylinder, size: [0.18, 0.18, 0.42], attach_to: chassis.top, material: brushed_metal}
+      accent_ring:
+        shape: cylinder
+        size: [0.21, 0.21, 0.04]
+        attach_to: column.center
+        material: glow
+        color: "#66CCFF"
+        emission: {color: "#66CCFF", strength: 2.5}
+      cap: {shape: cone, size: [0.24, 0.24, 0.16], attach_to: column.top, material: brushed_metal, color: "#D97724", roughness: 0.22}
 
 story:
   - {object: hero_assembly, do: "turntable(180)", time: 0.25-2.75s}
@@ -28,6 +35,10 @@ scene:
   floor: {color: "#161920"}
   background: "#0E1117"
   light: studio
+  color_management: {view_transform: AgX, look: "None", exposure: 0.0}
+
+post:
+  glare: {type: fog_glow, threshold: 1.2, strength: 0.35, size: 7}
 
 camera: {view: three_quarter, shot: close, look_at: hero_assembly}
 output: pbr_showcase.mp4

@@ -14,41 +14,41 @@ objects:
   launchpad:
     position: center
     parts:
-      base:       {shape: box,      size: [3.8, 2.4, 0.24], elevation: 0.00, color: "#2C3E50"}
-      deck:       {shape: box,      size: [3.2, 1.9, 0.16], elevation: 0.24, color: "#34495E"}
-      blast_ring: {shape: cylinder, size: [1.3, 1.3, 0.12], elevation: 0.40, color: "#1C2833"}
+      base:       {shape: box,      size: [3.8, 2.4, 0.24], elevation: 0.00, material: matte_stone, color: "#2C3E50"}
+      deck:       {shape: box,      size: [3.2, 1.9, 0.16], elevation: 0.24, material: matte_stone, color: "#34495E"}
+      blast_ring: {shape: cylinder, size: [1.3, 1.3, 0.12], elevation: 0.40, material: brushed_metal, color: "#1C2833"}
 
   rocket:
     on_top_of: launchpad
     side: center
     parts:
-      nozzle:        {shape: cone,     size: [0.34, 0.34, 0.26], elevation: 0.00, color: "#212F3C"}
-      engine_skirt:  {shape: cylinder, size: [0.54, 0.54, 0.22], elevation: 0.22, color: "#566573"}
-      lower_stage:   {shape: cylinder, size: [0.58, 0.58, 0.95], elevation: 0.44, color: "#ECF0F1"}
-      band_red:      {shape: cylinder, size: [0.60, 0.60, 0.14], elevation: 1.39, color: "#C0392B"}
-      upper_stage:   {shape: cylinder, size: [0.56, 0.56, 0.65], elevation: 1.53, color: "#F7F9F9"}
-      interstage:    {shape: cylinder, size: [0.46, 0.46, 0.20], elevation: 2.18, color: "#2C3E50"}
-      capsule:       {shape: cylinder, size: [0.44, 0.44, 0.44], elevation: 2.38, color: "#ECF0F1"}
-      viewport_ring: {shape: cylinder, size: [0.46, 0.46, 0.10], elevation: 2.55, color: "#2980B9"}
-      nosecone:      {shape: cone,     size: [0.44, 0.44, 0.52], elevation: 2.82, color: "#E74C3C"}
-      spire:         {shape: cylinder, size: [0.05, 0.05, 0.28], elevation: 3.34, color: "#BDC3C7"}
+      nozzle:        {shape: cone,     size: [0.34, 0.34, 0.26], elevation: 0.00, material: brushed_metal, color: "#212F3C"}
+      engine_skirt:  {shape: cylinder, size: [0.54, 0.54, 0.22], elevation: 0.22, material: brushed_metal, color: "#566573"}
+      lower_stage:   {shape: cylinder, size: [0.58, 0.58, 0.95], elevation: 0.44, material: brushed_metal, color: "#ECF0F1"}
+      band_red:      {shape: cylinder, size: [0.60, 0.60, 0.14], elevation: 1.39, material: brushed_metal, color: "#C0392B", roughness: 0.3}
+      upper_stage:   {shape: cylinder, size: [0.56, 0.56, 0.65], elevation: 1.53, material: brushed_metal, color: "#F7F9F9"}
+      interstage:    {shape: cylinder, size: [0.46, 0.46, 0.20], elevation: 2.18, material: brushed_metal, color: "#2C3E50"}
+      capsule:       {shape: cylinder, size: [0.44, 0.44, 0.44], elevation: 2.38, material: brushed_metal, color: "#ECF0F1"}
+      viewport_ring: {shape: cylinder, size: [0.46, 0.46, 0.10], elevation: 2.55, material: glass, color: "#7CC6FE"}
+      nosecone:      {shape: cone,     size: [0.44, 0.44, 0.52], elevation: 2.82, material: brushed_metal, color: "#E74C3C", roughness: 0.28}
+      spire:         {shape: cylinder, size: [0.05, 0.05, 0.28], elevation: 3.34, material: brushed_metal, color: "#BDC3C7"}
 
   gantry:
     on_top_of: launchpad
     side: left
     parts:
-      foot:         {shape: box,      size: [0.56, 0.56, 0.18], elevation: 0.00, color: "#34495E"}
-      lower_tower:  {shape: box,      size: [0.36, 0.36, 1.30], elevation: 0.18, color: "#7F8C8D"}
-      mid_platform: {shape: box,      size: [0.52, 0.52, 0.10], elevation: 1.48, color: "#D35400"}
-      upper_tower:  {shape: box,      size: [0.30, 0.30, 1.20], elevation: 1.58, color: "#95A5A6"}
-      crown:        {shape: box,      size: [0.46, 0.46, 0.12], elevation: 2.78, color: "#D35400"}
-      beacon_pole:  {shape: cylinder, size: [0.05, 0.05, 0.25], elevation: 2.90, color: "#566573"}
-      beacon_light: {shape: sphere,   size: [0.16, 0.16, 0.16], elevation: 3.12, color: "#E74C3C"}
+      foot:         {shape: box,      size: [0.56, 0.56, 0.18], elevation: 0.00, material: matte_stone, color: "#34495E"}
+      lower_tower:  {shape: box,      size: [0.36, 0.36, 1.30], elevation: 0.18, material: brushed_metal, color: "#7F8C8D"}
+      mid_platform: {shape: box,      size: [0.52, 0.52, 0.10], elevation: 1.48, material: brushed_metal, color: "#D35400"}
+      upper_tower:  {shape: box,      size: [0.30, 0.30, 1.20], elevation: 1.58, material: brushed_metal, color: "#95A5A6"}
+      crown:        {shape: box,      size: [0.46, 0.46, 0.12], elevation: 2.78, material: brushed_metal, color: "#D35400"}
+      beacon_pole:  {shape: cylinder, size: [0.05, 0.05, 0.25], elevation: 2.90, material: brushed_metal, color: "#566573"}
+      beacon_light: {shape: sphere,   size: [0.16, 0.16, 0.16], elevation: 3.12, material: glow, color: "#E74C3C", emission: {color: "#FF3B2F", strength: 4.0}}
 
   upper_arm:
     position: [-0.55, 0.0, 2.95]
     parts:
-      arm: {shape: box, size: [0.56, 0.12, 0.12], elevation: 0.0, color: "#E67E22"}
+      arm: {shape: box, size: [0.56, 0.12, 0.12], elevation: 0.0, material: brushed_metal, color: "#E67E22"}
     controls:
       swing: {part: arm, type: rotate, axis: z, pivot: left_edge}
     states:
@@ -58,7 +58,7 @@ objects:
   lower_arm:
     position: [-0.55, 0.0, 1.85]
     parts:
-      arm: {shape: box, size: [0.56, 0.10, 0.10], elevation: 0.0, color: "#F39C12"}
+      arm: {shape: box, size: [0.56, 0.10, 0.10], elevation: 0.0, material: brushed_metal, color: "#F39C12"}
     controls:
       swing: {part: arm, type: rotate, axis: z, pivot: left_edge}
     states:
@@ -68,7 +68,7 @@ objects:
   clamp_left:
     position: [-0.39, 0.0, 0.52]
     parts:
-      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, color: "#E67E22"}
+      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, material: brushed_metal, color: "#E67E22"}
     controls:
       release: {part: jaw, type: rotate, axis: y, pivot: bottom}
     states:
@@ -78,7 +78,7 @@ objects:
   clamp_right:
     position: [0.39, 0.0, 0.52]
     parts:
-      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, color: "#E67E22"}
+      jaw: {shape: box, size: [0.14, 0.22, 0.52], elevation: 0.0, material: brushed_metal, color: "#E67E22"}
     controls:
       release: {part: jaw, type: rotate, axis: y, pivot: bottom}
     states:
@@ -89,8 +89,8 @@ objects:
     on_top_of: launchpad
     side: right
     parts:
-      pedestal: {shape: cylinder, size: [0.32, 0.32, 0.25], elevation: 0.00, color: "#34495E"}
-      whip:     {shape: cylinder, size: [0.08, 0.08, 1.85], elevation: 0.25, color: "#F1C40F"}
+      pedestal: {shape: cylinder, size: [0.32, 0.32, 0.25], elevation: 0.00, material: matte_stone, color: "#34495E"}
+      whip:     {shape: cylinder, size: [0.08, 0.08, 1.85], elevation: 0.25, material: brushed_metal, color: "#F1C40F"}
     controls:
       blast_bend: {part: whip, type: bend, axis: y}
     states:
@@ -111,6 +111,15 @@ story:
   - {object: clamp_right, from: released,   to: clamped,    time: 7.0-9.0s}
   - {object: upper_arm,   from: retracted,  to: locked,     time: 7.2-9.5s}
 
-scene: {floor: {color: "#2F3640"}, background: soft_blue, light: morning}
+scene:
+  floor: {color: "#2F3640"}
+  background: soft_blue
+  light: morning
+  sky: {type: nishita, sun_elevation: 28, sun_rotation: 45, air: 1.0, dust: 1.0}
+  color_management: {view_transform: AgX, look: "None", exposure: 0.0}
+
+post:
+  glare: {type: fog_glow, threshold: 1.2, strength: 0.35, size: 7}
+
 camera: {view: front, shot: medium, look_at: rocket}
 output: rocket_launch.mp4
