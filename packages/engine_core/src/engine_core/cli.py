@@ -13,6 +13,8 @@ from engine_ir.migrate import IRMigrationError, migrate_ir_file
 from .compile import compile_file
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .executor import format_executor_error, run_blender_executor, validate_frames_slice
+from .lock import verify_layout_lock, write_layout_lock
+from .views import parse_views_arg, render_diagnostic_views
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,13 +27,33 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(cmd_name)
         p.add_argument("config", help="Path to YAML/JSON configuration file")
         p.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
-        if cmd_name == "compile":
+        if cmd_name == "check":
+            p.add_argument("--write-lock", default=None, help="Write static layout lock file (e.g. layout.lock.json)")
+            p.add_argument("--lock", default=None, help="Verify compiled layout against an existing lock file")
+            p.add_argument(
+                "--lock-tracks",
+                action="store_true",
+                help="Include tracks (ids, channels, keys) in layout lock write/check",
+            )
+        elif cmd_name == "compile":
             p.add_argument("-o", "--out", default=None, help="Output IR JSON path")
         elif cmd_name in ("preview", "render"):
             p.add_argument("--out", default=None, help="Base output directory (default: project root)")
             p.add_argument("--frames", default=None, help="Inclusive IR frame slice A-B")
             p.add_argument("--frame", type=int, default=None, help="Single 0-based IR frame N (shortcut for --frames N-N)")
             p.add_argument("--greybox", action="store_true", help="Render with neutral gray lighting and materials (preview only)")
+            p.add_argument(
+                "--views",
+                nargs="?",
+                const="front,back,left,right,top,three_quarter",
+                default=None,
+                help="Render diagnostic views (default: front,back,left,right,top,three_quarter)",
+            )
+            p.add_argument(
+                "--contact-sheet",
+                action="store_true",
+                help="Join diagnostic view renders into a labeled contact sheet PNG (preview only)",
+            )
             p.add_argument("--ir", default=None, help="Optional path to save compiled IR JSON")
 
     p_mig = sub.add_parser("migrate-ir", help="Upgrade an older scene_ir.json file")
@@ -77,18 +99,106 @@ def main(argv: list[str] | None = None) -> int:
     project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
 
     try:
-        if args.command == "render" and args.greybox:
-            raise Stage1Error(
-                [
-                    Stage1Diagnostic(
-                        "E_SCHEMA",
-                        "--greybox is only supported with 'preview', not 'render'",
-                        SourceLocation(file="<cli>", line=1, column=1, yaml_path="--greybox"),
-                    )
-                ]
+        if args.command == "check":
+            if args.write_lock is not None and args.lock is not None:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            "Cannot specify both --write-lock and --lock",
+                            SourceLocation(file="<cli>", line=1, column=1, yaml_path="--lock"),
+                        )
+                    ]
+                )
+            if args.lock_tracks and args.write_lock is None and args.lock is None:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            "--lock-tracks requires --write-lock or --lock",
+                            SourceLocation(file="<cli>", line=1, column=1, yaml_path="--lock-tracks"),
+                        )
+                    ]
+                )
+
+        if args.command == "render":
+            if args.greybox:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            "--greybox is only supported with 'preview', not 'render'",
+                            SourceLocation(file="<cli>", line=1, column=1, yaml_path="--greybox"),
+                        )
+                    ]
+                )
+            if args.views is not None or args.contact_sheet:
+                raise Stage1Error(
+                    [
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            "--views and --contact-sheet are only supported with 'preview', not 'render'",
+                            SourceLocation(file="<cli>", line=1, column=1, yaml_path="--views"),
+                        )
+                    ]
+                )
+
+        if args.command == "preview" and (args.views is not None or args.contact_sheet):
+            views_list = parse_views_arg(args.views)
+            out_dir = Path(args.out).resolve() if args.out else project_root
+            rc, err_human, payload = render_diagnostic_views(
+                cfg_path,
+                project_root=project_root,
+                out_dir=out_dir,
+                views=views_list,
+                frame=args.frame,
+                frames=args.frames,
+                greybox=bool(args.greybox),
+                contact_sheet=bool(args.contact_sheet),
             )
+            if rc != 0:
+                if args.json:
+                    print(json.dumps(payload, sort_keys=True), file=sys.stderr)
+                else:
+                    print(err_human, file=sys.stderr)
+                return rc
+            if args.json:
+                print(json.dumps(payload, sort_keys=True))
+            else:
+                if "contact_sheet" in payload:
+                    print(f"Rendered views ({', '.join(views_list)}) -> {payload['contact_sheet']}")
+                else:
+                    print(f"Rendered views ({', '.join(views_list)}) -> {out_dir / 'views'}")
+            return 0
 
         result = compile_file(cfg_path, project_root=project_root)
+
+        if args.command == "check":
+            if args.write_lock is not None:
+                lock_out = Path(args.write_lock)
+                lock_payload = write_layout_lock(result.ir, lock_out, lock_tracks=bool(args.lock_tracks))
+                if not args.json:
+                    for warn in result.warnings:
+                        print(warn.format_human(), file=sys.stderr)
+                    print(f"Wrote layout lock -> {lock_out}")
+                else:
+                    print(
+                        json.dumps(
+                            {
+                                "status": "ok",
+                                "lock": str(lock_out),
+                                "digest": lock_payload["digest"],
+                                "triangles": result.triangle_totals,
+                                "warnings": [w.to_dict() for w in result.warnings],
+                            },
+                            sort_keys=True,
+                        )
+                    )
+                return 0
+
+            if args.lock is not None:
+                verify_layout_lock(result.ir, Path(args.lock), lock_tracks=bool(args.lock_tracks))
+
         frames_arg: str | None = None
         if args.command in ("preview", "render"):
             if args.frame is not None and args.frames is not None:

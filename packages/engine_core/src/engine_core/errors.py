@@ -34,14 +34,18 @@ class Stage1Diagnostic:
     message: str
     src: SourceLocation
     hint: str | None = None
+    details: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "code": self.code,
             "message": self.message,
             "src": self.src.to_dict(),
             "hint": self.hint,
         }
+        if self.details is not None:
+            payload["details"] = self.details
+        return payload
 
     def format_human(self) -> str:
         loc = f"{self.src.file}:{self.src.line}:{self.src.column}"

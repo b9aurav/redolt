@@ -152,9 +152,22 @@ def compile_file(
     config_path: str | Path,
     project_root: str | Path | None = None,
     target: str = "blender",
+    view_override: str | None = None,
 ) -> CompileOutput:
     """Compiles a YAML/JSON file on disk to `SceneIR` and canonical JSON."""
     cfg_path = Path(config_path)
     root_path = Path(project_root) if project_root is not None else cfg_path.resolve().parent
     parsed = parse_config_file(cfg_path, project_root=root_path)
+    if view_override is not None:
+        data_copy = dict(parsed.data)
+        raw_cam = data_copy.get("camera")
+        cam_copy = dict(raw_cam) if isinstance(raw_cam, dict) else {}
+        cam_copy["view"] = view_override
+        data_copy["camera"] = cam_copy
+        parsed = ParsedDocument(
+            entry_name=parsed.entry_name,
+            sha256=parsed.sha256,
+            data=data_copy,
+            source_map=parsed.source_map,
+        )
     return compile_parsed(parsed, target=target, project_root=root_path, entry_file=cfg_path)
