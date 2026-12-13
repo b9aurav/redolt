@@ -5,7 +5,8 @@ on:
   pull_request:
 
 jobs:
-  verify:
+  stage1:
+    name: Stage 1 & Branding Checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,6 +14,51 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e packages/engine_ir -e packages/engine_core pytest
-      - run: '! grep -rnE "^[[:space:]]*(import|from)[[:space:]]+bpy(\b|\.)" packages/engine_ir packages/engine_core'
-      - run: python scripts/apply_branding.py --check
+      - name: Verify Stage 1 has no bpy imports
+        run: '! grep -rnE "^[[:space:]]*(import|from)[[:space:]]+bpy(\b|\.)" packages/engine_ir packages/engine_core'
+      - name: Verify no hard-coded brand name in Python packages
+        run: '! grep -rnE "\bENGINE\b" packages/ --include="*.py"'
+      - name: Verify branding templates are up to date
+        run: python scripts/apply_branding.py --check
       - run: pytest -q
+
+  blender-matrix:
+    name: Blender ${{ matrix.blender-version }} Executor & Golden Tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blender-version: ["5.2", "5.3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e packages/engine_ir -e packages/engine_core pytest
+      - name: Install Linux headless Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-6 libxi6 libxrender1 libxkbcommon0 libgl1 libglu1-mesa libsm6 libxfixes3
+      - name: Cache Blender ${{ matrix.blender-version }}
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-install
+          key: blender-linux-x64-${{ matrix.blender-version }}-v1
+      - name: Download Blender ${{ matrix.blender-version }}
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender-install
+          SERIES="${{ matrix.blender-version }}"
+          BASE_URL="https://download.blender.org/release/Blender${SERIES}/"
+          TARBALL=$(curl -fsSL "$BASE_URL" | grep -oE "blender-${SERIES}\.[0-9]+-linux-x64\.tar\.xz" | sort -V | tail -n 1)
+          test -n "$TARBALL"
+          curl -fL "${BASE_URL}${TARBALL}" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C ~/blender-install --strip-components=1
+          rm -f /tmp/blender.tar.xz
+      - name: Run full test suite with Blender ${{ matrix.blender-version }}
+        run: |
+          export ENGINE_BLENDER_BIN="$HOME/blender-install/blender"
+          "$ENGINE_BLENDER_BIN" --version
+          pytest -q

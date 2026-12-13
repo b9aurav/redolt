@@ -1,4 +1,4 @@
-"""Stage 2 registry mapping IR geometry kinds and track channels to executor handlers."""
+"""Stage 2 registry mapping IR geometry kinds, features, and track channels to handlers."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from typing import Any, Callable
 from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
 from .primitives import create_primitive_mesh
+
+SUPPORTED_FEATURES: tuple[str, ...] = ()
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "group",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from ..compat import configure_image_settings_format, set_eevee_samples
 from .errors import EngineBlenderError
 from .primitives import ir_frame_to_blender
 
@@ -42,32 +43,19 @@ def apply_render_samples(scene: Any, engine_id: str, samples: int) -> None:
     """Applies sample count to whichever render engine property is active."""
     if "CYCLES" in engine_id.upper() and hasattr(scene, "cycles") and hasattr(scene.cycles, "samples"):
         scene.cycles.samples = int(samples)
-    elif hasattr(scene, "eevee"):
-        if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = int(samples)
-        elif hasattr(scene.eevee, "samples"):
-            scene.eevee.samples = int(samples)
+    else:
+        set_eevee_samples(scene, int(samples))
 
 
 def configure_render_format(scene: Any, fmt: str) -> None:
-    """Feature-guarded Blender 4.x / 5.x render output format configuration."""
+    """Feature-guarded Blender 5.x render output format configuration."""
     img = scene.render.image_settings
     if fmt == "mp4":
-        if hasattr(img, "media_type"):
-            media_enum = [e.identifier for e in img.bl_rna.properties["media_type"].enum_items]
-            if "VIDEO" not in media_enum:
-                raise EngineBlenderError("X_ENCODER_UNAVAILABLE", "Blender build does not support VIDEO media_type")
-            img.media_type = "VIDEO"
-        format_enum = [e.identifier for e in img.bl_rna.properties["file_format"].enum_items]
-        if "FFMPEG" not in format_enum:
-            raise EngineBlenderError("X_ENCODER_UNAVAILABLE", "Built-in FFMPEG encoder is unavailable")
-        img.file_format = "FFMPEG"
+        configure_image_settings_format(img, "VIDEO", "FFMPEG")
         scene.render.ffmpeg.format = "MPEG4"
         scene.render.ffmpeg.codec = "H264"
     elif fmt == "png":
-        if hasattr(img, "media_type"):
-            img.media_type = "IMAGE"
-        img.file_format = "PNG"
+        configure_image_settings_format(img, "IMAGE", "PNG")
     else:
         raise EngineBlenderError("X_BUILD_FAILED", f"Unsupported render image format: {fmt}")
 
@@ -98,9 +86,13 @@ def render_scene(
     mode: str,
     out_dir: str,
     frames_arg: str | None = None,
+    greybox: bool = False,
 ) -> list[str]:
     """Executes preview or final render to PNG frames or MP4 and returns written paths."""
     import bpy
+
+    if greybox and mode != "preview":
+        raise EngineBlenderError("X_BUILD_FAILED", "--greybox is allowed only with --mode preview")
 
     out_cfg = ir["output"]
     profile = out_cfg[mode]

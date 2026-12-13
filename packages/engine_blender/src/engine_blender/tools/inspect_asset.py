@@ -12,15 +12,18 @@ if SRC_DIR not in sys.path:
 
 from engine_blender.build.assets import compute_sha256, import_asset_objects, measure_asset_meshes
 from engine_blender.build.scene_setup import clear_default_scene
+from engine_blender.compat import check_blender_version, count_mesh_triangles
 
 
 def inspect_asset_file(asset_path: str) -> dict:
     """Imports `asset_path` inside Blender and computes its `.assetinfo.json` payload."""
     import bpy
 
+    check_blender_version(bpy.app.version)
     clear_default_scene(bpy.context.scene)
     _kept, meshes, meta = import_asset_objects(asset_path, target_collection=bpy.context.scene.collection)
     measured = measure_asset_meshes(meshes)
+    triangles = sum(count_mesh_triangles(m.data) for m in meshes if m.data is not None)
 
     return {
         "asset_id": os.path.splitext(os.path.basename(asset_path))[0],
@@ -30,6 +33,7 @@ def inspect_asset_file(asset_path: str) -> dict:
         "bbox": measured["bbox"],
         "anchors": measured["anchors"],
         "segments": measured["segments"],
+        "triangles": triangles,
         "shape_keys": meta["shape_keys"],
         "bones": meta["bones"],
         "materials": meta["materials"],

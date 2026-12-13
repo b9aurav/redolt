@@ -5,21 +5,37 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from ..greybox import apply_greybox_materials, build_greybox_environment, build_greybox_lights
 from .errors import EngineBlenderError
 from .materials import create_material, ensure_node_tree
 from .primitives import ir_frame_to_blender
-from .registry import GEOMETRY_BUILDERS, SUPPORTED_CHANNELS, SUPPORTED_GEOMETRY_KINDS
+from .registry import (
+    GEOMETRY_BUILDERS,
+    SUPPORTED_CHANNELS,
+    SUPPORTED_FEATURES,
+    SUPPORTED_GEOMETRY_KINDS,
+)
 from .tracks import apply_track
 
 
 def validate_ir_envelope(ir: dict[str, Any]) -> None:
-    """Performs light Stage 2 checks on IR version, geometry kinds, and track channels."""
+    """Validates IR version major, supported features, geometry kinds, and track channels."""
+    if not isinstance(ir, dict):
+        raise EngineBlenderError("X_BUILD_FAILED", "IR root must be a JSON object")
+
     try:
         major = int(str(ir.get("ir_version", "0.0.0")).split(".")[0])
     except (ValueError, IndexError) as exc:
         raise EngineBlenderError("X_IR_VERSION", f"Invalid ir_version: {ir.get('ir_version')!r}") from exc
     if major != 0:
         raise EngineBlenderError("X_IR_VERSION", f"Unsupported IR major version: {major}")
+
+    features = ir.get("features", [])
+    if not isinstance(features, list):
+        raise EngineBlenderError("X_BUILD_FAILED", "IR 'features' field must be a list")
+    for feat in features:
+        if feat not in SUPPORTED_FEATURES:
+            raise EngineBlenderError("X_IR_FEATURE", f"Unsupported IR feature: {feat!r}")
 
     for obj in ir.get("objects", []):
         kind = (obj.get("geometry") or {}).get("kind")
@@ -257,7 +273,7 @@ def _collect_own_meshes(obj: Any, ir_object_set: set[Any]) -> list[Any]:
 
 
 def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[str, Any]) -> dict[str, Any]:
-    """Configures pre-subdivision and SimpleDeform BEND modifiers with origin Empties."""
+    """Configures modifiers in strict order: pre-subdivision -> SimpleDeform BEND -> Bevel (Section 8.2)."""
     import bpy
 
     ir_object_set = set(objects_by_id.values())
@@ -267,7 +283,10 @@ def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[s
         obj = objects_by_id[nid]
         pre = node.get("pre_subdivide")
         bend = (node.get("deform") or {}).get("bend")
-        if pre is None and bend is None:
+        shading = node.get("shading") or {}
+        bevel = shading.get("bevel") if isinstance(shading, dict) else None
+
+        if pre is None and bend is None and bevel is None:
             continue
 
         target_meshes = _collect_own_meshes(obj, ir_object_set)
@@ -297,10 +316,24 @@ def build_deforms(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[s
                     mod.limits = (float(lim[0]), float(lim[1]))
             bend_origins[nid] = origin_obj
 
+        if bevel is not None:
+            for mesh_obj in target_meshes:
+                bev = mesh_obj.modifiers.new("engine_bevel", "BEVEL")
+                bev.width = float(bevel.get("width_m", 0.005))
+                bev.segments = int(bevel.get("segments", 2))
+                bev.limit_method = "ANGLE"
+                bev.angle_limit = float(bevel.get("angle_limit_rad", 0.523599))
+                bev.use_clamp_overlap = bool(bevel.get("clamp_overlap", True))
+
     return bend_origins
 
 
-def build_scene_from_ir(ir: dict[str, Any], scene: Any = None, project_root: str | None = None) -> dict[str, Any]:
+def build_scene_from_ir(
+    ir: dict[str, Any],
+    scene: Any = None,
+    project_root: str | None = None,
+    greybox: bool = False,
+) -> dict[str, Any]:
     """Validates envelope and builds the entire Blender scene from `ir`."""
     import bpy
 
@@ -319,10 +352,16 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None, project_root: str
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
     camera_obj = build_camera(target_scene, ir["camera"])
-    light_objs = build_lights(target_scene, ir.get("lights", []))
-    build_environment(target_scene, ir["environment"])
 
     ir_object_set = set(objects_by_id.values())
+    if greybox:
+        apply_greybox_materials(objects_by_id, ir_object_set)
+        light_objs = build_greybox_lights(target_scene)
+        build_greybox_environment(target_scene, ir["environment"])
+    else:
+        light_objs = build_lights(target_scene, ir.get("lights", []))
+        build_environment(target_scene, ir["environment"])
+
     for trk in ir.get("tracks", []):
         target = trk["target"]
         obj_id = target["object"]
@@ -339,6 +378,8 @@ def build_scene_from_ir(ir: dict[str, Any], scene: Any = None, project_root: str
                 f"Pivoted node '{obj_id}' cannot receive '{channel}' track",
                 src=trk.get("src"),
             )
+        if greybox and channel.startswith("material.color."):
+            continue
         target_obj = pivot_empties[obj_id] if (obj_id in pivot_empties and channel.startswith("rotation_euler.")) else objects_by_id[obj_id]
         apply_track(target_obj, trk, ir_object_set=ir_object_set)
 

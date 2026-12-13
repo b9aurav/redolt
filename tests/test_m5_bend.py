@@ -1,4 +1,4 @@
-"""M5 tests: bend deformation, primitive segment raising, pre_subdivide, and W_RIGID_ON_DEFORM."""
+"""M5 & P0 bend tests: bend deformation, anchored pivot: bottom, bend+bevel order, and W_RIGID_ON_DEFORM."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ def test_stem_bend_example_compiles() -> None:
     assert stem.deform.bend.axis == "X"
     assert stem.deform.bend.angle == 0.0
     assert stem.deform.bend.pivot == (0.0, 0.0, 0.0)
+    assert stem.deform.bend.limit is None
 
     assert len(compiled.ir.tracks) == 1
     trk = compiled.ir.tracks[0]
@@ -92,6 +93,48 @@ def test_pre_subdivide_levels_and_low_density_error() -> None:
     assert exc_info.value.items[0].src == src
 
 
+def test_anchored_bend_pivot_bottom_stage1_and_invalid_pivots() -> None:
+    for axis in ("x", "y"):
+        cfg = f"""
+video: {{length: 2s, fps: 24, size: 640x480, quality: low}}
+objects:
+  reed:
+    parts:
+      stem: {{shape: box, size: [0.1, 0.1, 2.0]}}
+    controls:
+      sway: {{part: stem, type: bend, axis: {axis}, pivot: bottom}}
+    states:
+      s0: {{sway: 0}}
+      s1: {{sway: 45}}
+story:
+  - {{object: reed, from: s0, to: s1, time: 0-1s}}
+output: out.mp4
+"""
+        compiled = compile_text(cfg)
+        nodes = {n.id: n for n in compiled.ir.objects}
+        bend = nodes["reed.stem"].deform.bend
+        assert bend is not None
+        assert bend.axis == axis.upper()
+        assert bend.pivot == (0.0, 0.0, -1.0)
+        assert bend.limit == (0.0, 1.0)
+
+    # Unsupported bend pivots -> E_PIVOT_UNSUPPORTED
+    for bad_pivot, bad_axis in (("top", "x"), ("left_edge", "y"), ("bottom", "z")):
+        bad_cfg = f"""
+video: {{length: 2s, fps: 24, size: 640x480, quality: low}}
+objects:
+  reed:
+    parts:
+      stem: {{shape: box, size: [0.1, 0.1, 2.0]}}
+    controls:
+      sway: {{part: stem, type: bend, axis: {bad_axis}, pivot: {bad_pivot}}}
+output: out.mp4
+"""
+        with pytest.raises(Stage1Error) as exc_info:
+            compile_text(bad_cfg)
+        assert exc_info.value.items[0].code == "E_PIVOT_UNSUPPORTED"
+
+
 def test_rigid_on_deform_warning_and_conflicting_bend_axes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -140,7 +183,7 @@ output: out.mp4
 
 
 # ---------------------------------------------------------------------------
-# Headless Blender M5 executor tests: bend Empty, SimpleDeform, pre_subdivide
+# Headless Blender M5 & P0 executor tests: bend Empty, anchored bend, modifier order
 # ---------------------------------------------------------------------------
 
 
@@ -150,7 +193,7 @@ def test_blender_stem_bend_and_pre_subdivide(tmp_path: Path) -> None:
     ir_path = tmp_path / "stem_bend.ir.json"
     ir_path.write_text(compiled.ir_json, encoding="utf-8")
 
-    # Build a synthetic IR node with pre_subdivide + bend to verify SUBSURF -> SIMPLE_DEFORM order
+    # Synthetic IR node with pre_subdivide + bend + bevel to verify modifier order & clean geometry
     sub_ir = copy.deepcopy(SECTION_6_EXAMPLE_IR)
     sub_ir["tracks"] = [
         {
@@ -173,6 +216,10 @@ def test_blender_stem_bend_and_pre_subdivide(tmp_path: Path) -> None:
             "pre_subdivide": {"levels": 2, "mode": "SIMPLE"},
             "geometry": {"kind": "primitive", "shape": "box", "size": [0.2, 0.2, 2.0], "segments": 4},
             "material": {"color": [0.5, 0.5, 0.5, 1.0], "roughness": 0.5, "metallic": 0.0},
+            "shading": {
+                "smooth": False,
+                "bevel": {"width_m": 0.008, "segments": 2, "angle_limit_rad": 0.523599, "clamp_overlap": True},
+            },
             "deform": {"bend": {"axis": "X", "angle": 0.0, "pivot": [0.0, 0.0, 0.0]}},
             "transform": {
                 "location": [0.0, 0.0, 1.0],
@@ -184,6 +231,46 @@ def test_blender_stem_bend_and_pre_subdivide(tmp_path: Path) -> None:
     ]
     sub_ir_path = tmp_path / "sub_bend.ir.json"
     sub_ir_path.write_text(json.dumps(sub_ir), encoding="utf-8")
+
+    # Anchored bend pivot: bottom on axis X and axis Y
+    anchored_x = compile_text(
+        """
+video: {length: 1s, fps: 24, size: 320x240, quality: low}
+objects:
+  reed:
+    parts:
+      stem: {shape: box, size: [0.1, 0.1, 2.0]}
+    controls:
+      sway: {part: stem, type: bend, axis: x, pivot: bottom}
+    states:
+      s0: {sway: 0}
+      s1: {sway: 45}
+story:
+  - {object: reed, from: s0, to: s1, time: 0-1s}
+output: out.mp4
+"""
+    )
+    anchored_y = compile_text(
+        """
+video: {length: 1s, fps: 24, size: 320x240, quality: low}
+objects:
+  reed:
+    parts:
+      stem: {shape: box, size: [0.1, 0.1, 2.0]}
+    controls:
+      sway: {part: stem, type: bend, axis: y, pivot: bottom}
+    states:
+      s0: {sway: 0}
+      s1: {sway: 45}
+story:
+  - {object: reed, from: s0, to: s1, time: 0-1s}
+output: out.mp4
+"""
+    )
+    ax_path = tmp_path / "anchored_x.ir.json"
+    ay_path = tmp_path / "anchored_y.ir.json"
+    ax_path.write_text(anchored_x.ir_json, encoding="utf-8")
+    ay_path.write_text(anchored_y.ir_json, encoding="utf-8")
 
     probe_code = f"""
 import json, sys
@@ -225,7 +312,7 @@ stem_result = {{
     "angle_36": angle_36,
 }}
 
-# Check pre_subdivide + bend modifier order and vertex row increase
+# Check pre_subdivide + bend + bevel modifier order and zero degenerate faces
 with open({str(sub_ir_path)!r}, "r", encoding="utf-8") as f:
     sub_ir = json.load(f)
 built_sub = build_scene_from_ir(sub_ir)
@@ -233,18 +320,51 @@ beam = built_sub["objects"]["beam"]
 mod_types = [m.type for m in beam.modifiers]
 sub_mod = beam.modifiers["engine_pre_subdivide"]
 raw_z_rows = len({{round(v.co.z, 4) for v in beam.data.vertices}})
-built_sub["scene"].frame_set(1)
+built_sub["scene"].frame_set(11)
 bpy.context.view_layer.update()
 ev_sub = beam.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-eval_z_rows = len({{round(v.co.z, 4) for v in ev_sub.vertices}})
+min_poly_area = min(p.area for p in ev_sub.polygons)
 
 stem_result.update({{
     "mod_types": mod_types,
     "sub_type": sub_mod.subdivision_type,
     "sub_levels": sub_mod.levels,
     "raw_z_rows": raw_z_rows,
-    "eval_z_rows": eval_z_rows,
+    "min_poly_area": min_poly_area,
 }})
+
+# Verify anchored bend pivot: bottom on X and Y keeps base vertices stationary
+def check_anchored(path):
+    with open(path, "r", encoding="utf-8") as f:
+        air = json.load(f)
+    b = build_scene_from_ir(air)
+    sc = b["scene"]
+    obj = b["objects"]["reed.stem"]
+    sc.frame_set(1)
+    bpy.context.view_layer.update()
+    m0 = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    base_idx = [i for i, v in enumerate(m0.vertices) if abs(v.co.z - (-1.0)) < 1e-5]
+    top_idx = [i for i, v in enumerate(m0.vertices) if abs(v.co.z - 1.0) < 1e-5]
+    base_0 = [(m0.vertices[i].co.x, m0.vertices[i].co.y, m0.vertices[i].co.z) for i in base_idx]
+    top_0 = [(m0.vertices[i].co.x, m0.vertices[i].co.y, m0.vertices[i].co.z) for i in top_idx]
+
+    sc.frame_set(25)
+    bpy.context.view_layer.update()
+    m1 = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    base_1 = [(m1.vertices[i].co.x, m1.vertices[i].co.y, m1.vertices[i].co.z) for i in base_idx]
+    top_1 = [(m1.vertices[i].co.x, m1.vertices[i].co.y, m1.vertices[i].co.z) for i in top_idx]
+    max_base_delta = max(
+        max(abs(a[k] - b[k]) for k in range(3))
+        for a, b in zip(base_0, base_1)
+    )
+    max_top_delta = max(
+        max(abs(a[k] - b[k]) for k in range(3))
+        for a, b in zip(top_0, top_1)
+    )
+    return {{"max_base_delta": max_base_delta, "max_top_delta": max_top_delta}}
+
+stem_result["anchored_x"] = check_anchored({str(ax_path)!r})
+stem_result["anchored_y"] = check_anchored({str(ay_path)!r})
 print("M5_JSON=" + json.dumps(stem_result))
 """
     res = _run_blender_expr(probe_code)
@@ -260,12 +380,16 @@ print("M5_JSON=" + json.dumps(stem_result))
     assert data["mod_origin"] == "plant.stem.bend_origin"
     assert data["z_rows_0"] >= 16
     assert data["y_range_0"] == pytest.approx([-0.06, 0.06], abs=1e-4)
-    # At 60 degrees bend, stem bows noticeably in +Y beyond its 0.06 radius
     assert data["y_range_36"][1] > 0.25
     assert data["angle_36"] == pytest.approx(deg_to_rad(60.0), abs=1e-5)
 
-    assert data["mod_types"] == ["SUBSURF", "SIMPLE_DEFORM"]
+    assert data["mod_types"] == ["SUBSURF", "SIMPLE_DEFORM", "BEVEL"]
     assert data["sub_type"] == "SIMPLE"
     assert data["sub_levels"] == 2
     assert data["raw_z_rows"] == 5
-    assert data["eval_z_rows"] == 17  # 4 segments * 2^2 = 16 subdivisions -> 17 rows
+    assert data["min_poly_area"] > 1e-8
+
+    assert data["anchored_x"]["max_base_delta"] < 1e-5
+    assert data["anchored_x"]["max_top_delta"] > 0.3
+    assert data["anchored_y"]["max_base_delta"] < 1e-5
+    assert data["anchored_y"]["max_top_delta"] > 0.3
