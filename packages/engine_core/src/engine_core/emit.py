@@ -9,6 +9,7 @@ from engine_ir import SceneIR, dumps_canonical_ir, validate_ir_dict
 from .colors import parse_color_srgb_to_linear
 from .data import deg_to_rad, get_capabilities, get_constants, get_light_presets, round_half_up
 from .errors import Stage1Diagnostic, Stage1Error
+from .expand import ExpandedClip
 from .layout import LayoutResult
 from .resolve import ResolvedConfig
 from .schema.config_schema import (
@@ -29,6 +30,7 @@ def emit_ir(
     layout: LayoutResult,
     tracks: list[CompiledTrack],
     cuts: list[CompiledCut] | None = None,
+    clips: list[ExpandedClip] | None = None,
     target: str = "blender",
 ) -> tuple[SceneIR, str]:
     """Assembles, capability-checks, validates, and serializes `SceneIR`."""
@@ -85,7 +87,6 @@ def emit_ir(
             )
         )
 
-    # Detect active IR 0.2.0 features (exact Section 20.1 & Section 23 vocabulary)
     features_set: set[str] = set()
     for node in layout.nodes:
         if node.shading is not None:
@@ -99,11 +100,14 @@ def emit_ir(
             features_set.add("camera_nodes")
             if node.geometry.get("dof") is not None:
                 features_set.add("dof")
+        if node.geometry["kind"] == "asset" and node.scale != (1.0, 1.0, 1.0):
+            features_set.add("rest_scale")
 
     if cuts is not None:
         features_set.add("camera_cuts")
+    if clips:
+        features_set.add("clips")
 
-    # Environment & Sky (Section 22.4)
     bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
     sky_ir: dict[str, Any] | None = None
     sky_cfg = model.scene.sky
@@ -220,6 +224,22 @@ def emit_ir(
             "size": float(constants["floor_size_m"]),
         }
 
+    clips_ir: list[dict[str, Any]] | None = None
+    if clips:
+        clips_ir = [
+            {
+                "id": f"c{idx}",
+                "src": c.src.to_dict(),
+                "target": c.target,
+                "clip": c.clip,
+                "start_frame": c.start_frame,
+                "duration_frames": c.duration_frames,
+                "repeat": c.repeat,
+                "end_frame": c.end_frame,
+            }
+            for idx, c in enumerate(clips, start=1)
+        ]
+
     ir_payload: dict[str, Any] = {
         "ir_version": "0.1.0" if not features else "0.2.0",
         "features": features,
@@ -259,7 +279,7 @@ def emit_ir(
                     "location": n.location,
                     "rotation_euler": n.rotation_euler,
                     "rotation_order": "XYZ",
-                    "scale": (1.0, 1.0, 1.0),
+                    "scale": n.scale,
                 },
             }
             for n in layout.nodes
@@ -273,6 +293,7 @@ def emit_ir(
             }
             for t in tracks
         ],
+        "clips": clips_ir,
         "camera": layout.camera,
         "cuts": [{"frame": c.frame, "camera": c.camera} for c in cuts] if cuts is not None else None,
         "lights": [light_ir],

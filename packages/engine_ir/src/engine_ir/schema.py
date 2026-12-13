@@ -22,6 +22,8 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
     data = ir.model_dump(mode="json")
     if not data.get("features"):
         data.pop("features", None)
+    if data.get("clips") is None:
+        data.pop("clips", None)
     if data.get("camera") is None:
         data.pop("camera", None)
     if data.get("cuts") is None:

@@ -81,7 +81,7 @@ def compile_parsed(
 
     # Emit W_RIGID_ON_DEFORM warning if a node is rigidly attached to a part with a bend track
     bent_nodes = {t.target_object for t in tracks if t.channel == "deform.bend.angle"}
-    warnings: list[Stage1Diagnostic] = []
+    warnings: list[Stage1Diagnostic] = list(expansion.warnings)
     for node in layout.nodes:
         if node.attach is not None and node.attach.get("to") in bent_nodes:
             warnings.append(
@@ -133,7 +133,14 @@ def compile_parsed(
         "scene_triangles": scene_triangles,
         "asset_parts": per_part_triangles,
     }
-    ir_model, ir_json = emit_ir(resolved, layout, tracks, cuts=cuts, target=target)
+    ir_model, ir_json = emit_ir(
+        resolved,
+        layout,
+        tracks,
+        cuts=cuts,
+        clips=expansion.clips,
+        target=target,
+    )
     return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings, triangle_totals=triangle_totals)
 
 

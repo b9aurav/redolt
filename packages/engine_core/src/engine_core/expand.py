@@ -1,4 +1,4 @@
-"""Stage 1 action, camera preset, and cut expansion: parameter binding, repeats, and pole safety."""
+"""Stage 1 action, clip, camera preset, and cut expansion: parameter binding, repeats, and pole safety."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import math
 from typing import Any
 
 from .colors import parse_color_srgb_to_linear
-from .data import deg_to_rad
+from .data import deg_to_rad, round_half_up
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .layout import CameraSpecResolved, LayoutResult
 from .resolve import CAMERA_PRESET_ARITY, ResolvedConfig, parse_do_call
@@ -20,6 +20,7 @@ from .schema.config_schema import (
     StoryCameraConfig,
     StoryCutConfig,
     StoryDoConfig,
+    StoryPlayClipConfig,
     StoryStateConfig,
     lookup_source_loc,
 )
@@ -64,11 +65,27 @@ class ExpandedCut:
 
 
 @dataclass(frozen=True)
+class ExpandedClip:
+    """One animation clip entry compiled into exact IR frame timing (Section 24.1)."""
+
+    story_index: int
+    src: SourceLocation
+    target: str
+    clip: str
+    start_frame: int
+    duration_frames: int
+    repeat: int
+    end_frame: int
+
+
+@dataclass(frozen=True)
 class ExpansionOutput:
-    """All expanded channel spans and camera cut events."""
+    """All expanded channel spans, clip entries, and camera cut events."""
 
     spans: list[ExpandedSpan]
     cuts: list[ExpandedCut] = field(default_factory=list)
+    clips: list[ExpandedClip] = field(default_factory=list)
+    warnings: list[Stage1Diagnostic] = field(default_factory=list)
 
 
 def _resolve_scalar(val: Any, param_map: dict[str, float]) -> float:
@@ -167,17 +184,27 @@ def _extract_step_channel_updates(
     return updates
 
 
-def _default_base_for_channel(channel: str, cam_spec: CameraSpecResolved | None = None) -> float:
+def _default_base_for_channel(
+    channel: str,
+    cam_spec: CameraSpecResolved | None = None,
+    rest_scale_val: float = 1.0,
+) -> float:
     if channel.startswith("scale."):
-        return 1.0
+        return float(rest_scale_val)
     if channel == "camera.lens_mm" and cam_spec is not None:
         return float(cam_spec.lens_mm)
     return 0.0
 
 
-def _initial_control_value(ctrl: Any, obj: Any, obj_name: str, smap: dict[str, SourceLocation]) -> Any:
+def _initial_control_value(
+    ctrl: Any,
+    obj: Any,
+    obj_name: str,
+    smap: dict[str, SourceLocation],
+    rest_scale_val: float = 1.0,
+) -> Any:
     if ctrl.type == "scale":
-        return 1.0
+        return float(rest_scale_val)
     if ctrl.type == "color":
         part = obj.parts[ctrl.part]
         loc = lookup_source_loc(smap, f"objects.{obj_name}.parts.{ctrl.part}.color")
@@ -189,9 +216,12 @@ def _resolve_control_value(
     raw_val: Any,
     ctrl: Any,
     loc: SourceLocation,
+    rest_scale_val: float = 1.0,
 ) -> Any:
     if ctrl.type == "color":
         return parse_color_srgb_to_linear(raw_val, loc)[:3]
+    if ctrl.type == "scale":
+        return float(raw_val) * float(rest_scale_val)
     return float(raw_val)
 
 
@@ -202,6 +232,7 @@ def _expand_state_entry(
     end_s: Fraction,
     story_loc: SourceLocation,
     resolved: ResolvedConfig,
+    layout: LayoutResult | None,
     ctrl_state: dict[str, dict[str, Any]],
 ) -> list[ExpandedSpan]:
     model = resolved.model
@@ -210,7 +241,17 @@ def _expand_state_entry(
     obj_ctrl_vals = ctrl_state.setdefault(
         entry.object,
         {
-            cname: _initial_control_value(cdef, obj, entry.object, smap)
+            cname: _initial_control_value(
+                cdef,
+                obj,
+                entry.object,
+                smap,
+                rest_scale_val=(
+                    layout.node_scales.get(f"{entry.object}.{cdef.part}", (1.0, 1.0, 1.0))[0]
+                    if layout is not None
+                    else 1.0
+                ),
+            )
             for cname, cdef in obj.controls.items()
         },
     )
@@ -220,15 +261,18 @@ def _expand_state_entry(
     out_spans: list[ExpandedSpan] = []
 
     for cname, cdef in obj.controls.items():
+        part_node_id = f"{entry.object}.{cdef.part}"
+        r_scale = layout.node_scales.get(part_node_id, (1.0, 1.0, 1.0)) if layout is not None else (1.0, 1.0, 1.0)
+
         if cname in from_map:
             from_loc = lookup_source_loc(smap, f"objects.{entry.object}.states.{entry.from_}.{cname}")
-            start_val = _resolve_control_value(from_map[cname], cdef, from_loc)
+            start_val = _resolve_control_value(from_map[cname], cdef, from_loc, rest_scale_val=r_scale[0])
         else:
             start_val = obj_ctrl_vals[cname]
 
         if cname in to_map:
             to_loc = lookup_source_loc(smap, f"objects.{entry.object}.states.{entry.to}.{cname}")
-            end_val = _resolve_control_value(to_map[cname], cdef, to_loc)
+            end_val = _resolve_control_value(to_map[cname], cdef, to_loc, rest_scale_val=r_scale[0])
         else:
             end_val = start_val
 
@@ -236,18 +280,25 @@ def _expand_state_entry(
         if start_val == end_val:
             continue
 
-        target_node = f"{entry.object}.{cdef.part}"
         if cdef.type == "rotate":
             ch_pairs = [(f"rotation_euler.{cdef.axis}", deg_to_rad(start_val), deg_to_rad(end_val), False)]
         elif cdef.type == "move":
             ch_pairs = [(f"location.{cdef.axis}", float(start_val), float(end_val), True)]
         elif cdef.type == "scale":
             if cdef.axis is not None:
-                ch_pairs = [(f"scale.{cdef.axis}", float(start_val), float(end_val), False)]
+                ax_idx = {"x": 0, "y": 1, "z": 2}[cdef.axis]
+                s_init = float(from_map[cname]) * r_scale[ax_idx] if cname in from_map else float(start_val)
+                s_end = float(to_map[cname]) * r_scale[ax_idx] if cname in to_map else float(end_val)
+                ch_pairs = [(f"scale.{cdef.axis}", s_init, s_end, False)]
             else:
                 ch_pairs = [
-                    (f"scale.{ax}", float(start_val), float(end_val), False)
-                    for ax in ("x", "y", "z")
+                    (
+                        f"scale.{ax}",
+                        float(from_map[cname]) * r_scale[i] if cname in from_map else float(start_val),
+                        float(to_map[cname]) * r_scale[i] if cname in to_map else float(end_val),
+                        False,
+                    )
+                    for i, ax in enumerate(("x", "y", "z"))
                 ]
         elif cdef.type == "bend":
             ch_pairs = [("deform.bend.angle", deg_to_rad(start_val), deg_to_rad(end_val), False)]
@@ -265,7 +316,7 @@ def _expand_state_entry(
                 ExpandedSpan(
                     story_index=story_idx,
                     src=story_loc,
-                    target_object=target_node,
+                    target_object=part_node_id,
                     channel=ch_name,
                     is_rest_location_relative=is_loc_rel,
                     start_s=start_s,
@@ -360,7 +411,6 @@ def _expand_camera_preset(
         min_standoff = 0.05
         max_advance = max(0.0, dist - min_standoff)
         eff_amount = min(amount, max_advance) if amount > 0 else amount
-        # Move along view ray toward target: delta = -(eff_amount / dist) * (cam - target)
         scale_step = -eff_amount / dist
         for idx_ax, ax in enumerate(("x", "y", "z")):
             v0 = running_base.get((cam_id, f"location.{ax}"), 0.0)
@@ -370,7 +420,6 @@ def _expand_camera_preset(
 
     if preset_name == "crane_up":
         meters = float(args[0])
-        # Clamp camera Z so elevation above target never exceeds 85 degrees
         max_z_above = horiz_dist * math.tan(MAX_CAMERA_ELEVATION_RAD)
         desired_dz = dz + meters
         clamped_dz = max(-max_z_above, min(max_z_above, desired_dz))
@@ -390,7 +439,6 @@ def _expand_camera_preset(
                 )
             )
             return []
-        # Clamp vertical angle to <= 85 deg before orbiting around +Z
         max_z_above = horiz_dist * math.tan(MAX_CAMERA_ELEVATION_RAD)
         clamped_dz = max(-max_z_above, min(max_z_above, dz))
         base_angle = math.atan2(dy, dx)
@@ -516,7 +564,6 @@ def _verify_camera_poles(
 
     for cam_id, cspec in layout.cameras.items():
         if cspec.is_top_view:
-            # Section 23: static `top` view cannot carry tracks that leave the top view
             for axis in ("x", "y", "z"):
                 if (cam_id, f"location.{axis}") in spans_by_target:
                     bad_sp = spans_by_target[(cam_id, f"location.{axis}")][0]
@@ -575,11 +622,99 @@ def _verify_camera_poles(
                 break
 
 
+def _expand_play_clip_entry(
+    entry: StoryPlayClipConfig,
+    story_idx: int,
+    start_s: Fraction,
+    end_s: Fraction,
+    story_loc: SourceLocation,
+    resolved: ResolvedConfig,
+    fps: int,
+    clips_out: list[ExpandedClip],
+    warnings_out: list[Stage1Diagnostic],
+    diags: list[Stage1Diagnostic],
+) -> None:
+    """Computes exact frame timing, loop/cut/repeat, and warnings for a `play` entry (Section 24.1)."""
+    obj_def = resolved.model.objects[entry.object]
+    if entry.part is not None:
+        chosen_key = f"{entry.object}.{entry.part}"
+    else:
+        asset_parts = [pname for pname, pdef in obj_def.parts.items() if pdef.asset is not None]
+        chosen_key = f"{entry.object}.{asset_parts[0]}"
+
+    if chosen_key not in resolved.asset_infos:
+        return
+
+    _, sidecar = resolved.asset_infos[chosen_key]
+    clips_meta = sidecar.get("clips") or []
+    clip_spec = next((c for c in clips_meta if isinstance(c, dict) and c.get("name") == entry.play), None)
+    if clip_spec is None:
+        return
+
+    clip_frames = int(clip_spec["frames"])
+    clip_fps = float(clip_spec.get("fps", fps) or fps)
+    speed = float(entry.speed)
+    single_pass_frames = max(1, round_half_up((clip_frames / clip_fps) * fps / speed))
+
+    start_f = round_half_up(start_s * fps)
+    end_f = round_half_up(end_s * fps)
+    window_frames = max(1, end_f - start_f)
+
+    if bool(clip_spec.get("root_motion", False)):
+        warnings_out.append(
+            Stage1Diagnostic(
+                "W_ROOT_MOTION",
+                f"Clip '{entry.play}' on '{chosen_key}' has root_motion=true; combining with object move/up tracks can double-move",
+                story_loc,
+            )
+        )
+
+    if not entry.loop:
+        repeat_count = 1
+        if single_pass_frames > window_frames:
+            warnings_out.append(
+                Stage1Diagnostic(
+                    "W_CLIP_CUT",
+                    f"Clip '{entry.play}' ({single_pass_frames} frames) exceeds window [{start_f}, {end_f}] ({window_frames} frames) and will be cut at frame {end_f}",
+                    story_loc,
+                )
+            )
+    else:
+        repeat_count = max(1, math.ceil(window_frames / single_pass_frames))
+
+    # Check overlapping clips on the same target node
+    for prev in clips_out:
+        if prev.target == chosen_key:
+            latest_prev = max(prev.end_frame, prev.start_frame + prev.duration_frames * prev.repeat)
+            if start_f < latest_prev:
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_CONFLICT",
+                        f"Overlapping clips on '{chosen_key}' at frame {start_f}",
+                        story_loc,
+                    )
+                )
+
+    clips_out.append(
+        ExpandedClip(
+            story_index=story_idx,
+            src=story_loc,
+            target=chosen_key,
+            clip=entry.play,
+            start_frame=start_f,
+            duration_frames=single_pass_frames,
+            repeat=repeat_count,
+            end_frame=end_f,
+        )
+    )
+
+
 def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -> ExpansionOutput:
-    """Expands story actions, state transitions, camera presets, and cuts into per-channel spans."""
+    """Expands story actions, state transitions, clips, camera presets, and cuts into IR structures."""
     model = resolved.model
     smap = resolved.source_map
     diags: list[Stage1Diagnostic] = []
+    warnings: list[Stage1Diagnostic] = []
 
     indexed_entries: list[tuple[Fraction, int, Any]] = []
     for idx, entry in enumerate(model.story):
@@ -600,6 +735,7 @@ def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -
     ctrl_state: dict[str, dict[str, Any]] = {}
     spans: list[ExpandedSpan] = []
     cuts: list[ExpandedCut] = []
+    clips: list[ExpandedClip] = []
 
     for start_s, story_idx, entry in indexed_entries:
         story_path = f"story[{story_idx}]"
@@ -620,8 +756,23 @@ def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -
         assert m is not None
         end_s = Fraction(Decimal(m.group(2)))
 
+        if isinstance(entry, StoryPlayClipConfig):
+            _expand_play_clip_entry(
+                entry,
+                story_idx,
+                start_s,
+                end_s,
+                story_loc,
+                resolved,
+                model.video.fps,
+                clips,
+                warnings,
+                diags,
+            )
+            continue
+
         if isinstance(entry, StoryStateConfig):
-            spans.extend(_expand_state_entry(entry, story_idx, start_s, end_s, story_loc, resolved, ctrl_state))
+            spans.extend(_expand_state_entry(entry, story_idx, start_s, end_s, story_loc, resolved, layout, ctrl_state))
             continue
 
         is_camera_entry = isinstance(entry, StoryCameraConfig)
@@ -692,7 +843,16 @@ def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -
                     )
                     continue
 
-            base = running_base.get((target_node, channel), _default_base_for_channel(channel, cam_spec=cam_spec))
+            r_scale_vec = layout.node_scales.get(target_node, (1.0, 1.0, 1.0)) if layout is not None else (1.0, 1.0, 1.0)
+            ax_scale = 1.0
+            if channel.startswith("scale."):
+                ax_idx = {"x": 0, "y": 1, "z": 2}[channel.split(".", 1)[1]]
+                ax_scale = float(r_scale_vec[ax_idx])
+
+            base = running_base.get(
+                (target_node, channel),
+                _default_base_for_channel(channel, cam_spec=cam_spec, rest_scale_val=ax_scale),
+            )
             repeats_out: list[list[ExpandedPoint]] = []
             for _rep in range(repeat):
                 rep_points: list[ExpandedPoint] = []
@@ -703,7 +863,7 @@ def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -
                     elif kind == "mul":
                         val = base * raw_val
                     else:
-                        val = raw_val
+                        val = raw_val * ax_scale if channel.startswith("scale.") else raw_val
                     arr_ease = "linear" if p_idx == 0 else ease_canon
                     rep_points.append(ExpandedPoint(fraction=frac, value=val, arriving_ease=arr_ease))
                     end_val = val
@@ -731,4 +891,5 @@ def expand_story(resolved: ResolvedConfig, layout: LayoutResult | None = None) -
     if diags:
         raise Stage1Error(diags)
 
-    return ExpansionOutput(spans=spans, cuts=cuts)
+    clips.sort(key=lambda c: (c.start_frame, c.story_index))
+    return ExpansionOutput(spans=spans, cuts=cuts, clips=clips, warnings=warnings)

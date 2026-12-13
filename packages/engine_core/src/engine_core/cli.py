@@ -1,10 +1,11 @@
-"""CLI entry point for config checking, compilation, preview, rendering, and IR migration."""
+"""CLI entry point for config checking, compilation, preview, rendering, assets, and IR migration."""
 
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 from engine_ir.branding import BRAND, env
@@ -15,6 +16,9 @@ from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .executor import format_executor_error, run_blender_executor, validate_frames_slice
 from .lock import verify_layout_lock, write_layout_lock
 from .views import parse_views_arg, render_diagnostic_views
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -56,6 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
             )
             p.add_argument("--ir", default=None, help="Optional path to save compiled IR JSON")
 
+    p_assets = sub.add_parser("assets", help="Asset inspection and sidecar commands")
+    assets_sub = p_assets.add_subparsers(dest="assets_command", required=True)
+    p_add = assets_sub.add_parser("add", help="Inspect an asset in Blender and write `<asset>.assetinfo.json`")
+    p_add.add_argument("asset_file", help="Path to .glb or .blend asset file")
+    p_add.add_argument("--blender-bin", default=None, help="Override Blender executable path")
+    p_add.add_argument("--json", action="store_true", help="Emit result as JSON")
+
     p_mig = sub.add_parser("migrate-ir", help="Upgrade an older scene_ir.json file")
     p_mig.add_argument("ir_file", help="Path to existing scene_ir.json file")
     p_mig.add_argument("-o", "--out", default=None, help="Output path (defaults to overwriting input file)")
@@ -64,9 +75,54 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_assets_add(args: argparse.Namespace) -> int:
+    asset_path = Path(args.asset_file).resolve()
+    loc = SourceLocation(file=str(asset_path), line=1, column=1, yaml_path="assets.add")
+    if not asset_path.is_file():
+        err = Stage1Error([Stage1Diagnostic("E_ASSET_MISSING", f"Asset file not found: '{args.asset_file}'", loc)])
+        print(err.to_json() if args.json else str(err), file=sys.stderr)
+        return 1
+
+    blender_bin = args.blender_bin or env("BLENDER_BIN")
+    if not blender_bin:
+        err = Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    "Blender binary not configured; set <PREFIX>_BLENDER_BIN or pass --blender-bin",
+                    loc,
+                )
+            ]
+        )
+        print(err.to_json() if args.json else str(err), file=sys.stderr)
+        return 1
+
+    sidecar_path = asset_path.with_suffix(".assetinfo.json")
+    cmd = [blender_bin, "--factory-startup", "-b", "-P", str(INSPECT_ASSET_SCRIPT), "--", str(asset_path)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0 or not sidecar_path.is_file():
+        err_payload = {
+            "code": "X_ASSET_IMPORT_FAILED",
+            "message": f"inspect_asset.py failed for '{asset_path}': {(proc.stderr or proc.stdout).strip()}",
+            "src": loc.to_dict(),
+            "hint": None,
+        }
+        print(json.dumps(err_payload, sort_keys=True) if args.json else err_payload["message"], file=sys.stderr)
+        return 3
+
+    if args.json:
+        print(json.dumps({"status": "ok", "asset": str(asset_path), "sidecar": str(sidecar_path)}, sort_keys=True))
+    else:
+        print(f"Wrote sidecar -> {sidecar_path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "assets" and args.assets_command == "add":
+        return _handle_assets_add(args)
 
     if args.command == "migrate-ir":
         src_ir = Path(args.ir_file)

@@ -19,6 +19,8 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "camera_nodes",
     "camera_cuts",
     "dof",
+    "rest_scale",
+    "clips",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
@@ -85,8 +87,9 @@ def build_asset_object(
     assets_by_id: dict[str, dict[str, Any]] | None = None,
     project_root: str | None = None,
     scene: Any = None,
+    imported_actions_out: dict[str, dict[str, Any]] | None = None,
 ):
-    """Imports an IR `asset` part under one root Empty (Section 9)."""
+    """Imports an IR `asset` part under one root Empty (Section 9 & Section 24.1)."""
     import bpy
 
     src = node.get("src")
@@ -106,9 +109,11 @@ def build_asset_object(
             src=src,
         )
 
+    actions_before = set(bpy.data.actions)
     root_empty = bpy.data.objects.new(node["id"], None)
     target_col = scene.collection if scene is not None else bpy.context.scene.collection
-    kept, _meshes, _meta = import_asset_objects(asset_path, target_collection=target_col, src=src)
+    kept, meshes, _meta = import_asset_objects(asset_path, target_collection=target_col, src=src)
+    actions_after = [a for a in bpy.data.actions if a not in actions_before]
 
     for imp_obj in kept:
         if imp_obj.parent is None:
@@ -116,6 +121,17 @@ def build_asset_object(
             imp_obj.parent = root_empty
             imp_obj.matrix_parent_inverse.identity()
             imp_obj.matrix_basis = world_mat
+
+    if imported_actions_out is not None:
+        by_name: dict[str, Any] = {a.name: a for a in actions_after}
+        for a in bpy.data.actions:
+            by_name.setdefault(a.name, a)
+        imported_actions_out[node["id"]] = {
+            "root": root_empty,
+            "meshes": meshes,
+            "actions": by_name,
+            "src": src,
+        }
 
     return root_empty
 

@@ -11,7 +11,9 @@
     "post_glare",
     "camera_nodes",
     "camera_cuts",
-    "dof"
+    "dof",
+    "rest_scale",
+    "clips"
   ],
   "geometry_kinds": [
     "group",

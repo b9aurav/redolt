@@ -1,4 +1,4 @@
-"""Stage 1 rest-pose layout: AABBs, anchors, `on_top_of`, PBR materials, shading, and camera framing."""
+"""Stage 1 rest-pose layout: AABBs, anchors, height normalization, dynamic attach, and camera framing."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "three_quarter": (0.707107, -0.707107, 0.0),
 }
 
-# Static `top` view rotation: -Z looks straight down (-Z world), +Y up -> Euler XYZ (0, 0, 0)
 TOP_CAMERA_ROTATION_EULER: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
@@ -67,6 +66,13 @@ class AABB:
         return AABB(
             (self.min_pt[0] + delta[0], self.min_pt[1] + delta[1], self.min_pt[2] + delta[2]),
             (self.max_pt[0] + delta[0], self.max_pt[1] + delta[1], self.max_pt[2] + delta[2]),
+        )
+
+    def scaled_from_origin(self, scale_factor: float) -> "AABB":
+        s = float(scale_factor)
+        return AABB(
+            (self.min_pt[0] * s, self.min_pt[1] * s, self.min_pt[2] * s),
+            (self.max_pt[0] * s, self.max_pt[1] * s, self.max_pt[2] * s),
         )
 
     def anchor(self, name: str) -> tuple[float, float, float]:
@@ -115,6 +121,7 @@ class LayoutNode:
     shading: dict[str, Any] | None = None
     track_to: str | None = None
     rotation_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
 
 @dataclass(frozen=True)
@@ -167,11 +174,12 @@ def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[st
 
 @dataclass(frozen=True)
 class LayoutResult:
-    """Complete rest-pose layout, world AABBs, and static/node camera framing."""
+    """Complete rest-pose layout, world AABBs, rest scales, and camera framing."""
 
     nodes: list[LayoutNode]
     node_locations: dict[str, tuple[float, float, float]]
     node_pivots: dict[str, tuple[float, float, float] | None]
+    node_scales: dict[str, tuple[float, float, float]]
     camera: dict[str, Any] | None
     cameras: dict[str, CameraSpecResolved] = field(default_factory=dict)
     default_camera_id: str = "main"
@@ -369,8 +377,8 @@ def _layout_object_parts(
     default_metallic: float,
     scene_seed: int,
     enable_p1_defaults: bool,
-) -> tuple[list[LayoutNode], AABB]:
-    """Computes local transforms and object-frame AABBs for all parts of one object."""
+) -> tuple[list[LayoutNode], AABB, dict[str, AABB]]:
+    """Computes local transforms, rest scales, and object-frame AABBs for all parts of one object."""
     ordered_names: list[str] = []
     visited: set[str] = set()
 
@@ -398,12 +406,34 @@ def _layout_object_parts(
         part_loc_src = lookup_source_loc(smap, part_path)
         ox, oy = float(part.offset[0]), float(part.offset[1])
         elev = float(part.elevation)
+        part_scale_vec: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
         if part.asset is not None:
             asset_id, sidecar = asset_infos[part_key]
             bmin = sidecar["bbox"]["min"]
             bmax = sidecar["bbox"]["max"]
-            local_box = AABB((float(bmin[0]), float(bmin[1]), float(bmin[2])), (float(bmax[0]), float(bmax[1]), float(bmax[2])))
+            raw_box = AABB(
+                (float(bmin[0]), float(bmin[1]), float(bmin[2])),
+                (float(bmax[0]), float(bmax[1]), float(bmax[2])),
+            )
+            if part.normalize is not None:
+                raw_h = raw_box.max_pt[2] - raw_box.min_pt[2]
+                if raw_h <= 1e-9:
+                    raise Stage1Error(
+                        [
+                            Stage1Diagnostic(
+                                "E_SCHEMA",
+                                f"Asset '{part_key}' has zero height along Z; cannot normalize to {part.normalize.height}m",
+                                lookup_source_loc(smap, f"{part_path}.normalize"),
+                            )
+                        ]
+                    )
+                norm_s = float(part.normalize.height) / raw_h
+                part_scale_vec = (norm_s, norm_s, norm_s)
+                local_box = raw_box.scaled_from_origin(norm_s)
+            else:
+                local_box = raw_box
+
             geometry_ir: dict[str, Any] = {"kind": "asset", "asset_id": asset_id}
             has_asset_mat_override = any(
                 getattr(part, attr) is not None
@@ -503,6 +533,7 @@ def _layout_object_parts(
             geometry=geometry_ir,
             material=material_ir,
             location=local_loc,
+            scale=part_scale_vec,
             deform=deform_spec,
             pre_subdivide=pre_subdivide_ir,
             shading=shading_ir,
@@ -510,7 +541,7 @@ def _layout_object_parts(
 
     ordered_nodes = [part_nodes_by_name[pname] for pname in ordered_names]
     combined_box = AABB.union(list(part_obj_boxes.values()))
-    return ordered_nodes, combined_box
+    return ordered_nodes, combined_box, part_obj_boxes
 
 
 def _frame_single_camera(
@@ -541,9 +572,11 @@ def _frame_single_camera(
             while changed:
                 changed = False
                 for oname, obj in model_objects.items():
-                    if oname not in included and obj.on_top_of in included:
-                        included.add(oname)
-                        changed = True
+                    if oname not in included:
+                        p_ref = obj.on_top_of or (obj.attach_to.split(".")[0] if obj.attach_to else None)
+                        if p_ref in included:
+                            included.add(oname)
+                            changed = True
             target_boxes = [root_world_boxes[name] for name in included]
         else:
             target_boxes = list(root_world_boxes.values())
@@ -597,7 +630,7 @@ def _frame_single_camera(
 
 
 def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutResult:
-    """Computes rest-pose placements, world AABBs, and static or node camera framing."""
+    """Computes rest-pose placements, rest scales, world AABBs, and camera framing."""
     model = resolved.model
     smap = resolved.source_map
     constants = get_constants()
@@ -611,6 +644,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
 
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
+    obj_part_boxes: dict[str, dict[str, AABB]] = {}
     for obj_name, obj in model.objects.items():
         part_pivots = {
             ctrl.part: (ctrl.pivot or "center")
@@ -627,7 +661,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             for ctrl in obj.controls.values()
             if ctrl.type == "bend"
         }
-        p_nodes, local_box = _layout_object_parts(
+        p_nodes, local_box, p_boxes = _layout_object_parts(
             obj_name,
             obj.parts,
             part_pivots,
@@ -643,6 +677,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
         )
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
+        obj_part_boxes[obj_name] = p_boxes
 
     ordered_objs: list[str] = []
     visited_objs: set[str] = set()
@@ -650,16 +685,17 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     def visit_obj(oname: str) -> None:
         if oname in visited_objs:
             return
-        parent_name = model.objects[oname].on_top_of
-        if parent_name is not None:
-            visit_obj(parent_name)
+        obj_item = model.objects[oname]
+        if obj_item.on_top_of is not None:
+            visit_obj(obj_item.on_top_of)
+        elif obj_item.attach_to is not None:
+            visit_obj(obj_item.attach_to.split(".")[0])
         visited_objs.add(oname)
         ordered_objs.append(oname)
 
     for oname in model.objects:
         visit_obj(oname)
 
-    root_local_locs: dict[str, tuple[float, float, float]] = {}
     root_world_origins: dict[str, tuple[float, float, float]] = {}
     root_world_boxes: dict[str, AABB] = {}
     root_nodes: dict[str, LayoutNode] = {}
@@ -682,6 +718,26 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             attach: dict[str, str] | None = {"to": p_name, "anchor": "top", "mode": "rigid"}
             p_origin = root_world_origins[p_name]
             world_origin = (p_origin[0] + loc[0], p_origin[1] + loc[1], p_origin[2] + loc[2])
+        elif obj.attach_to is not None:
+            ref_obj, ref_part, ref_anchor = obj.attach_to.split(".")
+            ref_part_box_obj = obj_part_boxes[ref_obj][ref_part]
+            p_origin = root_world_origins[ref_obj]
+            anchor_in_ref_obj = ref_part_box_obj.anchor(ref_anchor)
+            target_node_id = f"{ref_obj}.{ref_part}"
+            ref_part_node = next(n for n in obj_parts[ref_obj] if n.id == target_node_id)
+            cb = obj_local_boxes[oname]
+            loc = (
+                anchor_in_ref_obj[0] - ref_part_node.location[0] - cb.center[0],
+                anchor_in_ref_obj[1] - ref_part_node.location[1] - cb.center[1],
+                anchor_in_ref_obj[2] - ref_part_node.location[2] - cb.min_pt[2],
+            )
+            parent_id = target_node_id
+            attach = {"to": target_node_id, "anchor": ref_anchor, "mode": "rigid"}
+            world_origin = (
+                p_origin[0] + anchor_in_ref_obj[0] - cb.center[0],
+                p_origin[1] + anchor_in_ref_obj[1] - cb.center[1],
+                p_origin[2] + anchor_in_ref_obj[2] - cb.min_pt[2],
+            )
         else:
             pos = obj.position if obj.position is not None else "center"
             if isinstance(pos, str):
@@ -693,7 +749,6 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             attach = None
             world_origin = loc
 
-        root_local_locs[oname] = loc
         root_world_origins[oname] = world_origin
         root_world_boxes[oname] = obj_local_boxes[oname].translated(world_origin)
         root_nodes[oname] = LayoutNode(
@@ -713,15 +768,18 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     flat_nodes: list[LayoutNode] = []
     node_locations: dict[str, tuple[float, float, float]] = {}
     node_pivots: dict[str, tuple[float, float, float] | None] = {}
+    node_scales: dict[str, tuple[float, float, float]] = {}
     for oname in ordered_objs:
         rnode = root_nodes[oname]
         flat_nodes.append(rnode)
         node_locations[rnode.id] = rnode.location
         node_pivots[rnode.id] = rnode.pivot
+        node_scales[rnode.id] = rnode.scale
         for pnode in obj_parts[oname]:
             flat_nodes.append(pnode)
             node_locations[pnode.id] = pnode.location
             node_pivots[pnode.id] = pnode.pivot
+            node_scales[pnode.id] = pnode.scale
 
     cam_const = constants["camera"]
     resolved_cameras: dict[str, CameraSpecResolved] = {}
@@ -764,6 +822,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
                 flat_nodes.append(cam_node)
                 node_locations[cam_id] = cspec.location
                 node_pivots[cam_id] = None
+                node_scales[cam_id] = (1.0, 1.0, 1.0)
             else:
                 target_id = f"{cam_id}.target"
                 target_node = LayoutNode(
@@ -797,8 +856,10 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
                 flat_nodes.extend([target_node, cam_node])
                 node_locations[target_id] = cspec.look_at
                 node_pivots[target_id] = None
+                node_scales[target_id] = (1.0, 1.0, 1.0)
                 node_locations[cam_id] = cspec.location
                 node_pivots[cam_id] = None
+                node_scales[cam_id] = (1.0, 1.0, 1.0)
         legacy_camera_ir = None
     else:
         main_spec = resolved_cameras[default_cam_id]
@@ -813,6 +874,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
         nodes=flat_nodes,
         node_locations=node_locations,
         node_pivots=node_pivots,
+        node_scales=node_scales,
         camera=legacy_camera_ir,
         cameras=resolved_cameras,
         default_camera_id=default_cam_id,

@@ -16,6 +16,7 @@ from .registry import (
     SUPPORTED_CHANNELS,
     SUPPORTED_FEATURES,
     SUPPORTED_GEOMETRY_KINDS,
+    build_asset_object,
 )
 from .tracks import apply_track
 
@@ -123,15 +124,25 @@ def build_objects(
     nodes: list[dict[str, Any]],
     assets_by_id: dict[str, dict[str, Any]] | None = None,
     project_root: str | None = None,
+    imported_assets_out: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Creates all IR object nodes in parent-first order with transforms, shading, and materials."""
     created: dict[str, Any] = {}
     for node in _order_nodes_parents_first(nodes):
         kind = node["geometry"]["kind"]
-        builder = GEOMETRY_BUILDERS.get(kind)
-        if builder is None:
-            raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=node.get("src"))
-        obj = builder(node, assets_by_id=assets_by_id, project_root=project_root, scene=scene)
+        if kind == "asset":
+            obj = build_asset_object(
+                node,
+                assets_by_id=assets_by_id,
+                project_root=project_root,
+                scene=scene,
+                imported_actions_out=imported_assets_out,
+            )
+        else:
+            builder = GEOMETRY_BUILDERS.get(kind)
+            if builder is None:
+                raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=node.get("src"))
+            obj = builder(node, assets_by_id=assets_by_id, project_root=project_root, scene=scene)
         scene.collection.objects.link(obj)
 
         parent_id = node.get("parent")
@@ -163,6 +174,61 @@ def build_objects(
 
         created[node["id"]] = obj
     return created
+
+
+def apply_clips(
+    scene: Any,
+    clips: list[dict[str, Any]] | None,
+    objects_by_id: dict[str, Any],
+    imported_assets_by_id: dict[str, dict[str, Any]],
+) -> None:
+    """Places NLA strips for IR `clips[]` at exact IR frames without timing math (Section 24.1)."""
+    if not clips:
+        return
+    import bpy
+
+    for clip_entry in clips:
+        target_id = clip_entry["target"]
+        clip_name = clip_entry["clip"]
+        src = clip_entry.get("src")
+        if target_id not in objects_by_id:
+            raise EngineBlenderError("X_BUILD_FAILED", f"Clip target '{target_id}' not found", src=src)
+
+        asset_info = imported_assets_by_id.get(target_id)
+        available_actions = asset_info["actions"] if asset_info is not None else {a.name: a for a in bpy.data.actions}
+        action = available_actions.get(clip_name)
+        if action is None:
+            raise EngineBlenderError(
+                "X_CLIP_NOT_FOUND",
+                f"Animation clip '{clip_name}' not found on asset node '{target_id}'",
+                src=src,
+            )
+
+        target_obj = objects_by_id[target_id]
+        anim_target = target_obj
+        if asset_info is not None and asset_info.get("meshes"):
+            # Attach clip NLA strips to first imported mesh if present, else root Empty
+            anim_target = asset_info["meshes"][0]
+
+        if anim_target.animation_data is None:
+            anim_target.animation_data_create()
+        ad = anim_target.animation_data
+
+        nla_track = ad.nla_tracks.new(prev=None)
+        nla_track.name = f"clip_{clip_entry.get('id', clip_name)}"
+
+        start_b = ir_frame_to_blender(int(clip_entry["start_frame"]))
+        end_b = ir_frame_to_blender(int(clip_entry["end_frame"]))
+        dur_frames = max(1, int(clip_entry["duration_frames"]))
+        repeat_count = max(1, int(clip_entry["repeat"]))
+
+        strip = nla_track.strips.new(name=clip_name, start=start_b, action=action)
+        strip.repeat = float(repeat_count)
+        strip.scale = float(dur_frames) / max(1.0, float(action.frame_range[1] - action.frame_range[0]))
+        if end_b > start_b:
+            strip.frame_end = float(end_b)
+        if hasattr(strip, "extrapolation"):
+            strip.extrapolation = "HOLD_FORWARD"
 
 
 def configure_camera_nodes(
@@ -489,11 +555,13 @@ def build_scene_from_ir(
     clear_default_scene(target_scene)
     configure_scene_basics(target_scene, ir)
     assets_by_id = {a["id"]: a for a in ir.get("assets", [])}
+    imported_assets_by_id: dict[str, dict[str, Any]] = {}
     objects_by_id = build_objects(
         target_scene,
         ir.get("objects", []),
         assets_by_id=assets_by_id,
         project_root=project_root,
+        imported_assets_out=imported_assets_by_id,
     )
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
@@ -524,6 +592,8 @@ def build_scene_from_ir(
         post_spec = ir.get("post") or {}
         if isinstance(post_spec, dict) and post_spec.get("glare") is not None:
             compositor_group = setup_compositor_glare(target_scene, post_spec["glare"])
+
+    apply_clips(target_scene, ir.get("clips"), objects_by_id, imported_assets_by_id)
 
     for trk in ir.get("tracks", []):
         target = trk["target"]

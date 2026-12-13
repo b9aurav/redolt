@@ -33,6 +33,7 @@ from .schema.config_schema import (
     RootConfigModel,
     StoryCameraConfig,
     StoryCutConfig,
+    StoryPlayClipConfig,
     StoryStateConfig,
     lookup_source_loc,
     validate_config,
@@ -334,6 +335,14 @@ def _load_and_verify_sidecar(
         if "triangles" in sidecar and sidecar["triangles"] is not None:
             if isinstance(sidecar["triangles"], bool) or int(sidecar["triangles"]) < 0:
                 raise ValueError("triangles must be a non-negative integer")
+        if "clips" in sidecar and sidecar["clips"] is not None:
+            if not isinstance(sidecar["clips"], list):
+                raise ValueError("clips must be a list")
+            for c_item in sidecar["clips"]:
+                if not isinstance(c_item, dict) or not c_item.get("name"):
+                    raise ValueError("each clip must define a non-empty 'name'")
+                if int(c_item.get("frames", 0)) < 1:
+                    raise ValueError("each clip must define 'frames' >= 1")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise Stage1Error(
             [Stage1Diagnostic("E_SCHEMA", f"Invalid assetinfo sidecar '{sidecar_path.name}': {exc}", loc)]
@@ -397,7 +406,7 @@ def resolve_names(
     project_root: Path | None = None,
     part_base_dirs: dict[str, Path] | None = None,
 ) -> ResolvedConfig:
-    """Resolves all object, part, action, parameter, anchor, preset, color, camera, and asset references."""
+    """Resolves all object, part, action, clip, parameter, anchor, preset, color, and camera references."""
     diags: list[Stage1Diagnostic] = []
     smap = source_map_override if source_map_override is not None else parsed.source_map
     root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
@@ -423,7 +432,6 @@ def resolve_names(
             )
         )
 
-    # Normalize camera(s) map
     if model.cameras is not None:
         cameras_map: dict[str, CameraConfig] = dict(model.cameras)
     else:
@@ -465,17 +473,57 @@ def resolve_names(
 
     for obj_name, obj in model.objects.items():
         obj_loc = lookup_source_loc(smap, f"objects.{obj_name}")
-        on_top_edges[obj_name] = obj.on_top_of
-        if obj.on_top_of is not None and obj.on_top_of not in obj_names:
-            hint = suggest_near_match(obj.on_top_of, obj_names)
-            diags.append(
-                Stage1Diagnostic(
-                    "E_UNKNOWN_OBJECT",
-                    f"Object '{obj_name}' references unknown on_top_of '{obj.on_top_of}'",
-                    lookup_source_loc(smap, f"objects.{obj_name}.on_top_of"),
-                    hint=hint,
+        parent_obj_ref: str | None = None
+        if obj.on_top_of is not None:
+            parent_obj_ref = obj.on_top_of
+            if obj.on_top_of not in obj_names:
+                hint = suggest_near_match(obj.on_top_of, obj_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_OBJECT",
+                        f"Object '{obj_name}' references unknown on_top_of '{obj.on_top_of}'",
+                        lookup_source_loc(smap, f"objects.{obj_name}.on_top_of"),
+                        hint=hint,
+                    )
                 )
-            )
+        elif obj.attach_to is not None:
+            ref_parts = obj.attach_to.split(".")
+            ref_obj, ref_part, ref_anchor = ref_parts[0], ref_parts[1], ref_parts[2]
+            att_loc = lookup_source_loc(smap, f"objects.{obj_name}.attach_to")
+            if ref_obj not in obj_names:
+                hint = suggest_near_match(ref_obj, obj_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_OBJECT",
+                        f"Object '{obj_name}' attach_to references unknown object '{ref_obj}'",
+                        att_loc,
+                        hint=hint,
+                    )
+                )
+            else:
+                parent_obj_ref = ref_obj
+                ref_part_names = set(model.objects[ref_obj].parts.keys())
+                if ref_part not in ref_part_names:
+                    hint = suggest_near_match(ref_part, ref_part_names)
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_UNKNOWN_PART",
+                            f"{ref_obj} has no part '{ref_part}'",
+                            att_loc,
+                            hint=hint,
+                        )
+                    )
+            if ref_anchor not in VALID_ANCHORS:
+                hint = suggest_near_match(ref_anchor, VALID_ANCHORS)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_ANCHOR",
+                        f"Unknown anchor '{ref_anchor}'",
+                        att_loc,
+                        hint=hint,
+                    )
+                )
+        on_top_edges[obj_name] = parent_obj_ref
 
         part_names = set(obj.parts.keys())
         attach_edges: dict[str, str | None] = {}
@@ -662,7 +710,7 @@ def resolve_names(
         diags.append(
             Stage1Diagnostic(
                 "E_ATTACH_CYCLE",
-                f"Cyclic on_top_of dependency involving '{cyc_obj}'",
+                f"Cyclic object attachment dependency involving '{cyc_obj}'",
                 lookup_source_loc(smap, f"objects.{cyc_obj}"),
             )
         )
@@ -764,6 +812,71 @@ def resolve_names(
                 )
             )
 
+        if isinstance(entry, StoryPlayClipConfig):
+            if not obj_exists:
+                continue
+            obj_def = model.objects[entry.object]
+            asset_parts = [(pname, pdef) for pname, pdef in obj_def.parts.items() if pdef.asset is not None]
+            if entry.part is not None:
+                if entry.part not in obj_def.parts:
+                    hint = suggest_near_match(entry.part, obj_def.parts.keys())
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_UNKNOWN_PART",
+                            f"{entry.object} has no part '{entry.part}'",
+                            lookup_source_loc(smap, f"story[{idx}].part"),
+                            hint=hint,
+                        )
+                    )
+                    continue
+                chosen_part = obj_def.parts[entry.part]
+                if chosen_part.asset is None:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            f"Part '{entry.object}.{entry.part}' has no imported asset to play clip '{entry.play}'",
+                            lookup_source_loc(smap, f"story[{idx}].part"),
+                        )
+                    )
+                    continue
+                chosen_key = f"{entry.object}.{entry.part}"
+            else:
+                if len(asset_parts) == 0:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            f"Object '{entry.object}' has no asset part to play clip '{entry.play}'",
+                            obj_loc,
+                        )
+                    )
+                    continue
+                if len(asset_parts) > 1:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_SCHEMA",
+                            f"Object '{entry.object}' has multiple asset parts; specify 'part'",
+                            obj_loc,
+                        )
+                    )
+                    continue
+                chosen_key = f"{entry.object}.{asset_parts[0][0]}"
+
+            if chosen_key in asset_infos:
+                _, sidecar = asset_infos[chosen_key]
+                clips_list = sidecar.get("clips") or []
+                clip_names = [c["name"] for c in clips_list if isinstance(c, dict) and "name" in c]
+                if entry.play not in clip_names:
+                    hint = suggest_near_match(entry.play, clip_names)
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_UNKNOWN_CLIP",
+                            f"Unknown clip '{entry.play}' on asset part '{chosen_key}'",
+                            lookup_source_loc(smap, f"story[{idx}].play"),
+                            hint=hint,
+                        )
+                    )
+            continue
+
         if isinstance(entry, StoryStateConfig):
             if not obj_exists:
                 continue
@@ -813,7 +926,6 @@ def resolve_names(
                     )
                 )
 
-    # Scene, Sky, & Camera(s)
     if model.scene.floor is not None:
         _check_color(model.scene.floor.color, lookup_source_loc(smap, "scene.floor.color"), colors, diags)
     _check_color(model.scene.background, lookup_source_loc(smap, "scene.background"), colors, diags)

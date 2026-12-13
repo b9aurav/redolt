@@ -352,6 +352,23 @@ class TrackIR(StrictIRModel):
         return self
 
 
+class ClipIR(StrictIRModel):
+    id: str = Field(..., pattern=ID_PATTERN)
+    src: SourceLoc
+    target: str = Field(..., pattern=ID_PATTERN)
+    clip: str = Field(..., min_length=1)
+    start_frame: int = Field(..., ge=0)
+    duration_frames: int = Field(..., ge=1)
+    repeat: int = Field(..., ge=1)
+    end_frame: int = Field(..., ge=0)
+
+    @model_validator(mode="after")
+    def _check_frame_order(self) -> "ClipIR":
+        if self.end_frame < self.start_frame:
+            raise ValueError("clip end_frame must be >= start_frame")
+        return self
+
+
 class CameraCutIR(StrictIRModel):
     frame: int = Field(..., ge=0)
     camera: str = Field(..., pattern=ID_PATTERN)
@@ -523,6 +540,7 @@ class SceneIR(StrictIRModel):
     assets: list[AssetIR] = Field(default_factory=list)
     objects: list[ObjectNodeIR] = Field(..., min_length=1)
     tracks: list[TrackIR] = Field(default_factory=list)
+    clips: Optional[list[ClipIR]] = None
     camera: Optional[CameraIR] = None
     cuts: Optional[list[CameraCutIR]] = None
     lights: list[LightIR] = Field(..., min_length=1)
@@ -556,6 +574,11 @@ class SceneIR(StrictIRModel):
             if obj.geometry.kind == "camera" and obj.geometry.dof is not None:
                 if obj.geometry.dof.focus_on not in seen_ids:
                     raise ValueError(f"camera '{obj.id}' dof.focus_on references unknown object '{obj.geometry.dof.focus_on}'")
+
+        if self.clips is not None:
+            for clp in self.clips:
+                if clp.target not in seen_ids:
+                    raise ValueError(f"clip '{clp.id}' targets unknown object '{clp.target}'")
 
         if self.cuts is not None:
             if not self.cuts:

@@ -120,9 +120,14 @@ class BevelConfig(StrictConfigModel):
     clamp_overlap: StrictBool = True
 
 
+class NormalizeConfig(StrictConfigModel):
+    height: StrictFloat = Field(..., gt=0.0)
+
+
 class PartConfig(StrictConfigModel):
     shape: Optional[ShapeName] = None
     asset: Optional[str] = None
+    normalize: Optional[NormalizeConfig] = None
     size: Optional[Union[StrictFloat, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
     material: Optional[str] = None
     color: Optional[str] = None
@@ -157,6 +162,8 @@ class PartConfig(StrictConfigModel):
             raise ValueError("part requires exactly one of 'shape' or 'asset'")
         if self.shape is not None and self.size is None:
             raise ValueError("part with 'shape' requires 'size'")
+        if self.shape is not None and self.normalize is not None:
+            raise ValueError("'normalize' is only supported on asset parts, not primitive shapes")
         if self.attach_to is not None and "." not in self.attach_to:
             raise ValueError("part.attach_to must be formatted as '<part>.<anchor>'")
         if self.asset is not None and (self.bevel is not None or self.smooth is not None):
@@ -185,16 +192,22 @@ class ObjectConfig(StrictConfigModel):
     parts: dict[Identifier, PartConfig] = Field(..., min_length=1)
     position: Optional[Union[PositionWord, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
     on_top_of: Optional[str] = None
+    attach_to: Optional[str] = None
     side: Optional[SideWord] = None
     controls: dict[Identifier, ControlConfig] = Field(default_factory=dict)
     states: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_placement(self) -> "ObjectConfig":
-        if self.position is not None and self.on_top_of is not None:
-            raise ValueError("object cannot specify both 'position' and 'on_top_of'")
+        placement_modes = sum(
+            1 for cond in (self.position is not None, self.on_top_of is not None, self.attach_to is not None) if cond
+        )
+        if placement_modes > 1:
+            raise ValueError("object cannot combine more than one of 'position', 'on_top_of', or 'attach_to'")
         if self.side is not None and self.on_top_of is None:
             raise ValueError("'side' is only valid together with 'on_top_of'")
+        if self.attach_to is not None and len(self.attach_to.split(".")) != 3:
+            raise ValueError("object 'attach_to' must be formatted as '<object>.<part>.<anchor>'")
         return self
 
 
@@ -334,12 +347,30 @@ class StoryCutConfig(StrictConfigModel):
         return v.strip()
 
 
+class StoryPlayClipConfig(StrictConfigModel):
+    object: str
+    part: Optional[str] = None
+    play: str = Field(..., min_length=1)
+    time: str
+    loop: StrictBool = False
+    speed: StrictFloat = Field(default=1.0, gt=0.0)
+
+    @field_validator("time")
+    @classmethod
+    def _check_time_syntax(cls, v: str) -> str:
+        if not TIME_RANGE_RE.match(v.strip()):
+            raise ValueError("story 'time' must be formatted as 'A-Bs'")
+        return v.strip()
+
+
 def _story_discriminator(v: Any) -> str:
     if isinstance(v, dict):
         if "cut" in v:
             return "cut"
         if "camera" in v:
             return "camera"
+        if "play" in v:
+            return "play"
         if ("to" in v or "from" in v) and "do" not in v:
             return "state"
     return "do"
@@ -351,6 +382,7 @@ StoryEntryConfig = Annotated[
         Annotated[StoryStateConfig, Tag("state")],
         Annotated[StoryCameraConfig, Tag("camera")],
         Annotated[StoryCutConfig, Tag("cut")],
+        Annotated[StoryPlayClipConfig, Tag("play")],
     ],
     Discriminator(_story_discriminator),
 ]
@@ -532,6 +564,7 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
                 "StoryStateConfig",
                 "StoryCameraConfig",
                 "StoryCutConfig",
+                "StoryPlayClipConfig",
                 "str",
                 "OutputObjectConfig",
                 "ColorSkyConfig",
@@ -540,10 +573,11 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
                 "EmissionConfig",
                 "RoughnessVariationConfig",
                 "BevelConfig",
+                "NormalizeConfig",
                 "GlarePostConfig",
             ):
                 continue
-            if s in ("do", "state", "camera", "cut") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
+            if s in ("do", "state", "camera", "cut", "play") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
                 continue
             if s in ("color", "nishita", "hdri") and parts and parts[-1] == "sky":
                 continue
