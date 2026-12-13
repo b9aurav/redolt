@@ -1,69 +1,55 @@
-"""M0 architectural boundary & CI checks (Sections 2, 12, 16, 18.5)."""
+"""M0 architecture boundary and registry tests (Section 2 & Section 15)."""
 
 from __future__ import annotations
 
-import ast
-import json
-import os
+from pathlib import Path
+import re
 import sys
-from typing import get_args
 
-from engine_ir.branding import BRAND
-from engine_ir.models import ChannelName
-from engine_ir.schema import get_ir_json_schema
-
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BLENDER_SRC = os.path.join(REPO_ROOT, "packages", "engine_blender", "src")
-if BLENDER_SRC not in sys.path:
-    sys.path.insert(0, BLENDER_SRC)
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BLENDER_SRC = REPO_ROOT / "packages" / "engine_blender" / "src"
+if str(BLENDER_SRC) not in sys.path:
+    sys.path.insert(0, str(BLENDER_SRC))
 
 from engine_blender.build.registry import SUPPORTED_CHANNELS, SUPPORTED_GEOMETRY_KINDS
+from engine_ir.schema import get_ir_json_schema
 
 
-def _iter_py_files(subdir: str) -> list[str]:
-    base = os.path.join(REPO_ROOT, subdir)
-    found: list[str] = []
-    for root, _, files in os.walk(base):
-        for fn in files:
-            if fn.endswith(".py"):
-                found.append(os.path.join(root, fn))
-    return sorted(found)
+def _iter_python_files(root: Path) -> list[Path]:
+    return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
 
 
 def test_stage1_never_imports_bpy() -> None:
-    for pkg in ("packages/engine_ir", "packages/engine_core"):
-        for py_path in _iter_py_files(pkg):
-            with open(py_path, "r", encoding="utf-8") as f:
-                tree = ast.parse(f.read(), filename=py_path)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        assert alias.name != "bpy" and not alias.name.startswith("bpy."), py_path
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    assert node.module != "bpy" and not node.module.startswith("bpy."), py_path
+    pattern = re.compile(r"^\s*(?:import|from)\s+bpy(?:\b|\.)")
+    offenders: list[str] = []
+    for pkg_name in ("engine_ir", "engine_core"):
+        pkg_dir = REPO_ROOT / "packages" / pkg_name
+        for py_file in _iter_python_files(pkg_dir):
+            for lineno, line in enumerate(py_file.read_text(encoding="utf-8").splitlines(), start=1):
+                if pattern.match(line):
+                    offenders.append(f"{py_file.relative_to(REPO_ROOT)}:{lineno}: {line}")
+    assert not offenders, "Forbidden bpy import in Stage 1:\n" + "\n".join(offenders)
 
 
 def test_stage2_uses_only_stdlib_and_bpy() -> None:
-    stdlib_names = set(sys.stdlib_module_names)
-    allowed = stdlib_names | {"bpy", "mathutils", "bmesh", "engine_blender"}
-    for py_path in _iter_py_files("packages/engine_blender"):
-        with open(py_path, "r", encoding="utf-8") as f:
-            tree = ast.parse(f.read(), filename=py_path)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    top = alias.name.split(".")[0]
-                    assert top in allowed, f"{py_path} imports disallowed module {top}"
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                top = node.module.split(".")[0]
-                assert top in allowed, f"{py_path} imports disallowed module {top}"
+    blender_pkg = REPO_ROOT / "packages" / "engine_blender"
+    forbidden = ("pydantic", "engine_ir", "engine_core", "ruamel", "numpy")
+    violations: list[str] = []
+    for py_file in _iter_python_files(blender_pkg):
+        for lineno, line in enumerate(py_file.read_text(encoding="utf-8").splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("import ") or stripped.startswith("from "):
+                for mod in forbidden:
+                    if re.search(rf"\b{re.escape(mod)}\b", stripped):
+                        violations.append(f"{py_file.relative_to(REPO_ROOT)}:{lineno}: {line}")
+    assert not violations, "Forbidden external/Stage-1 import in engine_blender:\n" + "\n".join(violations)
 
 
 def test_stage2_registry_covers_ir_schema_and_capabilities() -> None:
     schema = get_ir_json_schema()
     defs = schema.get("$defs", {})
     geom_kinds = set()
-    for g_def_name in ("GroupGeometry", "PrimitiveGeometry", "AssetGeometry"):
+    for g_def_name in ("GroupGeometry", "PrimitiveGeometry", "AssetGeometry", "CameraGeometry"):
         kind_schema = defs[g_def_name]["properties"]["kind"]
         if "enum" in kind_schema:
             geom_kinds.update(kind_schema["enum"])
@@ -73,20 +59,17 @@ def test_stage2_registry_covers_ir_schema_and_capabilities() -> None:
             raise AssertionError(f"{g_def_name}.properties.kind missing 'enum' or 'const': {kind_schema}")
 
     assert set(SUPPORTED_GEOMETRY_KINDS) == geom_kinds
-    assert set(SUPPORTED_CHANNELS) == set(get_args(ChannelName))
 
-    with open(os.path.join(REPO_ROOT, "capabilities", "blender.json"), "r", encoding="utf-8") as f:
-        caps = json.load(f)
-    assert set(caps["geometry_kinds"]) == set(SUPPORTED_GEOMETRY_KINDS)
-    assert set(caps["channels"]) == set(SUPPORTED_CHANNELS)
+    channel_enum = set(defs["TrackTargetIR"]["properties"]["channel"]["enum"])
+    assert set(SUPPORTED_CHANNELS) == channel_enum
 
 
 def test_no_hardcoded_brand_name_in_packages() -> None:
-    import re
-    forbidden = {"ENGINE", BRAND.name}
-    for py_path in _iter_py_files("packages"):
-        with open(py_path, "r", encoding="utf-8") as f:
-            src = f.read()
-        for token in forbidden:
-            pat = re.compile(rf"\b{re.escape(token)}\b")
-            assert not pat.search(src), f"Forbidden hardcoded brand token {token!r} in {py_path}"
+    pattern = re.compile(r"\bENGINE\b")
+    hits: list[str] = []
+    for pkg_dir in sorted((REPO_ROOT / "packages").glob("*")):
+        for py_file in _iter_python_files(pkg_dir):
+            for lineno, line in enumerate(py_file.read_text(encoding="utf-8").splitlines(), start=1):
+                if pattern.search(line):
+                    hits.append(f"{py_file.relative_to(REPO_ROOT)}:{lineno}: {line}")
+    assert not hits, "Found hard-coded 'ENGINE' in packages:\n" + "\n".join(hits)

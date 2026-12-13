@@ -1,20 +1,6 @@
 {
   "assets": [],
   "audio": [],
-  "camera": {
-    "lens_mm": 50.0,
-    "location": [
-      5.174219,
-      -5.174219,
-      2.385704
-    ],
-    "look_at": [
-      0.0,
-      0.0,
-      0.425
-    ],
-    "sensor_width_mm": 36.0
-  },
   "canonical": {
     "angle": "rad",
     "frame_base": 0,
@@ -23,6 +9,12 @@
     "unit": "m",
     "up": "Z"
   },
+  "cuts": [
+    {
+      "camera": "main",
+      "frame": 0
+    }
+  ],
   "environment": {
     "background": [
       0.006049,
@@ -40,7 +32,11 @@
       "size": 50.0
     }
   },
-  "ir_version": "0.1.0",
+  "features": [
+    "camera_cuts",
+    "camera_nodes"
+  ],
+  "ir_version": "0.2.0",
   "lights": [
     {
       "color": [
@@ -304,6 +300,86 @@
           1.0
         ]
       }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "main.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "stage_test.yaml",
+        "line": 32,
+        "yaml_path": "camera"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.425
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 50.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "main",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "stage_test.yaml",
+        "line": 32,
+        "yaml_path": "camera"
+      },
+      "track_to": "main.target",
+      "transform": {
+        "location": [
+          5.174219,
+          -5.174219,
+          2.385704
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
     }
   ],
   "output": {
@@ -331,7 +407,7 @@
   "seed": 101,
   "source": {
     "entry": "stage_test.yaml",
-    "sha256": "fb228dd3cbc15a673d492d12eb7d09d22a710c3aff1bb90428e3750bf52f09d5"
+    "sha256": "48eb0641f741593169d2621be62090f0ab32441814f346b584dd1cb2fffc2586"
   },
   "tracks": [
     {
@@ -362,6 +438,126 @@
       "target": {
         "channel": "location.z",
         "object": "beacon"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 5.174219
+        },
+        {
+          "easing": "linear",
+          "frame": 9,
+          "value": 5.501551
+        },
+        {
+          "easing": "linear",
+          "frame": 18,
+          "value": 5.805324
+        },
+        {
+          "easing": "linear",
+          "frame": 27,
+          "value": 6.084238
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": 6.337098
+        },
+        {
+          "easing": "linear",
+          "frame": 45,
+          "value": 6.562822
+        },
+        {
+          "easing": "linear",
+          "frame": 54,
+          "value": 6.760443
+        },
+        {
+          "easing": "linear",
+          "frame": 63,
+          "value": 6.929115
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 7.068115
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "stage_test.yaml",
+        "line": 25,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.x",
+        "object": "main"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": -5.174219
+        },
+        {
+          "easing": "linear",
+          "frame": 9,
+          "value": -4.824731
+        },
+        {
+          "easing": "linear",
+          "frame": 18,
+          "value": -4.454582
+        },
+        {
+          "easing": "linear",
+          "frame": 27,
+          "value": -4.065358
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": -3.658725
+        },
+        {
+          "easing": "linear",
+          "frame": 45,
+          "value": -3.236426
+        },
+        {
+          "easing": "linear",
+          "frame": 54,
+          "value": -2.800267
+        },
+        {
+          "easing": "linear",
+          "frame": 63,
+          "value": -2.352118
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": -1.893896
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "stage_test.yaml",
+        "line": 25,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.y",
+        "object": "main"
       }
     }
   ],

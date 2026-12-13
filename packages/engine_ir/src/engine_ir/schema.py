@@ -22,6 +22,10 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
     data = ir.model_dump(mode="json")
     if not data.get("features"):
         data.pop("features", None)
+    if data.get("camera") is None:
+        data.pop("camera", None)
+    if data.get("cuts") is None:
+        data.pop("cuts", None)
     if data.get("post") is None:
         data.pop("post", None)
 
@@ -36,6 +40,8 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
     for obj in data.get("objects", []):
         if obj.get("shading") is None:
             obj.pop("shading", None)
+        if obj.get("track_to") is None:
+            obj.pop("track_to", None)
         mat = obj.get("material")
         if isinstance(mat, dict):
             for opt_key in ("emission", "transmission", "ior", "roughness_variation"):

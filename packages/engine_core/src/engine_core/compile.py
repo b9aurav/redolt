@@ -16,6 +16,7 @@ from .layout import compute_layout
 from .parse import ParsedDocument, parse_config_file, parse_config_text
 from .resolve import resolve_imports, resolve_names
 from .schema import SIZE_WXH_RE, lookup_source_loc, validate_config
+from .timeline import build_cuts, build_timeline
 
 
 @dataclass(frozen=True)
@@ -48,14 +49,20 @@ def compile_parsed(
         project_root=root_dir,
         part_base_dirs=part_base_dirs,
     )
-    spans = expand_story(resolved)
 
     m_size = SIZE_WXH_RE.match(merged_model.video.size)
     assert m_size is not None
     width, height = int(m_size.group(1)), int(m_size.group(2))
 
     layout = compute_layout(resolved, width=width, height=height)
-    tracks = build_timeline_for_compile(spans, layout, merged_model.video.fps)
+    expansion = expand_story(resolved, layout=layout)
+    tracks = build_timeline(expansion.spans, layout, merged_model.video.fps)
+    cuts = build_cuts(
+        expansion.cuts,
+        default_camera=layout.default_camera_id,
+        fps=merged_model.video.fps,
+        uses_camera_nodes=resolved.uses_camera_nodes,
+    )
 
     # Enforce Section 8.1 pivot restriction: pivoted nodes allow rotation_euler.* (and color), not location/scale
     pivot_diags: list[Stage1Diagnostic] = []
@@ -126,14 +133,8 @@ def compile_parsed(
         "scene_triangles": scene_triangles,
         "asset_parts": per_part_triangles,
     }
-    ir_model, ir_json = emit_ir(resolved, layout, tracks, target=target)
+    ir_model, ir_json = emit_ir(resolved, layout, tracks, cuts=cuts, target=target)
     return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings, triangle_totals=triangle_totals)
-
-
-def build_timeline_for_compile(spans, layout, fps: int):
-    from .timeline import build_timeline
-
-    return build_timeline(spans, layout, fps)
 
 
 def compile_text(
@@ -160,10 +161,18 @@ def compile_file(
     parsed = parse_config_file(cfg_path, project_root=root_path)
     if view_override is not None:
         data_copy = dict(parsed.data)
-        raw_cam = data_copy.get("camera")
-        cam_copy = dict(raw_cam) if isinstance(raw_cam, dict) else {}
-        cam_copy["view"] = view_override
-        data_copy["camera"] = cam_copy
+        if isinstance(data_copy.get("cameras"), dict) and data_copy["cameras"]:
+            cams_copy = dict(data_copy["cameras"])
+            first_key = next(iter(cams_copy.keys()))
+            first_cam = dict(cams_copy[first_key]) if isinstance(cams_copy[first_key], dict) else {}
+            first_cam["view"] = view_override
+            cams_copy[first_key] = first_cam
+            data_copy["cameras"] = cams_copy
+        else:
+            raw_cam = data_copy.get("camera")
+            cam_copy = dict(raw_cam) if isinstance(raw_cam, dict) else {}
+            cam_copy["view"] = view_override
+            data_copy["camera"] = cam_copy
         parsed = ParsedDocument(
             entry_name=parsed.entry_name,
             sha256=parsed.sha256,

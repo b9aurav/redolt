@@ -33,6 +33,7 @@ ChannelName = Literal[
     "material.color.r",
     "material.color.g",
     "material.color.b",
+    "camera.lens_mm",
 ]
 
 EasingName = Literal[
@@ -144,8 +145,30 @@ class AssetGeometry(StrictIRModel):
     asset_id: str = Field(..., pattern=ID_PATTERN)
 
 
+class CameraDofIR(StrictIRModel):
+    focus_on: str = Field(..., pattern=ID_PATTERN)
+    fstop: float = Field(..., gt=0.0)
+
+    @field_validator("fstop")
+    @classmethod
+    def _round_fstop(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class CameraGeometry(StrictIRModel):
+    kind: Literal["camera"] = "camera"
+    lens_mm: float = Field(..., gt=0.0)
+    sensor_width_mm: float = Field(..., gt=0.0)
+    dof: Optional[CameraDofIR] = None
+
+    @field_validator("lens_mm", "sensor_width_mm")
+    @classmethod
+    def _round_cam_geom_scalars(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 GeometryIR = Annotated[
-    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry],
+    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry, CameraGeometry],
     Field(discriminator="kind"),
 ]
 
@@ -275,6 +298,7 @@ class ObjectNodeIR(StrictIRModel):
     pivot: Optional[tuple[float, float, float]] = None
     pre_subdivide: Optional[PreSubdivideIR] = None
     geometry: GeometryIR
+    track_to: Optional[str] = Field(default=None, pattern=ID_PATTERN)
     material: Optional[MaterialIR] = None
     shading: Optional[ShadingIR] = None
     deform: DeformIR = Field(default_factory=DeformIR)
@@ -289,10 +313,12 @@ class ObjectNodeIR(StrictIRModel):
     def _validate_node_invariants(self) -> "ObjectNodeIR":
         if self.attach is not None and self.parent != self.attach.to:
             raise ValueError(f"node '{self.id}': parent must equal attach.to when attach is non-null")
-        if self.geometry.kind == "group" and self.material is not None:
-            raise ValueError(f"group node '{self.id}' must have material=null")
+        if self.geometry.kind in ("group", "camera") and self.material is not None:
+            raise ValueError(f"{self.geometry.kind} node '{self.id}' must have material=null")
         if self.geometry.kind == "primitive" and self.material is None:
             raise ValueError(f"primitive node '{self.id}' requires non-null material")
+        if self.track_to is not None and self.geometry.kind != "camera":
+            raise ValueError(f"node '{self.id}': track_to is only valid on camera nodes")
         return self
 
 
@@ -324,6 +350,11 @@ class TrackIR(StrictIRModel):
             if self.keys[i].frame <= self.keys[i - 1].frame:
                 raise ValueError(f"track '{self.id}': key frames must strictly increase")
         return self
+
+
+class CameraCutIR(StrictIRModel):
+    frame: int = Field(..., ge=0)
+    camera: str = Field(..., pattern=ID_PATTERN)
 
 
 class CameraIR(StrictIRModel):
@@ -492,7 +523,8 @@ class SceneIR(StrictIRModel):
     assets: list[AssetIR] = Field(default_factory=list)
     objects: list[ObjectNodeIR] = Field(..., min_length=1)
     tracks: list[TrackIR] = Field(default_factory=list)
-    camera: CameraIR
+    camera: Optional[CameraIR] = None
+    cuts: Optional[list[CameraCutIR]] = None
     lights: list[LightIR] = Field(..., min_length=1)
     environment: EnvironmentIR
     post: Optional[PostIR] = None
@@ -502,17 +534,39 @@ class SceneIR(StrictIRModel):
     @model_validator(mode="after")
     def _validate_cross_references(self) -> "SceneIR":
         seen_ids: set[str] = set()
+        camera_ids: set[str] = set()
         for obj in self.objects:
             if obj.id in seen_ids:
                 raise ValueError(f"duplicate object id '{obj.id}'")
             seen_ids.add(obj.id)
+            if obj.geometry.kind == "camera":
+                camera_ids.add(obj.id)
+
+        if self.camera is None and not camera_ids:
+            raise ValueError("SceneIR requires either top-level 'camera' or at least one camera node in 'objects'")
 
         asset_ids = {a.id for a in self.assets}
         for obj in self.objects:
             if obj.parent is not None and obj.parent not in seen_ids:
                 raise ValueError(f"object '{obj.id}' references unknown parent '{obj.parent}'")
+            if obj.track_to is not None and obj.track_to not in seen_ids:
+                raise ValueError(f"camera '{obj.id}' references unknown track_to target '{obj.track_to}'")
             if obj.geometry.kind == "asset" and obj.geometry.asset_id not in asset_ids:
                 raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
+            if obj.geometry.kind == "camera" and obj.geometry.dof is not None:
+                if obj.geometry.dof.focus_on not in seen_ids:
+                    raise ValueError(f"camera '{obj.id}' dof.focus_on references unknown object '{obj.geometry.dof.focus_on}'")
+
+        if self.cuts is not None:
+            if not self.cuts:
+                raise ValueError("cuts must not be empty when specified")
+            if self.cuts[0].frame != self.video.frame_start:
+                raise ValueError(f"first cut must be at video.frame_start ({self.video.frame_start})")
+            for idx, cut in enumerate(self.cuts):
+                if cut.camera not in camera_ids:
+                    raise ValueError(f"cut[{idx}] references unknown camera '{cut.camera}'")
+                if idx > 0 and cut.frame <= self.cuts[idx - 1].frame:
+                    raise ValueError("cut frames must strictly increase")
 
         if self.environment.sky is not None and self.environment.sky.type == "hdri":
             if self.environment.sky.asset_id not in asset_ids:
@@ -521,5 +575,7 @@ class SceneIR(StrictIRModel):
         for trk in self.tracks:
             if trk.target.object not in seen_ids:
                 raise ValueError(f"track '{trk.id}' targets unknown object '{trk.target.object}'")
+            if trk.target.channel == "camera.lens_mm" and trk.target.object not in camera_ids:
+                raise ValueError(f"track '{trk.id}' targets camera.lens_mm on non-camera '{trk.target.object}'")
 
         return self

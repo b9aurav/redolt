@@ -1,20 +1,6 @@
 {
   "assets": [],
   "audio": [],
-  "camera": {
-    "lens_mm": 50.0,
-    "location": [
-      1.191751,
-      -1.191751,
-      1.121599
-    ],
-    "look_at": [
-      0.0,
-      0.0,
-      0.67
-    ],
-    "sensor_width_mm": 36.0
-  },
   "canonical": {
     "angle": "rad",
     "frame_base": 0,
@@ -23,6 +9,12 @@
     "unit": "m",
     "up": "Z"
   },
+  "cuts": [
+    {
+      "camera": "main",
+      "frame": 0
+    }
+  ],
   "environment": {
     "background": [
       0.004391,
@@ -41,7 +33,10 @@
     }
   },
   "features": [
+    "camera_cuts",
+    "camera_nodes",
     "color_management",
+    "dof",
     "material_noise",
     "material_pbr",
     "post_glare",
@@ -543,6 +538,89 @@
           1.0
         ]
       }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "main.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "pbr_showcase.yaml",
+        "line": 44,
+        "yaml_path": "camera"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.67
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "dof": {
+          "focus_on": "hero_assembly",
+          "fstop": 2.8
+        },
+        "kind": "camera",
+        "lens_mm": 50.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "main",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "pbr_showcase.yaml",
+        "line": 44,
+        "yaml_path": "camera"
+      },
+      "track_to": "main.target",
+      "transform": {
+        "location": [
+          1.191751,
+          -1.191751,
+          1.121599
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
     }
   ],
   "output": {
@@ -583,7 +661,7 @@
   "seed": 202,
   "source": {
     "entry": "pbr_showcase.yaml",
-    "sha256": "2d384d56e957ccbd6d703289f75063903ad1fb8096e64aed76da195311c0bc23"
+    "sha256": "ed1d7659885f098ac9a1c6383cd51e0ca05ff7dbb7d0fe33e60ffe0688f9570f"
   },
   "tracks": [
     {
@@ -609,6 +687,81 @@
       "target": {
         "channel": "rotation_euler.z",
         "object": "hero_assembly"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 6,
+          "value": 1.191751
+        },
+        {
+          "easing": "linear",
+          "frame": 66,
+          "value": 0.884395
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "pbr_showcase.yaml",
+        "line": 33,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.x",
+        "object": "main"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 6,
+          "value": -1.191751
+        },
+        {
+          "easing": "linear",
+          "frame": 66,
+          "value": -0.884395
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "pbr_showcase.yaml",
+        "line": 33,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.y",
+        "object": "main"
+      }
+    },
+    {
+      "id": "t4",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 6,
+          "value": 1.121599
+        },
+        {
+          "easing": "linear",
+          "frame": 66,
+          "value": 1.00513
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "pbr_showcase.yaml",
+        "line": 33,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "main"
       }
     }
   ],

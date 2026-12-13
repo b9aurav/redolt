@@ -51,7 +51,7 @@ def validate_ir_envelope(ir: dict[str, Any]) -> None:
 
 
 def clear_default_scene(scene: Any) -> None:
-    """Removes default factory-startup objects and orphaned data blocks via `bpy.data`."""
+    """Removes default factory-startup objects, timeline markers, and orphaned data blocks via `bpy.data`."""
     import bpy
 
     if hasattr(scene, "compositing_node_group") and scene.compositing_node_group is not None:
@@ -59,6 +59,10 @@ def clear_default_scene(scene: Any) -> None:
         scene.compositing_node_group = None
         if old_group.users == 0:
             bpy.data.node_groups.remove(old_group)
+
+    if hasattr(scene, "timeline_markers"):
+        for marker in list(scene.timeline_markers):
+            scene.timeline_markers.remove(marker)
 
     for obj in list(scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -161,6 +165,70 @@ def build_objects(
     return created
 
 
+def configure_camera_nodes(
+    scene: Any,
+    nodes: list[dict[str, Any]],
+    objects_by_id: dict[str, Any],
+    cuts: list[dict[str, Any]] | None,
+) -> Any:
+    """Configures `Track To` constraints, Depth of Field, and timeline camera cut markers (Section 23)."""
+    camera_objs: dict[str, Any] = {}
+    for node in nodes:
+        geom = node["geometry"]
+        if geom["kind"] != "camera":
+            continue
+        nid = node["id"]
+        cam_obj = objects_by_id[nid]
+        camera_objs[nid] = cam_obj
+
+        track_to_id = node.get("track_to")
+        if track_to_id is not None:
+            if track_to_id not in objects_by_id:
+                raise EngineBlenderError(
+                    "X_BUILD_FAILED",
+                    f"Camera '{nid}' references unknown track_to target '{track_to_id}'",
+                    src=node.get("src"),
+                )
+            con = cam_obj.constraints.new(type="TRACK_TO")
+            con.target = objects_by_id[track_to_id]
+            con.track_axis = "TRACK_NEGATIVE_Z"
+            con.up_axis = "UP_Y"
+
+        dof_spec = geom.get("dof")
+        if isinstance(dof_spec, dict) and cam_obj.data is not None and hasattr(cam_obj.data, "dof"):
+            focus_id = dof_spec.get("focus_on")
+            if focus_id not in objects_by_id:
+                raise EngineBlenderError(
+                    "X_BUILD_FAILED",
+                    f"Camera '{nid}' dof.focus_on references unknown object '{focus_id}'",
+                    src=node.get("src"),
+                )
+            cam_obj.data.dof.use_dof = True
+            cam_obj.data.dof.focus_object = objects_by_id[focus_id]
+            cam_obj.data.dof.aperture_fstop = float(dof_spec.get("fstop", 2.8))
+
+    if not camera_objs:
+        return None
+
+    first_cam = next(iter(camera_objs.values()))
+    if cuts:
+        first_cut_cam = cuts[0]["camera"]
+        if first_cut_cam not in camera_objs:
+            raise EngineBlenderError("X_BUILD_FAILED", f"Cut references unknown camera '{first_cut_cam}'")
+        scene.camera = camera_objs[first_cut_cam]
+        for idx, cut in enumerate(cuts):
+            cam_id = cut["camera"]
+            if cam_id not in camera_objs:
+                raise EngineBlenderError("X_BUILD_FAILED", f"Cut references unknown camera '{cam_id}'")
+            b_frame = ir_frame_to_blender(int(cut["frame"]))
+            marker = scene.timeline_markers.new(name=f"cut_{idx}_{cam_id}", frame=b_frame)
+            marker.camera = camera_objs[cam_id]
+    else:
+        scene.camera = first_cam
+
+    return scene.camera
+
+
 def build_pivot_empties(scene: Any, nodes: list[dict[str, Any]], objects_by_id: dict[str, Any]) -> dict[str, Any]:
     """Creates `<id>.pivot` Empties for nodes with non-null local pivots (Section 8.1)."""
     import bpy
@@ -187,7 +255,7 @@ def build_pivot_empties(scene: Any, nodes: list[dict[str, Any]], objects_by_id: 
 
 
 def build_camera(scene: Any, cam_spec: dict[str, Any]) -> Any:
-    """Creates the static scene camera oriented toward `look_at`."""
+    """Creates the static scene camera oriented toward `look_at` (IR 0.1 compatibility)."""
     import bpy
     import mathutils
 
@@ -429,7 +497,14 @@ def build_scene_from_ir(
     )
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
-    camera_obj = build_camera(target_scene, ir["camera"])
+
+    has_camera_nodes = any((n.get("geometry") or {}).get("kind") == "camera" for n in ir.get("objects", []))
+    if has_camera_nodes:
+        camera_obj = configure_camera_nodes(target_scene, ir.get("objects", []), objects_by_id, ir.get("cuts"))
+    elif ir.get("camera") is not None:
+        camera_obj = build_camera(target_scene, ir["camera"])
+    else:
+        raise EngineBlenderError("X_BUILD_FAILED", "IR specifies neither camera nodes nor static camera")
 
     ir_object_set = set(objects_by_id.values())
     compositor_group = None

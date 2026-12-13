@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 import shutil
@@ -10,6 +11,7 @@ import tempfile
 from .compile import compile_file
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error, suggest_near_match
 from .executor import format_executor_error, run_blender_executor, validate_frames_slice
+from .layout import TOP_CAMERA_ROTATION_EULER, VIEW_DIRECTIONS
 
 DEFAULT_DIAGNOSTIC_VIEWS: tuple[str, ...] = (
     "front",
@@ -95,7 +97,6 @@ def build_contact_sheet(
             y0 = r * cell_h + pad
             sheet.paste(im, (x0, y0))
 
-            # Draw dark label strip directly beneath the view tile
             bar_y0 = y0 + tile_h
             bar_y1 = bar_y0 + label_h
             draw.rectangle([x0, bar_y0, x0 + tile_w - 1, bar_y1 - 1], fill=(14, 16, 20))
@@ -110,6 +111,95 @@ def build_contact_sheet(
     return out_path
 
 
+def _with_temporary_diagnostic_camera(base_ir_json: str, view_name: str, dist_ref: float, target_pt: tuple[float, float, float]) -> str:
+    """Injects temporary diagnostic camera node(s) into a compiled IR for `view_name` (Section 27.3)."""
+    ir_dict = json.loads(base_ir_json)
+    diag_cam_id = f"diag_{view_name}"
+    diag_tgt_id = f"{diag_cam_id}.target"
+
+    if view_name == "top":
+        cam_loc = [round(target_pt[0], 6), round(target_pt[1], 6), round(target_pt[2] + dist_ref, 6)]
+        track_to = None
+        rot_euler = list(TOP_CAMERA_ROTATION_EULER)
+    else:
+        vx, vy, vz = VIEW_DIRECTIONS[view_name]
+        el_rad = math.radians(15.0)
+        cos_el = math.cos(el_rad)
+        sin_el = math.sin(el_rad)
+        cam_loc = [
+            round(target_pt[0] + dist_ref * (vx * cos_el), 6),
+            round(target_pt[1] + dist_ref * (vy * cos_el), 6),
+            round(target_pt[2] + dist_ref * (vz * cos_el + sin_el), 6),
+        ]
+        track_to = diag_tgt_id
+        rot_euler = [0.0, 0.0, 0.0]
+
+    first_src = ir_dict["objects"][0]["src"]
+    lens_mm = 50.0
+    sensor_mm = 36.0
+    if isinstance(ir_dict.get("camera"), dict):
+        lens_mm = float(ir_dict["camera"]["lens_mm"])
+        sensor_mm = float(ir_dict["camera"]["sensor_width_mm"])
+    else:
+        for obj in ir_dict["objects"]:
+            if obj["geometry"]["kind"] == "camera":
+                lens_mm = float(obj["geometry"]["lens_mm"])
+                sensor_mm = float(obj["geometry"]["sensor_width_mm"])
+                break
+
+    ir_dict.pop("camera", None)
+    if track_to is not None:
+        ir_dict["objects"].append(
+            {
+                "id": diag_tgt_id,
+                "src": first_src,
+                "parent": None,
+                "attach": None,
+                "pivot": None,
+                "geometry": {"kind": "group"},
+                "material": None,
+                "deform": {},
+                "transform": {
+                    "location": [round(target_pt[0], 6), round(target_pt[1], 6), round(target_pt[2], 6)],
+                    "rotation_euler": [0.0, 0.0, 0.0],
+                    "rotation_order": "XYZ",
+                    "scale": [1.0, 1.0, 1.0],
+                },
+            }
+        )
+    ir_dict["objects"].append(
+        {
+            "id": diag_cam_id,
+            "src": first_src,
+            "parent": None,
+            "attach": None,
+            "pivot": None,
+            "geometry": {
+                "kind": "camera",
+                "lens_mm": lens_mm,
+                "sensor_width_mm": sensor_mm,
+                "dof": None,
+            },
+            "track_to": track_to,
+            "material": None,
+            "deform": {},
+            "transform": {
+                "location": cam_loc,
+                "rotation_euler": rot_euler,
+                "rotation_order": "XYZ",
+                "scale": [1.0, 1.0, 1.0],
+            },
+        }
+    )
+    frame_start = int(ir_dict["video"]["frame_start"])
+    ir_dict["cuts"] = [{"frame": frame_start, "camera": diag_cam_id}]
+    feats = set(ir_dict.get("features", []))
+    feats.update({"camera_nodes", "camera_cuts"})
+    ir_dict["features"] = sorted(feats)
+    ir_dict["ir_version"] = "0.2.0"
+    return json.dumps(ir_dict, sort_keys=True)
+
+
 def render_diagnostic_views(
     cfg_path: Path,
     *,
@@ -121,7 +211,7 @@ def render_diagnostic_views(
     greybox: bool = False,
     contact_sheet: bool = False,
 ) -> tuple[int, str | None, dict[str, object]]:
-    """Compiles and renders each requested diagnostic view into `<out>/views/<view>/frame_<6-digit>.png`."""
+    """Compiles and renders each requested diagnostic view using temporary camera nodes (Section 27.3)."""
     base_compiled = compile_file(cfg_path, project_root=project_root)
     if frame is not None and frames is not None:
         raise Stage1Error(
@@ -149,6 +239,23 @@ def render_diagnostic_views(
     )
     start_f, end_f = (int(x) for x in validated_slice.split("-"))
 
+    # Compute reference distance and target from base compiled camera
+    base_dict = json.loads(base_compiled.ir_json)
+    if isinstance(base_dict.get("camera"), dict):
+        cloc = base_dict["camera"]["location"]
+        tloc = base_dict["camera"]["look_at"]
+    else:
+        nodes_by_id = {n["id"]: n for n in base_dict["objects"]}
+        first_cam = next(n for n in base_dict["objects"] if n["geometry"]["kind"] == "camera")
+        cloc = first_cam["transform"]["location"]
+        t_id = first_cam.get("track_to")
+        tloc = nodes_by_id[t_id]["transform"]["location"] if t_id and t_id in nodes_by_id else [0.0, 0.0, 0.0]
+
+    target_pt = (float(tloc[0]), float(tloc[1]), float(tloc[2]))
+    dist_ref = math.sqrt(sum((float(cloc[i]) - target_pt[i]) ** 2 for i in range(3)))
+    if dist_ref <= 1e-6:
+        dist_ref = 5.0
+
     views_root = out_dir / "views"
     views_root.mkdir(parents=True, exist_ok=True)
 
@@ -156,10 +263,15 @@ def render_diagnostic_views(
     with tempfile.TemporaryDirectory(prefix="engine_views_") as tmp_dir:
         tmp_base = Path(tmp_dir)
         for view_name in views:
-            variant = compile_file(cfg_path, project_root=project_root, view_override=view_name)
+            variant_ir_json = _with_temporary_diagnostic_camera(
+                base_compiled.ir_json,
+                view_name,
+                dist_ref=dist_ref,
+                target_pt=target_pt,
+            )
             stage_out = tmp_base / view_name
             rc, err_payload, _stdout, _stderr = run_blender_executor(
-                variant.ir_json,
+                variant_ir_json,
                 mode="preview",
                 out_dir=stage_out,
                 project_root=project_root,

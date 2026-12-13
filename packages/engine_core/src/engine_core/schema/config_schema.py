@@ -24,15 +24,18 @@ IDENT_PATTERN = r"^[a-z][a-z0-9_]*$"
 IDENT_RE = re.compile(IDENT_PATTERN)
 PARAM_REF_RE = re.compile(r"^\$[a-z][a-z0-9_]*$")
 LENGTH_S_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)s$")
+AT_TIME_S_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)s$")
 SIZE_WXH_RE = re.compile(r"^([1-9][0-9]*)x([1-9][0-9]*)$")
 PERCENT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%$")
 TIME_RANGE_RE = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?)-(-?[0-9]+(?:\.[0-9]+)?)s$")
 DO_CALL_RE = re.compile(r"^([a-z][a-z0-9_]*)(?:\(([^)]*)\))?$")
 
-TOP_LEVEL_KEYS = frozenset({"video", "import", "actions", "objects", "story", "scene", "camera", "post", "output"})
+TOP_LEVEL_KEYS = frozenset(
+    {"video", "import", "actions", "objects", "story", "scene", "camera", "cameras", "post", "output"}
+)
 RESERVED_TOP_KEYS = frozenset({"text", "audio", "advanced", "effects"})
 ACTION_CHANNEL_KEYS = frozenset(
-    {"up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "color"}
+    {"up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "color", "lens"}
 )
 
 PositionWord = Literal["center", "left", "right", "front", "back"]
@@ -207,6 +210,7 @@ class ActionStepConfig(StrictConfigModel):
     rotate_to: Optional[Vec3OrParam] = None
     scale_to: Optional[Union[ScalarOrParam, Vec3OrParam]] = None
     color: Optional[str] = None
+    lens: Optional[ScalarOrParam] = None
 
     @field_validator("at")
     @classmethod
@@ -254,6 +258,20 @@ class ActionConfig(StrictConfigModel):
         return self
 
 
+def _validate_do_syntax_str(v: str) -> str:
+    m = DO_CALL_RE.match(v.strip())
+    if not m:
+        raise ValueError(f"invalid 'do' invocation syntax: {v!r}")
+    raw_args = m.group(2)
+    if raw_args is not None and raw_args.strip() != "":
+        for part in raw_args.split(","):
+            try:
+                float(part.strip())
+            except ValueError as exc:
+                raise ValueError(f"'do' arguments must be plain numbers, got {part.strip()!r}") from exc
+    return v.strip()
+
+
 class StoryDoConfig(StrictConfigModel):
     object: str
     do: str
@@ -262,17 +280,7 @@ class StoryDoConfig(StrictConfigModel):
     @field_validator("do")
     @classmethod
     def _check_do_syntax(cls, v: str) -> str:
-        m = DO_CALL_RE.match(v.strip())
-        if not m:
-            raise ValueError(f"invalid 'do' invocation syntax: {v!r}")
-        raw_args = m.group(2)
-        if raw_args is not None and raw_args.strip() != "":
-            for part in raw_args.split(","):
-                try:
-                    float(part.strip())
-                except ValueError as exc:
-                    raise ValueError(f"'do' arguments must be plain numbers, got {part.strip()!r}") from exc
-        return v.strip()
+        return _validate_do_syntax_str(v)
 
     @field_validator("time")
     @classmethod
@@ -296,9 +304,44 @@ class StoryStateConfig(StrictConfigModel):
         return v.strip()
 
 
+class StoryCameraConfig(StrictConfigModel):
+    camera: str
+    do: str
+    time: str
+
+    @field_validator("do")
+    @classmethod
+    def _check_do_syntax(cls, v: str) -> str:
+        return _validate_do_syntax_str(v)
+
+    @field_validator("time")
+    @classmethod
+    def _check_time_syntax(cls, v: str) -> str:
+        if not TIME_RANGE_RE.match(v.strip()):
+            raise ValueError("story 'time' must be formatted as 'A-Bs'")
+        return v.strip()
+
+
+class StoryCutConfig(StrictConfigModel):
+    cut: str
+    at: str
+
+    @field_validator("at")
+    @classmethod
+    def _check_at_syntax(cls, v: str) -> str:
+        if not AT_TIME_S_RE.match(v.strip()):
+            raise ValueError("cut 'at' must be formatted as '<seconds>s' (e.g. '4s')")
+        return v.strip()
+
+
 def _story_discriminator(v: Any) -> str:
-    if isinstance(v, dict) and ("to" in v or "from" in v) and "do" not in v:
-        return "state"
+    if isinstance(v, dict):
+        if "cut" in v:
+            return "cut"
+        if "camera" in v:
+            return "camera"
+        if ("to" in v or "from" in v) and "do" not in v:
+            return "state"
     return "do"
 
 
@@ -306,6 +349,8 @@ StoryEntryConfig = Annotated[
     Union[
         Annotated[StoryDoConfig, Tag("do")],
         Annotated[StoryStateConfig, Tag("state")],
+        Annotated[StoryCameraConfig, Tag("camera")],
+        Annotated[StoryCutConfig, Tag("cut")],
     ],
     Discriminator(_story_discriminator),
 ]
@@ -359,10 +404,17 @@ class SceneSectionConfig(StrictConfigModel):
     color_management: Optional[ColorManagementConfig] = None
 
 
+class CameraDofConfig(StrictConfigModel):
+    focus_on: str
+    fstop: StrictFloat = Field(default=2.8, gt=0.0)
+
+
 class CameraConfig(StrictConfigModel):
     view: ViewName = "front"
     shot: ShotName = "medium"
     look_at: Optional[Union[str, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
+    lens_mm: Optional[StrictFloat] = Field(default=None, gt=0.0)
+    dof: Optional[CameraDofConfig] = None
 
 
 class GlarePostConfig(StrictConfigModel):
@@ -417,7 +469,8 @@ class RootConfigModel(StrictConfigModel):
     objects: dict[Identifier, ObjectConfig] = Field(default_factory=dict)
     story: list[StoryEntryConfig] = Field(default_factory=list)
     scene: SceneSectionConfig = Field(default_factory=SceneSectionConfig)
-    camera: CameraConfig = Field(default_factory=CameraConfig)
+    camera: Optional[CameraConfig] = None
+    cameras: Optional[dict[Identifier, CameraConfig]] = None
     post: Optional[PostSectionConfig] = None
     output: Union[str, OutputObjectConfig]
 
@@ -430,18 +483,32 @@ class RootConfigModel(StrictConfigModel):
         return OutputObjectConfig(path=clean, format=v.format, color_management=v.color_management)
 
     @model_validator(mode="after")
-    def _check_objects_and_story_bounds(self) -> "RootConfigModel":
+    def _check_objects_cameras_and_story_bounds(self) -> "RootConfigModel":
         if not self.objects and not self.import_:
             raise ValueError("objects must contain at least one object")
+        if self.camera is not None and self.cameras is not None:
+            raise ValueError("cannot specify both 'camera' and 'cameras'")
+        if self.cameras is not None and not self.cameras:
+            raise ValueError("cameras must contain at least one camera")
+
         vid_len = float(LENGTH_S_RE.match(self.video.length).group(1))  # type: ignore[union-attr]
         for idx, entry in enumerate(self.story):
-            m = TIME_RANGE_RE.match(entry.time)
-            if m:
-                a, b = float(m.group(1)), float(m.group(2))
-                if a < 0.0 or b <= a or b > vid_len:
-                    raise ValueError(
-                        f"[E_TIME_RANGE] story[{idx}].time '{entry.time}' outside [0, {vid_len}s] or A >= B"
-                    )
+            if isinstance(entry, StoryCutConfig):
+                m_at = AT_TIME_S_RE.match(entry.at)
+                if m_at:
+                    t_at = float(m_at.group(1))
+                    if t_at < 0.0 or t_at > vid_len:
+                        raise ValueError(
+                            f"[E_TIME_RANGE] story[{idx}].at '{entry.at}' outside [0, {vid_len}s]"
+                        )
+            else:
+                m = TIME_RANGE_RE.match(entry.time)
+                if m:
+                    a, b = float(m.group(1)), float(m.group(2))
+                    if a < 0.0 or b <= a or b > vid_len:
+                        raise ValueError(
+                            f"[E_TIME_RANGE] story[{idx}].time '{entry.time}' outside [0, {vid_len}s] or A >= B"
+                        )
         return self
 
 
@@ -463,6 +530,8 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
             if s in (
                 "StoryDoConfig",
                 "StoryStateConfig",
+                "StoryCameraConfig",
+                "StoryCutConfig",
                 "str",
                 "OutputObjectConfig",
                 "ColorSkyConfig",
@@ -474,7 +543,7 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
                 "GlarePostConfig",
             ):
                 continue
-            if s in ("do", "state") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
+            if s in ("do", "state", "camera", "cut") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
                 continue
             if s in ("color", "nishita", "hdri") and parts and parts[-1] == "sky":
                 continue
@@ -540,9 +609,9 @@ def validate_config(parsed: ParsedDocument, model_cls: type[BaseModel] = RootCon
                     msg = msg[msg.index("]") + 1 :].strip()
             ypath = _loc_to_yaml_path(tuple(err.get("loc", ())))
             if ypath == "<root>" and "story[" in msg:
-                m_idx = re.search(r"story\[(\d+)\]\.time", msg)
+                m_idx = re.search(r"story\[(\d+)\]\.(?:time|at)", msg)
                 if m_idx:
-                    ypath = f"story[{m_idx.group(1)}].time"
+                    ypath = f"story[{m_idx.group(1)}]"
             loc = lookup_source_loc(parsed.source_map, ypath)
             diagnostics.append(Stage1Diagnostic(code, msg, loc))
         raise Stage1Error(diagnostics) from exc

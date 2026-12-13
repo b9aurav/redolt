@@ -30,6 +30,7 @@ objects:
 
 story:
   - {object: hero_assembly, do: "turntable(180)", time: 0.25-2.75s}
+  - {camera: main, do: "dolly_in(0.45)", time: 0.25-2.75s}
 
 scene:
   floor: {color: "#161920"}
@@ -40,5 +41,10 @@ scene:
 post:
   glare: {type: fog_glow, threshold: 1.2, strength: 0.35, size: 7}
 
-camera: {view: three_quarter, shot: close, look_at: hero_assembly}
+camera:
+  view: three_quarter
+  shot: close
+  look_at: hero_assembly
+  dof: {focus_on: hero_assembly, fstop: 2.8}
+
 output: pbr_showcase.mp4

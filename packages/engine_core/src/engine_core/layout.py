@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import math
 from typing import Any
@@ -15,6 +15,7 @@ from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .resolve import ResolvedConfig
 from .schema.config_schema import (
     BevelConfig,
+    CameraConfig,
     EmissionConfig,
     PartConfig,
     RoughnessVariationConfig,
@@ -28,6 +29,9 @@ VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "right": (1.0, 0.0, 0.0),
     "three_quarter": (0.707107, -0.707107, 0.0),
 }
+
+# Static `top` view rotation: -Z looks straight down (-Z world), +Y up -> Euler XYZ (0, 0, 0)
+TOP_CAMERA_ROTATION_EULER: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
 def derive_roughness_noise_seed(scene_seed: int, node_id: str) -> int:
@@ -96,7 +100,7 @@ class AABB:
 
 @dataclass(frozen=True)
 class LayoutNode:
-    """Resolved object/part IR-ready node from layout."""
+    """Resolved object/part/camera IR-ready node from layout."""
 
     id: str
     src: SourceLocation
@@ -109,6 +113,24 @@ class LayoutNode:
     deform: dict[str, Any]
     pre_subdivide: dict[str, Any] | None = None
     shading: dict[str, Any] | None = None
+    track_to: str | None = None
+    rotation_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class CameraSpecResolved:
+    """Resolved rest pose for one named camera."""
+
+    id: str
+    view: str
+    shot: str
+    location: tuple[float, float, float]
+    look_at: tuple[float, float, float]
+    lens_mm: float
+    sensor_width_mm: float
+    dof: dict[str, Any] | None
+    is_top_view: bool
+    src: SourceLocation
 
 
 def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[str, Any] | None:
@@ -145,12 +167,14 @@ def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[st
 
 @dataclass(frozen=True)
 class LayoutResult:
-    """Complete rest-pose layout, world AABBs, and static camera framing."""
+    """Complete rest-pose layout, world AABBs, and static/node camera framing."""
 
     nodes: list[LayoutNode]
     node_locations: dict[str, tuple[float, float, float]]
     node_pivots: dict[str, tuple[float, float, float] | None]
-    camera: dict[str, Any]
+    camera: dict[str, Any] | None
+    cameras: dict[str, CameraSpecResolved] = field(default_factory=dict)
+    default_camera_id: str = "main"
 
 
 def _part_size_vec(part: PartConfig) -> tuple[float, float, float]:
@@ -489,8 +513,91 @@ def _layout_object_parts(
     return ordered_nodes, combined_box
 
 
+def _frame_single_camera(
+    cam_id: str,
+    cam_cfg: CameraConfig,
+    cam_src: SourceLocation,
+    model_objects: dict[str, Any],
+    root_world_boxes: dict[str, AABB],
+    cam_const: dict[str, Any],
+    width: int,
+    height: int,
+) -> CameraSpecResolved:
+    """Computes rest-pose location, target, lens, and DoF for one `CameraConfig` (Section 7.4)."""
+    lens_mm = float(cam_cfg.lens_mm) if cam_cfg.lens_mm is not None else float(cam_const["lens_mm"])
+    sensor_width_mm = float(cam_const["sensor_width_mm"])
+    elevation_deg = float(cam_const["elevation_deg"])
+    shot_factor = float(cam_const["shot_factor"][cam_cfg.shot])
+    default_radius_m = float(cam_const["default_radius_m"])
+
+    look_at_cfg = cam_cfg.look_at
+    if isinstance(look_at_cfg, tuple):
+        target_pt = (float(look_at_cfg[0]), float(look_at_cfg[1]), float(look_at_cfg[2]))
+        radius = default_radius_m
+    else:
+        if isinstance(look_at_cfg, str):
+            included = {look_at_cfg}
+            changed = True
+            while changed:
+                changed = False
+                for oname, obj in model_objects.items():
+                    if oname not in included and obj.on_top_of in included:
+                        included.add(oname)
+                        changed = True
+            target_boxes = [root_world_boxes[name] for name in included]
+        else:
+            target_boxes = list(root_world_boxes.values())
+
+        combined = AABB.union(target_boxes)
+        target_pt = combined.center
+        dx, dy, dz = combined.size
+        radius = 0.5 * math.sqrt(dx * dx + dy * dy + dz * dz)
+        if radius <= 0.0:
+            radius = default_radius_m
+
+    h_fov = 2.0 * math.atan(sensor_width_mm / (2.0 * lens_mm))
+    aspect = float(width) / float(height)
+    v_fov = 2.0 * math.atan(math.tan(h_fov / 2.0) / aspect)
+    f_fov = min(h_fov, v_fov)
+    dist = shot_factor * radius / math.sin(f_fov / 2.0)
+
+    is_top = cam_cfg.view == "top"
+    if is_top:
+        cam_loc = (target_pt[0], target_pt[1], target_pt[2] + dist)
+    else:
+        vx, vy, vz = VIEW_DIRECTIONS[cam_cfg.view]
+        el_rad = deg_to_rad(elevation_deg)
+        cos_el = math.cos(el_rad)
+        sin_el = math.sin(el_rad)
+        cam_loc = (
+            target_pt[0] + dist * (vx * cos_el),
+            target_pt[1] + dist * (vy * cos_el),
+            target_pt[2] + dist * (vz * cos_el + sin_el),
+        )
+
+    dof_ir: dict[str, Any] | None = None
+    if cam_cfg.dof is not None:
+        dof_ir = {
+            "focus_on": cam_cfg.dof.focus_on,
+            "fstop": float(cam_cfg.dof.fstop),
+        }
+
+    return CameraSpecResolved(
+        id=cam_id,
+        view=cam_cfg.view,
+        shot=cam_cfg.shot,
+        location=cam_loc,
+        look_at=target_pt,
+        lens_mm=lens_mm,
+        sensor_width_mm=sensor_width_mm,
+        dof=dof_ir,
+        is_top_view=is_top,
+        src=cam_src,
+    )
+
+
 def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutResult:
-    """Computes rest-pose placements, world AABBs, and static camera framing."""
+    """Computes rest-pose placements, world AABBs, and static or node camera framing."""
     model = resolved.model
     smap = resolved.source_map
     constants = get_constants()
@@ -617,60 +724,96 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             node_pivots[pnode.id] = pnode.pivot
 
     cam_const = constants["camera"]
-    lens_mm = float(cam_const["lens_mm"])
-    sensor_width_mm = float(cam_const["sensor_width_mm"])
-    elevation_deg = float(cam_const["elevation_deg"])
-    shot_factor = float(cam_const["shot_factor"][model.camera.shot])
-    default_radius_m = float(cam_const["default_radius_m"])
-
-    look_at_cfg = model.camera.look_at
-    if isinstance(look_at_cfg, tuple):
-        target_pt = (float(look_at_cfg[0]), float(look_at_cfg[1]), float(look_at_cfg[2]))
-        radius = default_radius_m
-    else:
-        if isinstance(look_at_cfg, str):
-            included = {look_at_cfg}
-            changed = True
-            while changed:
-                changed = False
-                for oname, obj in model.objects.items():
-                    if oname not in included and obj.on_top_of in included:
-                        included.add(oname)
-                        changed = True
-            target_boxes = [root_world_boxes[name] for name in included]
-        else:
-            target_boxes = list(root_world_boxes.values())
-
-        combined = AABB.union(target_boxes)
-        target_pt = combined.center
-        dx, dy, dz = combined.size
-        radius = 0.5 * math.sqrt(dx * dx + dy * dy + dz * dz)
-        if radius <= 0.0:
-            radius = default_radius_m
-
-    h_fov = 2.0 * math.atan(sensor_width_mm / (2.0 * lens_mm))
-    aspect = float(width) / float(height)
-    v_fov = 2.0 * math.atan(math.tan(h_fov / 2.0) / aspect)
-    f_fov = min(h_fov, v_fov)
-    dist = shot_factor * radius / math.sin(f_fov / 2.0)
-
-    if model.camera.view == "top":
-        cam_loc = (target_pt[0], target_pt[1], target_pt[2] + dist)
-    else:
-        vx, vy, vz = VIEW_DIRECTIONS[model.camera.view]
-        el_rad = deg_to_rad(elevation_deg)
-        cos_el = math.cos(el_rad)
-        sin_el = math.sin(el_rad)
-        cam_loc = (
-            target_pt[0] + dist * (vx * cos_el),
-            target_pt[1] + dist * (vy * cos_el),
-            target_pt[2] + dist * (vz * cos_el + sin_el),
+    resolved_cameras: dict[str, CameraSpecResolved] = {}
+    for cam_id, cam_cfg in resolved.cameras.items():
+        cam_path = f"cameras.{cam_id}" if model.cameras is not None else "camera"
+        cam_src = lookup_source_loc(smap, cam_path)
+        resolved_cameras[cam_id] = _frame_single_camera(
+            cam_id,
+            cam_cfg,
+            cam_src,
+            model.objects,
+            root_world_boxes,
+            cam_const,
+            width,
+            height,
         )
 
-    camera_ir = {
-        "location": cam_loc,
-        "look_at": target_pt,
-        "lens_mm": lens_mm,
-        "sensor_width_mm": sensor_width_mm,
-    }
-    return LayoutResult(nodes=flat_nodes, node_locations=node_locations, node_pivots=node_pivots, camera=camera_ir)
+    default_cam_id = next(iter(resolved_cameras.keys()))
+    if resolved.uses_camera_nodes:
+        for cam_id, cspec in resolved_cameras.items():
+            if cspec.is_top_view:
+                cam_node = LayoutNode(
+                    id=cam_id,
+                    src=cspec.src,
+                    parent=None,
+                    attach=None,
+                    pivot=None,
+                    geometry={
+                        "kind": "camera",
+                        "lens_mm": cspec.lens_mm,
+                        "sensor_width_mm": cspec.sensor_width_mm,
+                        "dof": cspec.dof,
+                    },
+                    track_to=None,
+                    material=None,
+                    location=cspec.location,
+                    rotation_euler=TOP_CAMERA_ROTATION_EULER,
+                    deform={},
+                )
+                flat_nodes.append(cam_node)
+                node_locations[cam_id] = cspec.location
+                node_pivots[cam_id] = None
+            else:
+                target_id = f"{cam_id}.target"
+                target_node = LayoutNode(
+                    id=target_id,
+                    src=cspec.src,
+                    parent=None,
+                    attach=None,
+                    pivot=None,
+                    geometry={"kind": "group"},
+                    material=None,
+                    location=cspec.look_at,
+                    deform={},
+                )
+                cam_node = LayoutNode(
+                    id=cam_id,
+                    src=cspec.src,
+                    parent=None,
+                    attach=None,
+                    pivot=None,
+                    geometry={
+                        "kind": "camera",
+                        "lens_mm": cspec.lens_mm,
+                        "sensor_width_mm": cspec.sensor_width_mm,
+                        "dof": cspec.dof,
+                    },
+                    track_to=target_id,
+                    material=None,
+                    location=cspec.location,
+                    deform={},
+                )
+                flat_nodes.extend([target_node, cam_node])
+                node_locations[target_id] = cspec.look_at
+                node_pivots[target_id] = None
+                node_locations[cam_id] = cspec.location
+                node_pivots[cam_id] = None
+        legacy_camera_ir = None
+    else:
+        main_spec = resolved_cameras[default_cam_id]
+        legacy_camera_ir = {
+            "location": main_spec.location,
+            "look_at": main_spec.look_at,
+            "lens_mm": main_spec.lens_mm,
+            "sensor_width_mm": main_spec.sensor_width_mm,
+        }
+
+    return LayoutResult(
+        nodes=flat_nodes,
+        node_locations=node_locations,
+        node_pivots=node_pivots,
+        camera=legacy_camera_ir,
+        cameras=resolved_cameras,
+        default_camera_id=default_cam_id,
+    )

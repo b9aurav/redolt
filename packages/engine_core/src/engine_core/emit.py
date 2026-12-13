@@ -21,13 +21,14 @@ from .schema.config_schema import (
     OutputObjectConfig,
     lookup_source_loc,
 )
-from .timeline import CompiledTrack
+from .timeline import CompiledCut, CompiledTrack
 
 
 def emit_ir(
     resolved: ResolvedConfig,
     layout: LayoutResult,
     tracks: list[CompiledTrack],
+    cuts: list[CompiledCut] | None = None,
     target: str = "blender",
 ) -> tuple[SceneIR, str]:
     """Assembles, capability-checks, validates, and serializes `SceneIR`."""
@@ -84,7 +85,7 @@ def emit_ir(
             )
         )
 
-    # Detect active IR 0.2.0 features (exact Section 20.1 feature vocabulary)
+    # Detect active IR 0.2.0 features (exact Section 20.1 & Section 23 vocabulary)
     features_set: set[str] = set()
     for node in layout.nodes:
         if node.shading is not None:
@@ -94,6 +95,13 @@ def emit_ir(
                 features_set.add("material_pbr")
             if node.material.get("roughness_variation") is not None:
                 features_set.add("material_noise")
+        if node.geometry["kind"] == "camera":
+            features_set.add("camera_nodes")
+            if node.geometry.get("dof") is not None:
+                features_set.add("dof")
+
+    if cuts is not None:
+        features_set.add("camera_cuts")
 
     # Environment & Sky (Section 22.4)
     bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
@@ -243,12 +251,13 @@ def emit_ir(
                 "pivot": n.pivot,
                 "pre_subdivide": n.pre_subdivide,
                 "geometry": n.geometry,
+                "track_to": n.track_to,
                 "material": n.material,
                 "shading": n.shading,
                 "deform": n.deform,
                 "transform": {
                     "location": n.location,
-                    "rotation_euler": (0.0, 0.0, 0.0),
+                    "rotation_euler": n.rotation_euler,
                     "rotation_order": "XYZ",
                     "scale": (1.0, 1.0, 1.0),
                 },
@@ -265,6 +274,7 @@ def emit_ir(
             for t in tracks
         ],
         "camera": layout.camera,
+        "cuts": [{"frame": c.frame, "camera": c.camera} for c in cuts] if cuts is not None else None,
         "lights": [light_ir],
         "environment": {
             "floor": floor_ir,

@@ -1,4 +1,4 @@
-"""Pure-Python IR schema migration skeleton (Section 20.1)."""
+"""Pure-Python IR schema migration helpers (Section 20.1 & Section 23)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def migrate_ir_dict(payload: dict[str, Any], target_version: str = "0.2.0") -> d
     if minor >= 2:
         return out
 
-    # 0.1.x -> 0.2.0 skeleton: convert static `camera` block into camera node + target + cut
+    # 0.1.x -> 0.2.0: convert static `camera` block into camera node + target + cut
     cam = out.pop("camera", None)
     if not isinstance(cam, dict):
         raise IRMigrationError("IR 0.1 payload missing 'camera' object")

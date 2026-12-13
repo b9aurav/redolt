@@ -1,4 +1,4 @@
-"""Keyframe track insertion and easing assignment across Blender 4.x and 5.x."""
+"""Keyframe track insertion and easing assignment across Blender 5.x."""
 
 from __future__ import annotations
 
@@ -133,6 +133,27 @@ def apply_color_track(obj: Any, trk: dict[str, Any]) -> None:
     _apply_keyframe_easings(fcurve, keys, trk)
 
 
+def apply_camera_lens_track(obj: Any, trk: dict[str, Any]) -> None:
+    """Inserts keyframes for `camera.lens_mm` on `obj.data.lens`."""
+    src = trk.get("src")
+    keys = trk.get("keys") or []
+    if obj.type != "CAMERA" or obj.data is None or not hasattr(obj.data, "lens"):
+        raise EngineBlenderError(
+            "X_BUILD_FAILED",
+            f"Object '{obj.name}' is not a camera for channel 'camera.lens_mm'",
+            src=src,
+        )
+
+    cam_data = obj.data
+    for key in keys:
+        b_frame = ir_frame_to_blender(int(key["frame"]))
+        cam_data.lens = float(key["value"])
+        cam_data.keyframe_insert("lens", frame=b_frame)
+
+    fcurve = find_fcurve(cam_data.animation_data, "lens", 0)
+    _apply_keyframe_easings(fcurve, keys, trk)
+
+
 def _find_bend_targets(obj: Any, ir_object_set: set[Any] | None = None) -> list[tuple[Any, Any]]:
     """Returns `(mesh_obj, engine_bend_mod)` pairs for `obj` or its asset mesh children."""
     if obj.type == "MESH":
@@ -185,6 +206,10 @@ def apply_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = 
 
     if channel in COLOR_CHANNEL_INDEX:
         apply_color_track(obj, trk)
+        return
+
+    if channel == "camera.lens_mm":
+        apply_camera_lens_track(obj, trk)
         return
 
     if channel == "deform.bend.angle":

@@ -17,7 +17,16 @@ EXAMPLES_DIR = REPO_ROOT / "examples"
 QUALITY_TARGETS_DIR = REPO_ROOT / "docs" / "quality_targets"
 
 P1_QUALITY_TARGETS: dict[str, set[str]] = {
-    "pbr_showcase": {"color_management", "material_noise", "material_pbr", "post_glare", "shading_bevel"},
+    "pbr_showcase": {
+        "camera_cuts",
+        "camera_nodes",
+        "color_management",
+        "dof",
+        "material_noise",
+        "material_pbr",
+        "post_glare",
+        "shading_bevel",
+    },
     "zen_courtyard": {
         "color_management",
         "material_noise",
@@ -70,8 +79,6 @@ def test_p1_eevee_vs_cycles_single_frame_parity(scene_name: str, tmp_path: Path)
     yaml_path = EXAMPLES_DIR / f"{scene_name}.yaml"
     compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
 
-    # Use a fast CPU parity resolution/sample budget while keeping identical scene, lighting,
-    # materials, camera, AgX color management, and compositor glare from the compiled IR.
     ir_dict = json.loads(compiled.ir_json)
     ir_dict["output"]["preview"]["width"] = 320
     ir_dict["output"]["preview"]["height"] = 180
@@ -109,9 +116,7 @@ def test_p1_eevee_vs_cycles_single_frame_parity(scene_name: str, tmp_path: Path)
     ew, eh, eluma = _mean_rec709_luminance(eevee_pngs[0])
     cw, ch, cluma = _mean_rec709_luminance(cycles_pngs[0])
 
-    # Framing parity (identical camera & output dimensions)
     assert (ew, eh) == (cw, ch) == (320, 180)
-    # Exposure parity (mean luminance within provisional tolerance)
     assert abs(eluma - cluma) <= PARITY_MEAN_LUMINANCE_TOLERANCE, (
         f"EEVEE vs Cycles luminance drift on {scene_name}: "
         f"eevee={eluma:.4f}, cycles={cluma:.4f}, diff={abs(eluma - cluma):.4f}"

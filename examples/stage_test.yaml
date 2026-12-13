@@ -22,6 +22,7 @@ objects:
 
 story:
   - {object: beacon, do: "hover(0.35)", time: 0.5-2.5s}
+  - {camera: main, do: "orbit(30)", time: 0.0-3.0s}
 
 scene:
   floor: {color: "#1B1E24"}

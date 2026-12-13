@@ -25,11 +25,14 @@ from .schema.config_schema import (
     DO_CALL_RE,
     LENGTH_S_RE,
     PARAM_REF_RE,
+    CameraConfig,
     ColorSkyConfig,
     EmissionConfig,
     HdriSkyConfig,
     ImportFragmentModel,
     RootConfigModel,
+    StoryCameraConfig,
+    StoryCutConfig,
     StoryStateConfig,
     lookup_source_loc,
     validate_config,
@@ -38,6 +41,12 @@ from .schema.config_schema import (
 VALID_ANCHORS = frozenset({"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"})
 SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
 SUPPORTED_HDRI_EXTS = frozenset({".hdr", ".exr"})
+CAMERA_PRESET_ARITY: dict[str, int] = {
+    "dolly_in": 1,
+    "orbit": 1,
+    "crane_up": 1,
+    "rack_zoom": 1,
+}
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,8 @@ class ResolvedConfig:
     sha256: str
     assets: list[dict[str, Any]]
     easings_canonical: dict[str, str]
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)
+    uses_camera_nodes: bool = False
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
     hdri_asset_id: str | None = None
 
@@ -386,7 +397,7 @@ def resolve_names(
     project_root: Path | None = None,
     part_base_dirs: dict[str, Path] | None = None,
 ) -> ResolvedConfig:
-    """Resolves all object, part, action, parameter, anchor, preset, color, and asset references."""
+    """Resolves all object, part, action, parameter, anchor, preset, color, camera, and asset references."""
     diags: list[Stage1Diagnostic] = []
     smap = source_map_override if source_map_override is not None else parsed.source_map
     root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
@@ -412,7 +423,18 @@ def resolve_names(
             )
         )
 
-    total_nodes = len(model.objects) + sum(len(o.parts) for o in model.objects.values())
+    # Normalize camera(s) map
+    if model.cameras is not None:
+        cameras_map: dict[str, CameraConfig] = dict(model.cameras)
+    else:
+        cameras_map = {"main": model.camera if model.camera is not None else CameraConfig()}
+
+    has_camera_story = any(isinstance(e, (StoryCameraConfig, StoryCutConfig)) for e in model.story)
+    has_cam_extras = any(cam.dof is not None or cam.lens_mm is not None for cam in cameras_map.values())
+    uses_camera_nodes = bool(model.cameras is not None or has_camera_story or has_cam_extras)
+
+    cam_node_count = sum(1 if cam.view == "top" else 2 for cam in cameras_map.values()) if uses_camera_nodes else 0
+    total_nodes = len(model.objects) + sum(len(o.parts) for o in model.objects.values()) + cam_node_count
     max_objects = int(constants["limits"]["max_objects"])
     if total_nodes > max_objects:
         diags.append(
@@ -424,6 +446,18 @@ def resolve_names(
         )
 
     obj_names = set(model.objects.keys())
+    cam_names = set(cameras_map.keys())
+    for cname in cam_names:
+        if cname in obj_names:
+            c_path = f"cameras.{cname}" if model.cameras is not None else "camera"
+            diags.append(
+                Stage1Diagnostic(
+                    "E_DUPLICATE_ID",
+                    f"Camera id '{cname}' collides with object id '{cname}'",
+                    lookup_source_loc(smap, c_path),
+                )
+            )
+
     on_top_edges: dict[str, str | None] = {}
     used_asset_ids: set[str] = set()
     assets_by_key: dict[tuple[str, str], dict[str, Any]] = {}
@@ -651,12 +685,72 @@ def resolve_names(
                 )
             if step.color is not None:
                 _check_color(step.color, lookup_source_loc(smap, f"{step_path}.color"), colors, diags)
-            for field_name in ("up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to"):
+            for field_name in ("up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "lens"):
                 fval = getattr(step, field_name)
                 if fval is not None:
                     _check_param_refs_in_value(fval, param_set, lookup_source_loc(smap, f"{step_path}.{field_name}"), diags)
 
     for idx, entry in enumerate(model.story):
+        if isinstance(entry, StoryCutConfig):
+            cut_loc = lookup_source_loc(smap, f"story[{idx}].cut")
+            if entry.cut not in cam_names:
+                hint = suggest_near_match(entry.cut, cam_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_OBJECT",
+                        f"Unknown camera '{entry.cut}'",
+                        cut_loc,
+                        hint=hint,
+                    )
+                )
+            continue
+
+        if isinstance(entry, StoryCameraConfig):
+            cam_loc = lookup_source_loc(smap, f"story[{idx}].camera")
+            if entry.camera not in cam_names:
+                hint = suggest_near_match(entry.camera, cam_names)
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_OBJECT",
+                        f"Unknown camera '{entry.camera}'",
+                        cam_loc,
+                        hint=hint,
+                    )
+                )
+            act_name, args = parse_do_call(entry.do)
+            do_loc = lookup_source_loc(smap, f"story[{idx}].do")
+            if act_name in CAMERA_PRESET_ARITY:
+                req_args = CAMERA_PRESET_ARITY[act_name]
+                if len(args) != req_args:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_PARAMS",
+                            f"Camera preset '{act_name}' expects {req_args} argument(s), got {len(args)}",
+                            do_loc,
+                        )
+                    )
+            elif act_name in model.actions:
+                act = model.actions[act_name]
+                if len(args) != len(act.params):
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_PARAMS",
+                            f"Action '{act_name}' expects {len(act.params)} arguments, got {len(args)}",
+                            do_loc,
+                        )
+                    )
+            else:
+                hint = suggest_near_match(act_name, list(CAMERA_PRESET_ARITY.keys()) + list(model.actions.keys()))
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_ACTION",
+                        f"Unknown camera preset or action '{act_name}'",
+                        do_loc,
+                        hint=hint,
+                    )
+                )
+            continue
+
         obj_loc = lookup_source_loc(smap, f"story[{idx}].object")
         obj_exists = entry.object in obj_names
         if not obj_exists:
@@ -719,7 +813,7 @@ def resolve_names(
                     )
                 )
 
-    # Scene, Sky, & Camera
+    # Scene, Sky, & Camera(s)
     if model.scene.floor is not None:
         _check_color(model.scene.floor.color, lookup_source_loc(smap, "scene.floor.color"), colors, diags)
     _check_color(model.scene.background, lookup_source_loc(smap, "scene.background"), colors, diags)
@@ -756,16 +850,28 @@ def resolve_names(
             except Stage1Error as exc:
                 diags.extend(exc.items)
 
-    if isinstance(model.camera.look_at, str) and model.camera.look_at not in obj_names:
-        hint = suggest_near_match(model.camera.look_at, obj_names)
-        diags.append(
-            Stage1Diagnostic(
-                "E_UNKNOWN_OBJECT",
-                f"Camera look_at references unknown object '{model.camera.look_at}'",
-                lookup_source_loc(smap, "camera.look_at"),
-                hint=hint,
+    for cname, cam_cfg in cameras_map.items():
+        base_cam_path = f"cameras.{cname}" if model.cameras is not None else "camera"
+        if isinstance(cam_cfg.look_at, str) and cam_cfg.look_at not in obj_names:
+            hint = suggest_near_match(cam_cfg.look_at, obj_names)
+            diags.append(
+                Stage1Diagnostic(
+                    "E_UNKNOWN_OBJECT",
+                    f"Camera '{cname}' look_at references unknown object '{cam_cfg.look_at}'",
+                    lookup_source_loc(smap, f"{base_cam_path}.look_at"),
+                    hint=hint,
+                )
             )
-        )
+        if cam_cfg.dof is not None and cam_cfg.dof.focus_on not in obj_names:
+            hint = suggest_near_match(cam_cfg.dof.focus_on, obj_names)
+            diags.append(
+                Stage1Diagnostic(
+                    "E_UNKNOWN_OBJECT",
+                    f"Camera '{cname}' dof.focus_on references unknown object '{cam_cfg.dof.focus_on}'",
+                    lookup_source_loc(smap, f"{base_cam_path}.dof.focus_on"),
+                    hint=hint,
+                )
+            )
 
     if diags:
         raise Stage1Error(diags)
@@ -777,6 +883,8 @@ def resolve_names(
         sha256=parsed.sha256,
         assets=list(assets_by_key.values()),
         easings_canonical=canonical_easings,
+        cameras=cameras_map,
+        uses_camera_nodes=uses_camera_nodes,
         asset_infos=asset_infos,
         hdri_asset_id=hdri_asset_id,
     )

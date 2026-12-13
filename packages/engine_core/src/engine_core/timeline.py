@@ -1,4 +1,4 @@
-"""Stage 1 timeline compilation: seconds-to-frames, easing shift, boundary merge, conflicts."""
+"""Stage 1 timeline compilation: seconds-to-frames, easing shift, boundary merge, conflicts, and cuts."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from engine_ir.models import round_ir_float
 
 from .data import get_constants, round_half_up
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
-from .expand import ExpandedSpan
+from .expand import ExpandedCut, ExpandedSpan
 from .layout import LayoutResult
 
 _AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
@@ -30,6 +30,12 @@ class CompiledTrack:
     target_object: str
     channel: str
     keys: list[CompiledKey]
+
+
+@dataclass(frozen=True)
+class CompiledCut:
+    frame: int
+    camera: str
 
 
 def _rest_offset_for_span(span: ExpandedSpan, layout: LayoutResult) -> float:
@@ -96,6 +102,59 @@ def _compile_span_keys(span: ExpandedSpan, fps: int, rest_offset: float) -> list
             raw_keys.extend(rep_keys)
 
     return raw_keys
+
+
+def build_cuts(
+    expanded_cuts: list[ExpandedCut],
+    default_camera: str,
+    fps: int,
+    uses_camera_nodes: bool,
+) -> list[CompiledCut] | None:
+    """Converts camera cut events to strictly increasing IR frames starting at frame 0."""
+    if not uses_camera_nodes and not expanded_cuts:
+        return None
+
+    diags: list[Stage1Diagnostic] = []
+    mapped: list[tuple[int, ExpandedCut]] = []
+    for ec in expanded_cuts:
+        frame = round_half_up(ec.at_s * fps)
+        mapped.append((frame, ec))
+
+    mapped.sort(key=lambda pair: (pair[0], pair[1].story_index))
+
+    cuts_out: list[CompiledCut] = []
+    if not mapped or mapped[0][0] > 0:
+        cuts_out.append(CompiledCut(frame=0, camera=default_camera))
+
+    for frame, ec in mapped:
+        if cuts_out and cuts_out[-1].frame == frame:
+            if frame == 0 and len(cuts_out) == 1 and not (mapped and mapped[0][0] == 0 and cuts_out[0].camera != default_camera):
+                # Explicit cut at 0s sets the initial camera at frame 0
+                if len(mapped) > 1 and mapped[0][0] == 0 and mapped[1][0] == 0:
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_CONFLICT",
+                            f"Conflicting camera cuts at frame {frame}",
+                            ec.src,
+                        )
+                    )
+                    continue
+                cuts_out[0] = CompiledCut(frame=0, camera=ec.camera)
+            else:
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_CONFLICT",
+                        f"Conflicting camera cuts at frame {frame}",
+                        ec.src,
+                    )
+                )
+            continue
+        cuts_out.append(CompiledCut(frame=frame, camera=ec.camera))
+
+    if diags:
+        raise Stage1Error(diags)
+
+    return cuts_out
 
 
 def build_timeline(

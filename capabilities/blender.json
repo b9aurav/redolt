@@ -8,12 +8,16 @@
     "sky_nishita",
     "sky_hdri",
     "color_management",
-    "post_glare"
+    "post_glare",
+    "camera_nodes",
+    "camera_cuts",
+    "dof"
   ],
   "geometry_kinds": [
     "group",
     "primitive",
-    "asset"
+    "asset",
+    "camera"
   ],
   "primitive_shapes": [
     "box",
@@ -34,7 +38,8 @@
     "deform.bend.angle",
     "material.color.r",
     "material.color.g",
-    "material.color.b"
+    "material.color.b",
+    "camera.lens_mm"
   ],
   "deform_types": [
     "bend"

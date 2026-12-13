@@ -16,12 +16,16 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "sky_hdri",
     "color_management",
     "post_glare",
+    "camera_nodes",
+    "camera_cuts",
+    "dof",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "group",
     "primitive",
     "asset",
+    "camera",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -38,6 +42,7 @@ SUPPORTED_CHANNELS: tuple[str, ...] = (
     "material.color.r",
     "material.color.g",
     "material.color.b",
+    "camera.lens_mm",
 )
 
 
@@ -61,6 +66,17 @@ def build_primitive_object(node: dict[str, Any], **_kwargs: Any):
         src=node.get("src"),
     )
     return bpy.data.objects.new(node["id"], mesh)
+
+
+def build_camera_object(node: dict[str, Any], **_kwargs: Any):
+    """Builds a Camera object for an IR `camera` node (Section 23)."""
+    import bpy
+
+    geom = node["geometry"]
+    cam_data = bpy.data.cameras.new(name=f"{node['id']}_cam")
+    cam_data.lens = float(geom["lens_mm"])
+    cam_data.sensor_width = float(geom["sensor_width_mm"])
+    return bpy.data.objects.new(node["id"], cam_data)
 
 
 def build_asset_object(
@@ -108,4 +124,5 @@ GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "group": build_group_object,
     "primitive": build_primitive_object,
     "asset": build_asset_object,
+    "camera": build_camera_object,
 }
