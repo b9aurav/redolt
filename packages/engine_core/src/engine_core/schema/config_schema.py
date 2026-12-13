@@ -31,9 +31,9 @@ TIME_RANGE_RE = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?)-(-?[0-9]+(?:\.[0-9]+)?)s$"
 DO_CALL_RE = re.compile(r"^([a-z][a-z0-9_]*)(?:\(([^)]*)\))?$")
 
 TOP_LEVEL_KEYS = frozenset(
-    {"video", "import", "actions", "objects", "story", "scene", "camera", "cameras", "post", "output"}
+    {"video", "import", "actions", "objects", "story", "scene", "camera", "cameras", "post", "audio", "output"}
 )
-RESERVED_TOP_KEYS = frozenset({"text", "audio", "advanced", "effects"})
+RESERVED_TOP_KEYS = frozenset({"text", "advanced", "effects"})
 ACTION_CHANNEL_KEYS = frozenset(
     {"up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "color", "lens"}
 )
@@ -127,6 +127,10 @@ class NormalizeConfig(StrictConfigModel):
 class PartConfig(StrictConfigModel):
     shape: Optional[ShapeName] = None
     asset: Optional[str] = None
+    text: Optional[str] = None
+    font: Optional[str] = None
+    extrude: StrictFloat = Field(default=0.02, ge=0.0)
+    align: Literal["left", "center", "right"] = "center"
     normalize: Optional[NormalizeConfig] = None
     size: Optional[Union[StrictFloat, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
     material: Optional[str] = None
@@ -158,16 +162,21 @@ class PartConfig(StrictConfigModel):
 
     @model_validator(mode="after")
     def _check_shape_or_asset(self) -> "PartConfig":
-        if (self.shape is None) == (self.asset is None):
-            raise ValueError("part requires exactly one of 'shape' or 'asset'")
+        kinds_set = sum(1 for x in (self.shape, self.asset, self.text) if x is not None)
+        if kinds_set != 1:
+            raise ValueError("part requires exactly one of 'shape', 'asset', or 'text'")
         if self.shape is not None and self.size is None:
             raise ValueError("part with 'shape' requires 'size'")
-        if self.shape is not None and self.normalize is not None:
-            raise ValueError("'normalize' is only supported on asset parts, not primitive shapes")
+        if self.text is not None and isinstance(self.size, tuple):
+            raise ValueError("part with 'text' expects scalar 'size' (height in meters)")
+        if self.asset is None and self.normalize is not None:
+            raise ValueError("'normalize' is only supported on asset parts")
+        if self.text is None and self.font is not None:
+            raise ValueError("'font' is only supported on text parts")
         if self.attach_to is not None and "." not in self.attach_to:
             raise ValueError("part.attach_to must be formatted as '<part>.<anchor>'")
-        if self.asset is not None and (self.bevel is not None or self.smooth is not None):
-            raise ValueError("'bevel' and 'smooth' are only supported on primitive parts, not imported assets")
+        if self.shape is None and (self.bevel is not None or self.smooth is not None):
+            raise ValueError("'bevel' and 'smooth' are only supported on primitive parts")
         return self
 
 
@@ -460,10 +469,24 @@ class PostSectionConfig(StrictConfigModel):
     glare: Optional[Union[Literal["fog_glow", "bloom"], GlarePostConfig]] = None
 
 
+class AudioEntryConfig(StrictConfigModel):
+    asset: str = Field(..., min_length=1)
+    at: str = "0s"
+    volume: StrictFloat = Field(default=1.0, ge=0.0, le=2.0)
+
+    @field_validator("at")
+    @classmethod
+    def _check_audio_at(cls, v: str) -> str:
+        if not AT_TIME_S_RE.match(v.strip()):
+            raise ValueError("audio 'at' must be formatted as '<seconds>s' (e.g. '0s')")
+        return v.strip()
+
+
 class OutputObjectConfig(StrictConfigModel):
     path: str
     format: Literal["mp4", "png_sequence"]
     color_management: Optional[ColorManagementConfig] = None
+    denoise: Optional[StrictBool] = None
 
 
 def normalize_and_validate_output_path(raw_path: str, fmt: str) -> str:
@@ -504,6 +527,7 @@ class RootConfigModel(StrictConfigModel):
     camera: Optional[CameraConfig] = None
     cameras: Optional[dict[Identifier, CameraConfig]] = None
     post: Optional[PostSectionConfig] = None
+    audio: list[AudioEntryConfig] = Field(default_factory=list)
     output: Union[str, OutputObjectConfig]
 
     @field_validator("output")
@@ -512,7 +536,7 @@ class RootConfigModel(StrictConfigModel):
         if isinstance(v, str):
             return normalize_and_validate_output_path(v, "mp4")
         clean = normalize_and_validate_output_path(v.path, v.format)
-        return OutputObjectConfig(path=clean, format=v.format, color_management=v.color_management)
+        return OutputObjectConfig(path=clean, format=v.format, color_management=v.color_management, denoise=v.denoise)
 
     @model_validator(mode="after")
     def _check_objects_cameras_and_story_bounds(self) -> "RootConfigModel":

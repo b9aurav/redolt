@@ -371,6 +371,7 @@ def _layout_object_parts(
     part_bends: dict[str, str],
     part_bend_pivots: dict[str, str],
     asset_infos: dict[str, tuple[str, dict[str, Any]]],
+    font_asset_ids: dict[str, str],
     smap: dict[str, SourceLocation],
     material_presets: dict[str, Any],
     default_roughness: float,
@@ -407,6 +408,7 @@ def _layout_object_parts(
         ox, oy = float(part.offset[0]), float(part.offset[1])
         elev = float(part.elevation)
         part_scale_vec: tuple[float, float, float] = (1.0, 1.0, 1.0)
+        part_rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
         if part.asset is not None:
             asset_id, sidecar = asset_infos[part_key]
@@ -458,6 +460,42 @@ def _layout_object_parts(
             if pname in part_bends:
                 segs_axis = int(sidecar["segments"][part_bends[pname].lower()])
                 pre_subdivide_ir = compute_pre_subdivide(segs_axis, part_loc_src)
+        elif part.text is not None:
+            size_m = float(part.size) if isinstance(part.size, (int, float)) else 0.5
+            extrude_m = float(part.extrude)
+            lines = part.text.splitlines() or [part.text]
+            est_w = max(0.2 * size_m, max(len(ln) for ln in lines) * 0.6 * size_m)
+            est_h = max(size_m, len(lines) * 1.2 * size_m)
+            est_d = max(0.01, extrude_m * 2.0)
+            if part.align == "left":
+                min_x, max_x = 0.0, est_w
+            elif part.align == "right":
+                min_x, max_x = -est_w, 0.0
+            else:
+                min_x, max_x = -est_w / 2.0, est_w / 2.0
+            local_box = AABB((min_x, -est_d / 2.0, 0.0), (max_x, est_d / 2.0, est_h))
+            # Stand 3D text upright in XZ plane facing -Y (front camera)
+            part_rot_euler = (math.pi / 2.0, 0.0, 0.0)
+            geometry_ir = {
+                "kind": "text",
+                "text": part.text,
+                "font_asset": font_asset_ids.get(part_key),
+                "size_m": size_m,
+                "extrude_m": extrude_m,
+                "align": part.align,
+            }
+            material_ir = _resolve_part_material(
+                part,
+                part_key,
+                part_path,
+                smap,
+                material_presets,
+                default_roughness,
+                default_metallic,
+                scene_seed,
+            )
+            shading_ir = None
+            pre_subdivide_ir = None
         else:
             assert part.shape is not None
             sx, sy, sz = _part_size_vec(part)
@@ -533,6 +571,7 @@ def _layout_object_parts(
             geometry=geometry_ir,
             material=material_ir,
             location=local_loc,
+            rotation_euler=part_rot_euler,
             scale=part_scale_vec,
             deform=deform_spec,
             pre_subdivide=pre_subdivide_ir,
@@ -668,6 +707,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             part_bends,
             part_bend_pivots,
             resolved.asset_infos,
+            resolved.font_asset_ids,
             smap,
             material_presets,
             roughness,

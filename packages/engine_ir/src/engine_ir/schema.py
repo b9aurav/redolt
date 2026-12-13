@@ -36,8 +36,13 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
         env.pop("sky", None)
 
     out = data.get("output")
-    if isinstance(out, dict) and out.get("color_management") is None:
-        out.pop("color_management", None)
+    if isinstance(out, dict):
+        if out.get("color_management") is None:
+            out.pop("color_management", None)
+        for prof_key in ("preview", "final"):
+            prof = out.get(prof_key)
+            if isinstance(prof, dict) and prof.get("denoise") is None:
+                prof.pop("denoise", None)
 
     for obj in data.get("objects", []):
         if obj.get("shading") is None:

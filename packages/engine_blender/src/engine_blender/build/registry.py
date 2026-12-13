@@ -21,6 +21,8 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "dof",
     "rest_scale",
     "clips",
+    "text",
+    "audio",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
@@ -28,6 +30,7 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "primitive",
     "asset",
     "camera",
+    "text",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -136,9 +139,49 @@ def build_asset_object(
     return root_empty
 
 
+def build_text_object(
+    node: dict[str, Any],
+    *,
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+    **_kwargs: Any,
+):
+    """Builds a 3D extruded FONT object for an IR `text` node (Section 25)."""
+    import bpy
+
+    geom = node["geometry"]
+    src = node.get("src")
+    curve = bpy.data.curves.new(name=f"{node['id']}_font", type="FONT")
+    curve.body = str(geom["text"])
+    curve.size = float(geom.get("size_m", 0.5))
+    curve.extrude = float(geom.get("extrude_m", 0.02))
+    align_val = str(geom.get("align", "center")).upper()
+    if hasattr(curve, "align_x"):
+        curve.align_x = align_val if align_val in ("LEFT", "CENTER", "RIGHT") else "CENTER"
+
+    font_asset_id = geom.get("font_asset")
+    if font_asset_id is not None:
+        if not assets_by_id or font_asset_id not in assets_by_id:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown font_asset '{font_asset_id}'", src=src)
+        if not project_root:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for font import", src=src)
+        asset_entry = assets_by_id[font_asset_id]
+        font_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"], src=src)
+        if compute_sha256(font_path) != asset_entry["sha256"]:
+            raise EngineBlenderError(
+                "X_ASSET_IMPORT_FAILED",
+                f"Font asset '{asset_entry['path']}' sha256 mismatch against IR",
+                src=src,
+            )
+        curve.font = bpy.data.fonts.load(font_path, check_existing=True)
+
+    return bpy.data.objects.new(node["id"], curve)
+
+
 GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "group": build_group_object,
     "primitive": build_primitive_object,
     "asset": build_asset_object,
     "camera": build_camera_object,
+    "text": build_text_object,
 }

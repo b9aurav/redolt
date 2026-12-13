@@ -176,6 +176,55 @@ def build_objects(
     return created
 
 
+
+def build_audio(
+    scene: Any,
+    audio_entries: list[dict[str, Any]] | None,
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+) -> list[Any]:
+    """Places audio strips into Blender's Video Sequence Editor for built-in MP4 muxing (Section 25)."""
+    if not audio_entries:
+        return []
+
+    if scene.sequence_editor is None:
+        scene.sequence_editor_create()
+    se = scene.sequence_editor
+    strips_coll = getattr(se, "strips", None)
+    if strips_coll is None:
+        strips_coll = getattr(se, "sequences", None)
+    if strips_coll is None:
+        raise EngineBlenderError("X_BUILD_FAILED", "Blender sequence_editor has no strips/sequences collection")
+
+    created: list[Any] = []
+    for idx, entry in enumerate(audio_entries):
+        asset_id = entry.get("asset_id")
+        if not assets_by_id or asset_id not in assets_by_id:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown audio asset_id '{asset_id}'")
+        if not project_root:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for audio import")
+        asset_entry = assets_by_id[asset_id]
+        audio_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"])
+        if compute_sha256(audio_path) != asset_entry["sha256"]:
+            raise EngineBlenderError(
+                "X_ASSET_IMPORT_FAILED",
+                f"Audio asset '{asset_entry['path']}' sha256 mismatch against IR",
+            )
+        start_b = ir_frame_to_blender(int(entry.get("start_frame", 0)))
+        strip = strips_coll.new_sound(
+            name=f"audio_{idx}_{asset_id}",
+            filepath=audio_path,
+            channel=idx + 1,
+            frame_start=start_b,
+        )
+        strip.volume = float(entry.get("volume", 1.0))
+        created.append(strip)
+
+    if hasattr(scene.render, "ffmpeg") and hasattr(scene.render.ffmpeg, "audio_codec"):
+        scene.render.ffmpeg.audio_codec = "AAC"
+    return created
+
+
 def apply_clips(
     scene: Any,
     clips: list[dict[str, Any]] | None,
@@ -594,6 +643,7 @@ def build_scene_from_ir(
             compositor_group = setup_compositor_glare(target_scene, post_spec["glare"])
 
     apply_clips(target_scene, ir.get("clips"), objects_by_id, imported_assets_by_id)
+    build_audio(target_scene, ir.get("audio"), assets_by_id=assets_by_id, project_root=project_root)
 
     for trk in ir.get("tracks", []):
         target = trk["target"]

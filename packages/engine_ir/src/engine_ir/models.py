@@ -167,8 +167,22 @@ class CameraGeometry(StrictIRModel):
         return round_ir_float(v)
 
 
+class TextGeometry(StrictIRModel):
+    kind: Literal["text"] = "text"
+    text: str = Field(..., min_length=1)
+    font_asset: Optional[str] = Field(default=None, pattern=ID_PATTERN)
+    size_m: float = Field(default=0.5, gt=0.0)
+    extrude_m: float = Field(default=0.02, ge=0.0)
+    align: Literal["left", "center", "right"] = "center"
+
+    @field_validator("size_m", "extrude_m")
+    @classmethod
+    def _round_text_scalars(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 GeometryIR = Annotated[
-    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry, CameraGeometry],
+    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry, CameraGeometry, TextGeometry],
     Field(discriminator="kind"),
 ]
 
@@ -483,6 +497,7 @@ class RenderProfileIR(StrictIRModel):
     width: int = Field(..., ge=1)
     height: int = Field(..., ge=1)
     samples: int = Field(..., ge=1)
+    denoise: Optional[bool] = None
 
 
 class ColorManagementIR(StrictIRModel):
@@ -529,6 +544,17 @@ class PostIR(StrictIRModel):
     glare: Optional[GlarePostIR] = None
 
 
+class AudioIR(StrictIRModel):
+    asset_id: str = Field(..., pattern=ID_PATTERN)
+    start_frame: int = Field(default=0, ge=0)
+    volume: float = Field(default=1.0, ge=0.0, le=2.0)
+
+    @field_validator("volume")
+    @classmethod
+    def _round_vol(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 class SceneIR(StrictIRModel):
     ir_version: str = Field(..., pattern=SEMVER_PATTERN)
     features: list[str] = Field(default_factory=list)
@@ -546,7 +572,7 @@ class SceneIR(StrictIRModel):
     lights: list[LightIR] = Field(..., min_length=1)
     environment: EnvironmentIR
     post: Optional[PostIR] = None
-    audio: list[None] = Field(default_factory=list, max_length=0)
+    audio: list[AudioIR] = Field(default_factory=list)
     output: OutputIR
 
     @model_validator(mode="after")
@@ -571,6 +597,9 @@ class SceneIR(StrictIRModel):
                 raise ValueError(f"camera '{obj.id}' references unknown track_to target '{obj.track_to}'")
             if obj.geometry.kind == "asset" and obj.geometry.asset_id not in asset_ids:
                 raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
+            if obj.geometry.kind == "text" and obj.geometry.font_asset is not None:
+                if obj.geometry.font_asset not in asset_ids:
+                    raise ValueError(f"object '{obj.id}' references unknown font_asset '{obj.geometry.font_asset}'")
             if obj.geometry.kind == "camera" and obj.geometry.dof is not None:
                 if obj.geometry.dof.focus_on not in seen_ids:
                     raise ValueError(f"camera '{obj.id}' dof.focus_on references unknown object '{obj.geometry.dof.focus_on}'")
@@ -594,6 +623,10 @@ class SceneIR(StrictIRModel):
         if self.environment.sky is not None and self.environment.sky.type == "hdri":
             if self.environment.sky.asset_id not in asset_ids:
                 raise ValueError(f"environment.sky references unknown asset '{self.environment.sky.asset_id}'")
+
+        for aud in self.audio:
+            if aud.asset_id not in asset_ids:
+                raise ValueError(f"audio entry references unknown asset '{aud.asset_id}'")
 
         for trk in self.tracks:
             if trk.target.object not in seen_ids:

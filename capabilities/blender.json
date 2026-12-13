@@ -13,13 +13,16 @@
     "camera_cuts",
     "dof",
     "rest_scale",
-    "clips"
+    "clips",
+    "text",
+    "audio"
   ],
   "geometry_kinds": [
     "group",
     "primitive",
     "asset",
-    "camera"
+    "camera",
+    "text"
   ],
   "primitive_shapes": [
     "box",

@@ -1,0 +1,42 @@
+video: {length: 3s, fps: 24, size: 640x360, quality: low, seed: 404}
+
+actions:
+  rise:
+    params: [dist]
+    steps:
+      - {at: 0%, up: 0}
+      - {at: 100%, up: $dist, ease: ease_out}
+
+objects:
+  paper_stage:
+    position: center
+    parts:
+      plinth: {shape: box, size: [3.2, 1.4, 0.12], material: matte_stone, color: "#E9E6DF", roughness: 0.9}
+      accent_bar: {shape: box, size: [2.6, 0.08, 0.04], elevation: 0.12, offset: [0.0, -0.35], material: brushed_metal, color: "#D97724"}
+  headline:
+    position: [0.0, 0.0, 0.22]
+    parts:
+      title_3d:
+        text: "ENGINE 3D"
+        size: 0.55
+        extrude: 0.03
+        align: center
+        material: brushed_metal
+        color: "#1E242D"
+        roughness: 0.28
+
+story:
+  - {object: headline, do: "rise(0.18)", time: 0.0-1.5s}
+  - {camera: main, do: "dolly_in(0.35)", time: 0.0-3.0s}
+
+scene:
+  floor: {color: "#DCD8CF"}
+  background: "#F4F2EC"
+  light: studio
+  color_management: {view_transform: AgX, look: "None", exposure: 0.0}
+
+post:
+  glare: {type: fog_glow, threshold: 1.4, strength: 0.25, size: 6}
+
+camera: {view: front, shot: medium, look_at: paper_stage}
+output: titles.mp4

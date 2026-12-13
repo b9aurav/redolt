@@ -15,7 +15,8 @@ from .compile import compile_file
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .executor import format_executor_error, run_blender_executor, validate_frames_slice
 from .lock import verify_layout_lock, write_layout_lock
-from .views import parse_views_arg, render_diagnostic_views
+from .views import build_contact_sheet, parse_views_arg, render_diagnostic_views
+import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
@@ -58,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="Join diagnostic view renders into a labeled contact sheet PNG (preview only)",
             )
+            p.add_argument("--resume", action="store_true", help="Skip existing frame PNGs when rendering")
             p.add_argument("--ir", default=None, help="Optional path to save compiled IR JSON")
 
     p_assets = sub.add_parser("assets", help="Asset inspection and sidecar commands")
@@ -66,6 +68,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("asset_file", help="Path to .glb or .blend asset file")
     p_add.add_argument("--blender-bin", default=None, help="Override Blender executable path")
     p_add.add_argument("--json", action="store_true", help="Emit result as JSON")
+
+    p_init = sub.add_parser("init", help="Scaffold a starter project directory")
+    p_init.add_argument("directory", nargs="?", default=".", help="Target directory (default: current directory)")
+    p_init.add_argument("--force", action="store_true", help="Overwrite existing starter files")
+    p_init.add_argument("--json", action="store_true", help="Emit result as JSON")
+
+    p_strip = sub.add_parser("frame-strip", help="Render evenly spaced preview frames into a labeled strip PNG")
+    p_strip.add_argument("config", help="Path to YAML/JSON configuration file")
+    p_strip.add_argument("--count", type=int, default=5, help="Number of frames to sample across the video (default: 5)")
+    p_strip.add_argument("--out", default=None, help="Output PNG path or directory")
+    p_strip.add_argument("--greybox", action="store_true", help="Render strip in neutral greybox mode")
+    p_strip.add_argument("--json", action="store_true", help="Emit result as JSON")
 
     p_mig = sub.add_parser("migrate-ir", help="Upgrade an older scene_ir.json file")
     p_mig.add_argument("ir_file", help="Path to existing scene_ir.json file")
@@ -117,9 +131,152 @@ def _handle_assets_add(args: argparse.Namespace) -> int:
     return 0
 
 
+
+STARTER_VIDEO_YAML = """video: {length: 3s, fps: 24, size: 1280x720, quality: low, seed: 1}
+
+actions:
+  turntable:
+    params: [deg]
+    steps:
+      - {at: 0%, turn: 0}
+      - {at: 100%, turn: $deg, ease: ease_in_out}
+
+objects:
+  stage:
+    position: center
+    parts:
+      plinth: {shape: cylinder, size: [1.6, 1.6, 0.2], material: matte_stone, color: "#232730"}
+  hero:
+    on_top_of: stage
+    side: center
+    parts:
+      body: {shape: box, size: [0.5, 0.5, 0.5], material: brushed_metal, color: "#D97724"}
+
+story:
+  - {object: hero, do: "turntable(180)", time: 0.25-2.75s}
+
+scene:
+  floor: {color: "#161920"}
+  background: "#0E1117"
+  light: studio
+  color_management: {view_transform: AgX, look: "None", exposure: 0.0}
+
+camera: {view: three_quarter, shot: medium, look_at: stage}
+output: video.mp4
+"""
+
+
+def _handle_init(args: argparse.Namespace) -> int:
+    target_dir = Path(args.directory).resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    video_yaml = target_dir / "video.yaml"
+    assets_dir = target_dir / "assets"
+    gitignore = target_dir / ".gitignore"
+
+    if video_yaml.exists() and not args.force:
+        err = Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    f"'{video_yaml}' already exists (pass --force to overwrite)",
+                    SourceLocation(file=str(video_yaml), line=1, column=1, yaml_path="init"),
+                )
+            ]
+        )
+        print(err.to_json() if args.json else str(err), file=sys.stderr)
+        return 1
+
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    video_yaml.write_text(STARTER_VIDEO_YAML, encoding="utf-8", newline="\n")
+    if not gitignore.exists() or args.force:
+        gitignore.write_text("*.mp4\n*.ir.json\nviews/\n", encoding="utf-8", newline="\n")
+
+    if args.json:
+        print(json.dumps({"status": "ok", "directory": str(target_dir), "config": str(video_yaml)}, sort_keys=True))
+    else:
+        print(f"Initialized starter project -> {video_yaml}")
+    return 0
+
+
+def _handle_frame_strip(args: argparse.Namespace) -> int:
+    cfg_path = Path(args.config)
+    root_override = env("PROJECT_ROOT")
+    project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
+    count = int(args.count)
+    if count < 1:
+        err = Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    "--count must be >= 1",
+                    SourceLocation(file="<cli>", line=1, column=1, yaml_path="--count"),
+                )
+            ]
+        )
+        print(err.to_json() if args.json else str(err), file=sys.stderr)
+        return 1
+
+    try:
+        compiled = compile_file(cfg_path, project_root=project_root)
+    except Stage1Error as exc:
+        print(exc.to_json() if args.json else str(exc), file=sys.stderr)
+        return 1
+
+    f_start = compiled.ir.output.frame_start
+    f_end = compiled.ir.output.frame_end
+    if count == 1 or f_end <= f_start:
+        sample_frames = [f_start]
+    else:
+        sample_frames = sorted({f_start + round((f_end - f_start) * i / (count - 1)) for i in range(count)})
+
+    if args.out:
+        out_p = Path(args.out).resolve()
+        sheet_out = out_p if out_p.suffix.lower() == ".png" else (out_p / f"{cfg_path.stem}_strip.png")
+    else:
+        sheet_out = project_root / f"{cfg_path.stem}_strip.png"
+
+    with tempfile.TemporaryDirectory(prefix="engine_strip_") as tmp_dir:
+        tmp_base = Path(tmp_dir)
+        pairs: list[tuple[str, Path]] = []
+        for fr in sample_frames:
+            stage_dir = tmp_base / f"f_{fr:06d}"
+            rc, err_payload, _, _ = run_blender_executor(
+                compiled.ir_json,
+                mode="preview",
+                out_dir=stage_dir,
+                project_root=project_root,
+                frames=f"{fr}-{fr}",
+                greybox=bool(args.greybox),
+            )
+            if rc != 0:
+                assert err_payload is not None
+                print(format_executor_error(err_payload, as_json=args.json), file=sys.stderr)
+                return 3
+            matches = sorted(stage_dir.rglob(f"frame_{fr:06d}.png"))
+            if len(matches) != 1:
+                err_p = {"code": "X_BUILD_FAILED", "message": f"Missing rendered frame {fr}", "src": None, "hint": None}
+                print(format_executor_error(err_p, as_json=args.json), file=sys.stderr)
+                return 3
+            pairs.append((f"frame {fr}", matches[0]))
+
+        build_contact_sheet(pairs, sheet_out)
+
+    if args.json:
+        print(json.dumps({"status": "ok", "frames": sample_frames, "strip": str(sheet_out)}, sort_keys=True))
+    else:
+        print(f"Rendered frame strip ({len(sample_frames)} frames) -> {sheet_out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "init":
+        return _handle_init(args)
+
+    if args.command == "frame-strip":
+        return _handle_frame_strip(args)
 
     if args.command == "assets" and args.assets_command == "add":
         return _handle_assets_add(args)
@@ -337,6 +494,7 @@ def main(argv: list[str] | None = None) -> int:
         project_root=project_root,
         frames=frames_arg,
         greybox=bool(args.greybox),
+        resume=bool(args.resume),
         ir_save_path=ir_save,
     )
     if rc != 0:

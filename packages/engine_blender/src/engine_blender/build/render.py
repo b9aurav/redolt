@@ -87,6 +87,7 @@ def render_scene(
     out_dir: str,
     frames_arg: str | None = None,
     greybox: bool = False,
+    resume: bool = False,
 ) -> list[str]:
     """Executes preview or final render to PNG frames or MP4 and returns written paths."""
     import bpy
@@ -121,8 +122,11 @@ def render_scene(
         os.makedirs(out_folder, exist_ok=True)
         configure_render_format(scene, "png")
         for ir_f in range(ir_start, ir_end + 1):
-            scene.frame_set(ir_frame_to_blender(ir_f))
             frame_path = os.path.join(out_folder, f"frame_{ir_f:06d}.png")
+            if resume and os.path.isfile(frame_path) and os.path.getsize(frame_path) > 0:
+                written.append(frame_path)
+                continue
+            scene.frame_set(ir_frame_to_blender(ir_f))
             scene.render.filepath = frame_path
             bpy.ops.render.render(write_still=True)
             written.append(frame_path)

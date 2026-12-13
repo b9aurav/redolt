@@ -73,10 +73,12 @@ def emit_ir(
         out_path = model.output.path
         out_fmt = model.output.format
         out_cm_cfg = model.output.color_management or model.scene.color_management
+        out_denoise = model.output.denoise
     else:
         out_path = model.output
         out_fmt = "mp4"
         out_cm_cfg = model.scene.color_management
+        out_denoise = None
 
     if out_fmt not in supported_formats:
         diags.append(
@@ -102,11 +104,15 @@ def emit_ir(
                 features_set.add("dof")
         if node.geometry["kind"] == "asset" and node.scale != (1.0, 1.0, 1.0):
             features_set.add("rest_scale")
+        if node.geometry["kind"] == "text":
+            features_set.add("text")
 
     if cuts is not None:
         features_set.add("camera_cuts")
     if clips:
         features_set.add("clips")
+    if resolved.audio_entries:
+        features_set.add("audio")
 
     bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
     sky_ir: dict[str, Any] | None = None
@@ -303,7 +309,7 @@ def emit_ir(
             "sky": sky_ir,
         },
         "post": post_ir,
-        "audio": [],
+        "audio": resolved.audio_entries,
         "output": {
             "path": out_path,
             "format": out_fmt,
@@ -320,6 +326,7 @@ def emit_ir(
                 "width": width,
                 "height": height,
                 "samples": final_samples,
+                "denoise": out_denoise,
             },
             "color_management": cm_ir,
         },

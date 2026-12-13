@@ -1,0 +1,562 @@
+{
+  "assets": [],
+  "audio": [],
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "cuts": [
+    {
+      "camera": "main",
+      "frame": 0
+    }
+  ],
+  "environment": {
+    "background": [
+      0.904661,
+      0.887923,
+      0.838799,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.715694,
+        0.686685,
+        0.62396,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "features": [
+    "camera_cuts",
+    "camera_nodes",
+    "color_management",
+    "material_noise",
+    "post_glare",
+    "shading_bevel",
+    "text"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "paper_stage",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "titles.yaml",
+        "line": 11,
+        "yaml_path": "objects.paper_stage"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          3.2,
+          1.4,
+          0.12
+        ]
+      },
+      "id": "paper_stage.plinth",
+      "material": {
+        "color": [
+          0.814847,
+          0.791298,
+          0.73791,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.9,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 2600246582
+        }
+      },
+      "parent": "paper_stage",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.008
+        },
+        "smooth": false
+      },
+      "src": {
+        "column": 7,
+        "file": "titles.yaml",
+        "line": 14,
+        "yaml_path": "objects.paper_stage.parts.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.06
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.6,
+          0.08,
+          0.04
+        ]
+      },
+      "id": "paper_stage.accent_bar",
+      "material": {
+        "color": [
+          0.693872,
+          0.184475,
+          0.017642,
+          1.0
+        ],
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 2629255549
+        }
+      },
+      "parent": "paper_stage",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.004
+        },
+        "smooth": false
+      },
+      "src": {
+        "column": 7,
+        "file": "titles.yaml",
+        "line": 15,
+        "yaml_path": "objects.paper_stage.parts.accent_bar"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.35,
+          0.14
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "headline",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "titles.yaml",
+        "line": 16,
+        "yaml_path": "objects.headline"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.22
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "align": "center",
+        "extrude_m": 0.03,
+        "font_asset": null,
+        "kind": "text",
+        "size_m": 0.55,
+        "text": "ENGINE 3D"
+      },
+      "id": "headline.title_3d",
+      "material": {
+        "color": [
+          0.012983,
+          0.017642,
+          0.026241,
+          1.0
+        ],
+        "metallic": 0.92,
+        "roughness": 0.28,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 4118521556
+        }
+      },
+      "parent": "headline",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "titles.yaml",
+        "line": 19,
+        "yaml_path": "objects.headline.parts.title_3d"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          1.570796,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "main.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "titles.yaml",
+        "line": 41,
+        "yaml_path": "camera"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.08
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 50.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "main",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "titles.yaml",
+        "line": 41,
+        "yaml_path": "camera"
+      },
+      "track_to": "main.target",
+      "transform": {
+        "location": [
+          0.0,
+          -8.508451,
+          2.359833
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "color_management": {
+      "exposure": 0.0,
+      "look": "None",
+      "view_transform": "AgX"
+    },
+    "final": {
+      "engine": "quality",
+      "height": 360,
+      "samples": 32,
+      "width": 640
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "titles.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 180,
+      "samples": 8,
+      "width": 320
+    }
+  },
+  "post": {
+    "glare": {
+      "size": 6,
+      "strength": 0.25,
+      "threshold": 1.4,
+      "type": "fog_glow"
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 404,
+  "source": {
+    "entry": "titles.yaml",
+    "sha256": "96c2f8e89cab04bee314e274b0e018fae8ec0adcd72ee06d12a9016dd0080c70"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 0,
+          "value": 0.22
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": 0.4
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "titles.yaml",
+        "line": 29,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "headline"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "titles.yaml",
+        "line": 30,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.x",
+        "object": "main"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 0,
+          "value": -8.508451
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": -8.170377
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "titles.yaml",
+        "line": 30,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.y",
+        "object": "main"
+      }
+    },
+    {
+      "id": "t4",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 0,
+          "value": 2.359833
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 2.269246
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "titles.yaml",
+        "line": 30,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "main"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 360,
+    "width": 640
+  }
+}

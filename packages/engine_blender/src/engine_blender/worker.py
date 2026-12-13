@@ -30,6 +30,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--root", default=None, help="Project root directory for resolving IR asset paths")
     p.add_argument("--frames", default=None, help="Optional inclusive frame slice A-B")
     p.add_argument("--greybox", action="store_true", help="Render in neutral greybox mode (preview only)")
+    p.add_argument("--resume", action="store_true", help="Skip existing frame PNGs when rendering")
     p.add_argument("--no-render", action="store_true", help="Build scene without rendering")
     return p.parse_args(argv)
 
@@ -77,14 +78,28 @@ def main() -> int:
     project_root = os.path.abspath(args.root) if args.root else os.path.dirname(os.path.abspath(args.ir))
     try:
         built = build_scene_from_ir(ir, project_root=project_root, greybox=bool(args.greybox))
+        scene = built["scene"]
+
+        # P5: optional Cycles denoising on final profile
+        final_prof = (ir.get("output") or {}).get("final") or {}
+        if args.mode == "final" and final_prof.get("denoise") is not None:
+            if hasattr(scene, "cycles") and hasattr(scene.cycles, "use_denoising"):
+                scene.cycles.use_denoising = bool(final_prof["denoise"])
+
+        # P5: --resume skips existing frame files
+        if args.resume:
+            scene.render.use_overwrite = False
+            scene.render.use_placeholder = False
+
         if not args.no_render:
             render_scene(
-                built["scene"],
+                scene,
                 ir,
                 args.mode,
                 args.out,
                 frames_arg=args.frames,
                 greybox=bool(args.greybox),
+                resume=bool(args.resume),
             )
     except EngineBlenderError as exc:
         emit_engine_error(exc.code, exc.message, src=exc.src, hint=exc.hint)

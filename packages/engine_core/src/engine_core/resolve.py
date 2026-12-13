@@ -42,6 +42,8 @@ from .schema.config_schema import (
 VALID_ANCHORS = frozenset({"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"})
 SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
 SUPPORTED_HDRI_EXTS = frozenset({".hdr", ".exr"})
+SUPPORTED_FONT_EXTS = frozenset({".ttf", ".otf"})
+SUPPORTED_AUDIO_EXTS = frozenset({".wav", ".mp3", ".ogg"})
 CAMERA_PRESET_ARITY: dict[str, int] = {
     "dolly_in": 1,
     "orbit": 1,
@@ -63,6 +65,8 @@ class ResolvedConfig:
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
     uses_camera_nodes: bool = False
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
+    font_asset_ids: dict[str, str] = field(default_factory=dict)
+    audio_entries: list[dict[str, Any]] = field(default_factory=list)
     hdri_asset_id: str | None = None
 
 
@@ -399,6 +403,41 @@ def _register_hdri_asset(
     return assets_by_key[key]["id"]
 
 
+def _register_binary_asset(
+    raw_path: str,
+    base_dir: Path,
+    project_root: Path,
+    loc: SourceLocation,
+    allowed_exts: frozenset[str],
+    kind_label: str,
+    used_asset_ids: set[str],
+    assets_by_key: dict[tuple[str, str], dict[str, Any]],
+) -> str:
+    file_path = resolve_sandboxed_path(raw_path, base_dir, project_root, loc)
+    if file_path.suffix.lower() not in allowed_exts:
+        exts_str = ", ".join(sorted(allowed_exts))
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    f"Unsupported {kind_label} extension '{file_path.suffix}' (expected {exts_str})",
+                    loc,
+                )
+            ]
+        )
+    if not file_path.is_file():
+        raise Stage1Error(
+            [Stage1Diagnostic("E_ASSET_MISSING", f"{kind_label.capitalize()} file not found: '{raw_path}'", loc)]
+        )
+    rel_posix = file_path.relative_to(project_root.resolve()).as_posix()
+    actual_sha = compute_sha256(file_path)
+    key = (rel_posix, actual_sha)
+    if key not in assets_by_key:
+        asset_id = _sanitize_asset_id(file_path.stem, used_asset_ids)
+        assets_by_key[key] = {"id": asset_id, "path": rel_posix, "sha256": actual_sha}
+    return assets_by_key[key]["id"]
+
+
 def resolve_names(
     model: RootConfigModel,
     parsed: ParsedDocument,
@@ -470,6 +509,7 @@ def resolve_names(
     used_asset_ids: set[str] = set()
     assets_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = {}
+    font_asset_ids: dict[str, str] = {}
 
     for obj_name, obj in model.objects.items():
         obj_loc = lookup_source_loc(smap, f"objects.{obj_name}")
@@ -557,6 +597,21 @@ def resolve_names(
             else:
                 if part.color is not None:
                     _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
+                if part.text is not None and part.font is not None:
+                    try:
+                        fid = _register_binary_asset(
+                            part.font,
+                            base_dirs.get(part_key, root_dir),
+                            root_dir,
+                            lookup_source_loc(smap, f"{part_path}.font"),
+                            SUPPORTED_FONT_EXTS,
+                            "font",
+                            used_asset_ids,
+                            assets_by_key,
+                        )
+                        font_asset_ids[part_key] = fid
+                    except Stage1Error as exc:
+                        diags.extend(exc.items)
 
             if part.emission is not None:
                 em_color = part.emission.color if isinstance(part.emission, EmissionConfig) else part.emission
@@ -985,6 +1040,41 @@ def resolve_names(
                 )
             )
 
+    audio_entries: list[dict[str, Any]] = []
+    for a_idx, aud in enumerate(model.audio):
+        a_loc = lookup_source_loc(smap, f"audio[{a_idx}].asset")
+        try:
+            aid = _register_binary_asset(
+                aud.asset,
+                root_dir,
+                root_dir,
+                a_loc,
+                SUPPORTED_AUDIO_EXTS,
+                "audio",
+                used_asset_ids,
+                assets_by_key,
+            )
+        except Stage1Error as exc:
+            diags.extend(exc.items)
+            continue
+        at_s = float(LENGTH_S_RE.match(aud.at).group(1))  # type: ignore[union-attr]
+        if at_s < 0.0 or at_s > vid_len_s:
+            diags.append(
+                Stage1Diagnostic(
+                    "E_TIME_RANGE",
+                    f"audio[{a_idx}].at '{aud.at}' outside [0, {vid_len_s}s]",
+                    lookup_source_loc(smap, f"audio[{a_idx}].at"),
+                )
+            )
+            continue
+        audio_entries.append(
+            {
+                "asset_id": aid,
+                "start_frame": round_half_up(at_s * model.video.fps),
+                "volume": float(aud.volume),
+            }
+        )
+
     if diags:
         raise Stage1Error(diags)
 
@@ -998,5 +1088,7 @@ def resolve_names(
         cameras=cameras_map,
         uses_camera_nodes=uses_camera_nodes,
         asset_infos=asset_infos,
+        font_asset_ids=font_asset_ids,
+        audio_entries=audio_entries,
         hdri_asset_id=hdri_asset_id,
     )
