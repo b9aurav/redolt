@@ -16,6 +16,7 @@ from .data import (
     get_constants,
     get_easings_table,
     get_light_presets,
+    get_material_presets,
     round_half_up,
 )
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error, suggest_near_match
@@ -24,6 +25,9 @@ from .schema.config_schema import (
     DO_CALL_RE,
     LENGTH_S_RE,
     PARAM_REF_RE,
+    ColorSkyConfig,
+    EmissionConfig,
+    HdriSkyConfig,
     ImportFragmentModel,
     RootConfigModel,
     StoryStateConfig,
@@ -33,6 +37,7 @@ from .schema.config_schema import (
 
 VALID_ANCHORS = frozenset({"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"})
 SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
+SUPPORTED_HDRI_EXTS = frozenset({".hdr", ".exr"})
 
 
 @dataclass(frozen=True)
@@ -46,6 +51,7 @@ class ResolvedConfig:
     assets: list[dict[str, Any]]
     easings_canonical: dict[str, str]
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
+    hdri_asset_id: str | None = None
 
 
 def parse_do_call(do_str: str) -> tuple[str, list[float]]:
@@ -341,6 +347,38 @@ def _load_and_verify_sidecar(
     return assets_by_key[key]["id"], sidecar
 
 
+def _register_hdri_asset(
+    raw_hdri: str,
+    base_dir: Path,
+    project_root: Path,
+    loc: SourceLocation,
+    used_asset_ids: set[str],
+    assets_by_key: dict[tuple[str, str], dict[str, Any]],
+) -> str:
+    hdri_path = resolve_sandboxed_path(raw_hdri, base_dir, project_root, loc)
+    if hdri_path.suffix.lower() not in SUPPORTED_HDRI_EXTS:
+        raise Stage1Error(
+            [
+                Stage1Diagnostic(
+                    "E_SCHEMA",
+                    f"Unsupported HDRI extension '{hdri_path.suffix}' (expected .hdr or .exr)",
+                    loc,
+                )
+            ]
+        )
+    if not hdri_path.is_file():
+        raise Stage1Error(
+            [Stage1Diagnostic("E_ASSET_MISSING", f"HDRI file not found: '{raw_hdri}'", loc)]
+        )
+    rel_posix = hdri_path.relative_to(project_root.resolve()).as_posix()
+    actual_sha = compute_sha256(hdri_path)
+    key = (rel_posix, actual_sha)
+    if key not in assets_by_key:
+        asset_id = _sanitize_asset_id(hdri_path.stem, used_asset_ids)
+        assets_by_key[key] = {"id": asset_id, "path": rel_posix, "sha256": actual_sha}
+    return assets_by_key[key]["id"]
+
+
 def resolve_names(
     model: RootConfigModel,
     parsed: ParsedDocument,
@@ -360,6 +398,7 @@ def resolve_names(
     canonical_easings: dict[str, str] = {name: name for name in easings_raw["canonical"]}
     canonical_easings.update(easings_raw["aliases"])
     light_presets = get_light_presets()
+    material_presets = get_material_presets()
 
     vid_len_s = float(LENGTH_S_RE.match(model.video.length).group(1))  # type: ignore[union-attr]
     total_frames = round_half_up(vid_len_s * model.video.fps) + 1
@@ -409,6 +448,17 @@ def resolve_names(
         for part_name, part in obj.parts.items():
             part_key = f"{obj_name}.{part_name}"
             part_path = f"objects.{obj_name}.parts.{part_name}"
+            if part.material is not None and part.material not in material_presets:
+                hint = suggest_near_match(part.material, material_presets.keys())
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNKNOWN_PRESET",
+                        f"Unknown material preset '{part.material}'",
+                        lookup_source_loc(smap, f"{part_path}.material"),
+                        hint=hint,
+                    )
+                )
+
             if part.asset is not None:
                 try:
                     aid, sidecar = _load_and_verify_sidecar(
@@ -423,7 +473,12 @@ def resolve_names(
                 except Stage1Error as exc:
                     diags.extend(exc.items)
             else:
-                _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
+                if part.color is not None:
+                    _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
+
+            if part.emission is not None:
+                em_color = part.emission.color if isinstance(part.emission, EmissionConfig) else part.emission
+                _check_color(em_color, lookup_source_loc(smap, f"{part_path}.emission"), colors, diags)
 
             if part.attach_to is not None:
                 target_part, anchor = part.attach_to.split(".", 1)
@@ -452,7 +507,6 @@ def resolve_names(
             else:
                 attach_edges[part_name] = None
 
-        # Controls and states validation
         ctrl_names = set(obj.controls.keys())
         part_rotate_pivots: dict[str, str] = {}
         part_bend_axes: dict[str, str] = {}
@@ -665,6 +719,7 @@ def resolve_names(
                     )
                 )
 
+    # Scene, Sky, & Camera
     if model.scene.floor is not None:
         _check_color(model.scene.floor.color, lookup_source_loc(smap, "scene.floor.color"), colors, diags)
     _check_color(model.scene.background, lookup_source_loc(smap, "scene.background"), colors, diags)
@@ -678,6 +733,29 @@ def resolve_names(
                 hint=hint,
             )
         )
+
+    hdri_asset_id: str | None = None
+    sky_cfg = model.scene.sky
+    if sky_cfg is not None:
+        sky_loc = lookup_source_loc(smap, "scene.sky")
+        if isinstance(sky_cfg, str):
+            if sky_cfg != "nishita":
+                _check_color(sky_cfg, sky_loc, colors, diags)
+        elif isinstance(sky_cfg, ColorSkyConfig):
+            _check_color(sky_cfg.color, lookup_source_loc(smap, "scene.sky.color"), colors, diags)
+        elif isinstance(sky_cfg, HdriSkyConfig):
+            try:
+                hdri_asset_id = _register_hdri_asset(
+                    sky_cfg.asset,
+                    root_dir,
+                    root_dir,
+                    lookup_source_loc(smap, "scene.sky.asset"),
+                    used_asset_ids,
+                    assets_by_key,
+                )
+            except Stage1Error as exc:
+                diags.extend(exc.items)
+
     if isinstance(model.camera.look_at, str) and model.camera.look_at not in obj_names:
         hint = suggest_near_match(model.camera.look_at, obj_names)
         diags.append(
@@ -700,4 +778,5 @@ def resolve_names(
         assets=list(assets_by_key.values()),
         easings_canonical=canonical_easings,
         asset_infos=asset_infos,
+        hdri_asset_id=hdri_asset_id,
     )

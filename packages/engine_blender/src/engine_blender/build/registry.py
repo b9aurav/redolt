@@ -8,7 +8,15 @@ from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asse
 from .errors import EngineBlenderError
 from .primitives import create_primitive_mesh
 
-SUPPORTED_FEATURES: tuple[str, ...] = ()
+SUPPORTED_FEATURES: tuple[str, ...] = (
+    "material_pbr",
+    "material_noise",
+    "shading_bevel",
+    "sky_nishita",
+    "sky_hdri",
+    "color_management",
+    "post_glare",
+)
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "group",

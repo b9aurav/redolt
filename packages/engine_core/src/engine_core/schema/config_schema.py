@@ -29,7 +29,7 @@ PERCENT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%$")
 TIME_RANGE_RE = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?)-(-?[0-9]+(?:\.[0-9]+)?)s$")
 DO_CALL_RE = re.compile(r"^([a-z][a-z0-9_]*)(?:\(([^)]*)\))?$")
 
-TOP_LEVEL_KEYS = frozenset({"video", "import", "actions", "objects", "story", "scene", "camera", "output"})
+TOP_LEVEL_KEYS = frozenset({"video", "import", "actions", "objects", "story", "scene", "camera", "post", "output"})
 RESERVED_TOP_KEYS = frozenset({"text", "audio", "advanced", "effects"})
 ACTION_CHANNEL_KEYS = frozenset(
     {"up", "move", "turn", "turn_x", "turn_y", "scale_by", "rotate_to", "scale_to", "color"}
@@ -43,6 +43,7 @@ ViewName = Literal["front", "back", "left", "right", "top", "three_quarter"]
 ShotName = Literal["close", "medium", "wide"]
 AxisName = Literal["x", "y", "z"]
 ControlType = Literal["rotate", "bend", "move", "scale", "color"]
+ViewTransformName = Literal["AgX", "Standard", "Filmic"]
 
 
 def _no_bool_int(v: Any) -> int:
@@ -57,8 +58,15 @@ def _no_bool_float(v: Any) -> float:
     return float(v)
 
 
+def _strict_bool(v: Any) -> bool:
+    if not isinstance(v, bool):
+        raise ValueError("expected boolean")
+    return v
+
+
 StrictInt = Annotated[int, BeforeValidator(_no_bool_int)]
 StrictFloat = Annotated[float, BeforeValidator(_no_bool_float)]
+StrictBool = Annotated[bool, BeforeValidator(_strict_bool)]
 Identifier = Annotated[str, Field(pattern=IDENT_PATTERN)]
 ScalarOrParam = Union[StrictFloat, Annotated[str, Field(pattern=PARAM_REF_RE.pattern)]]
 Vec3OrParam = tuple[ScalarOrParam, ScalarOrParam, ScalarOrParam]
@@ -91,11 +99,38 @@ class VideoConfig(StrictConfigModel):
         return v
 
 
+class EmissionConfig(StrictConfigModel):
+    color: str
+    strength: StrictFloat = Field(default=1.0, ge=0.0)
+
+
+class RoughnessVariationConfig(StrictConfigModel):
+    amount: StrictFloat = Field(..., ge=0.0, le=1.0)
+    scale: StrictFloat = Field(default=5.0, gt=0.0)
+    seed: Optional[StrictInt] = None
+
+
+class BevelConfig(StrictConfigModel):
+    width: StrictFloat = Field(..., gt=0.0)
+    segments: StrictInt = Field(default=2, ge=1, le=8)
+    angle_limit_deg: StrictFloat = Field(default=30.0, gt=0.0, le=180.0)
+    clamp_overlap: StrictBool = True
+
+
 class PartConfig(StrictConfigModel):
     shape: Optional[ShapeName] = None
     asset: Optional[str] = None
     size: Optional[Union[StrictFloat, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
-    color: str = "gray"
+    material: Optional[str] = None
+    color: Optional[str] = None
+    roughness: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    metallic: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    emission: Optional[Union[str, EmissionConfig]] = None
+    transmission: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    ior: Optional[StrictFloat] = Field(default=None, ge=1.0, le=3.0)
+    roughness_variation: Optional[Union[StrictFloat, RoughnessVariationConfig]] = None
+    smooth: Optional[StrictBool] = None
+    bevel: Optional[Union[Literal["none"], StrictFloat, BevelConfig]] = None
     elevation: StrictFloat = 0.0
     offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
     segments: Optional[StrictInt] = Field(default=None, ge=1)
@@ -121,6 +156,8 @@ class PartConfig(StrictConfigModel):
             raise ValueError("part with 'shape' requires 'size'")
         if self.attach_to is not None and "." not in self.attach_to:
             raise ValueError("part.attach_to must be formatted as '<part>.<anchor>'")
+        if self.asset is not None and (self.bevel is not None or self.smooth is not None):
+            raise ValueError("'bevel' and 'smooth' are only supported on primitive parts, not imported assets")
         return self
 
 
@@ -278,10 +315,48 @@ class FloorConfig(StrictConfigModel):
     color: str
 
 
+class ColorSkyConfig(StrictConfigModel):
+    type: Literal["color"] = "color"
+    color: str
+
+
+class NishitaSkyConfig(StrictConfigModel):
+    type: Literal["nishita"] = "nishita"
+    sun_elevation: StrictFloat = Field(default=30.0, ge=-90.0, le=90.0)
+    sun_rotation: StrictFloat = 0.0
+    air: StrictFloat = Field(default=1.0, ge=0.0, le=10.0)
+    dust: StrictFloat = Field(default=1.0, ge=0.0, le=10.0)
+
+
+class HdriSkyConfig(StrictConfigModel):
+    type: Literal["hdri"] = "hdri"
+    asset: str = Field(..., min_length=1)
+    rotation: StrictFloat = 0.0
+    strength: StrictFloat = Field(default=1.0, ge=0.0)
+
+
+SkyObjectConfig = Annotated[
+    Union[
+        Annotated[ColorSkyConfig, Tag("color")],
+        Annotated[NishitaSkyConfig, Tag("nishita")],
+        Annotated[HdriSkyConfig, Tag("hdri")],
+    ],
+    Discriminator("type"),
+]
+
+
+class ColorManagementConfig(StrictConfigModel):
+    view_transform: ViewTransformName = "AgX"
+    look: str = Field(default="None", min_length=1)
+    exposure: StrictFloat = Field(default=0.0, ge=-10.0, le=10.0)
+
+
 class SceneSectionConfig(StrictConfigModel):
     floor: Optional[FloorConfig] = None
     background: str = "soft_blue"
     light: str = "studio"
+    sky: Optional[Union[str, SkyObjectConfig]] = None
+    color_management: Optional[ColorManagementConfig] = None
 
 
 class CameraConfig(StrictConfigModel):
@@ -290,9 +365,21 @@ class CameraConfig(StrictConfigModel):
     look_at: Optional[Union[str, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
 
 
+class GlarePostConfig(StrictConfigModel):
+    type: Literal["fog_glow", "bloom"] = "fog_glow"
+    threshold: StrictFloat = Field(default=1.0, ge=0.0)
+    strength: StrictFloat = Field(default=0.5, ge=0.0, le=1.0)
+    size: StrictInt = Field(default=7, ge=1, le=9)
+
+
+class PostSectionConfig(StrictConfigModel):
+    glare: Optional[Union[Literal["fog_glow", "bloom"], GlarePostConfig]] = None
+
+
 class OutputObjectConfig(StrictConfigModel):
     path: str
     format: Literal["mp4", "png_sequence"]
+    color_management: Optional[ColorManagementConfig] = None
 
 
 def normalize_and_validate_output_path(raw_path: str, fmt: str) -> str:
@@ -331,6 +418,7 @@ class RootConfigModel(StrictConfigModel):
     story: list[StoryEntryConfig] = Field(default_factory=list)
     scene: SceneSectionConfig = Field(default_factory=SceneSectionConfig)
     camera: CameraConfig = Field(default_factory=CameraConfig)
+    post: Optional[PostSectionConfig] = None
     output: Union[str, OutputObjectConfig]
 
     @field_validator("output")
@@ -339,7 +427,7 @@ class RootConfigModel(StrictConfigModel):
         if isinstance(v, str):
             return normalize_and_validate_output_path(v, "mp4")
         clean = normalize_and_validate_output_path(v.path, v.format)
-        return OutputObjectConfig(path=clean, format=v.format)
+        return OutputObjectConfig(path=clean, format=v.format, color_management=v.color_management)
 
     @model_validator(mode="after")
     def _check_objects_and_story_bounds(self) -> "RootConfigModel":
@@ -372,9 +460,23 @@ def _loc_to_yaml_path(loc: tuple[Any, ...]) -> str:
                 parts.append(f"[{elem}]")
         else:
             s = str(elem)
-            if s in ("StoryDoConfig", "StoryStateConfig", "str", "OutputObjectConfig"):
+            if s in (
+                "StoryDoConfig",
+                "StoryStateConfig",
+                "str",
+                "OutputObjectConfig",
+                "ColorSkyConfig",
+                "NishitaSkyConfig",
+                "HdriSkyConfig",
+                "EmissionConfig",
+                "RoughnessVariationConfig",
+                "BevelConfig",
+                "GlarePostConfig",
+            ):
                 continue
             if s in ("do", "state") and idx > 0 and isinstance(loc[idx - 1], int) and parts and parts[-1].startswith("story["):
+                continue
+            if s in ("color", "nishita", "hdri") and parts and parts[-1] == "sky":
                 continue
             if s == "from_":
                 s = "from"

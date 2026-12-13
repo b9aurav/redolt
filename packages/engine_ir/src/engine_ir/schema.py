@@ -22,4 +22,24 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
     data = ir.model_dump(mode="json")
     if not data.get("features"):
         data.pop("features", None)
+    if data.get("post") is None:
+        data.pop("post", None)
+
+    env = data.get("environment")
+    if isinstance(env, dict) and env.get("sky") is None:
+        env.pop("sky", None)
+
+    out = data.get("output")
+    if isinstance(out, dict) and out.get("color_management") is None:
+        out.pop("color_management", None)
+
+    for obj in data.get("objects", []):
+        if obj.get("shading") is None:
+            obj.pop("shading", None)
+        mat = obj.get("material")
+        if isinstance(mat, dict):
+            for opt_key in ("emission", "transmission", "ior", "roughness_variation"):
+                if mat.get(opt_key) is None:
+                    mat.pop(opt_key, None)
+
     return json.dumps(data, sort_keys=True, indent=2) + "\n"

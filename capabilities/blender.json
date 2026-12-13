@@ -1,7 +1,15 @@
 {
   "target": "blender",
   "ir_version_major": 0,
-  "features": [],
+  "features": [
+    "material_pbr",
+    "material_noise",
+    "shading_bevel",
+    "sky_nishita",
+    "sky_hdri",
+    "color_management",
+    "post_glare"
+  ],
   "geometry_kinds": [
     "group",
     "primitive",
@@ -41,5 +49,9 @@
   "output_formats": [
     "mp4",
     "png_sequence"
-  ]
+  ],
+  "engine_notes": {
+    "transmission": "Cycles traces full refractive caustics and thickness; EEVEE approximates screen-space refraction.",
+    "post_glare": "Compositor Glare runs identically on CPU/GPU output buffers for both fast and quality profiles."
+  }
 }

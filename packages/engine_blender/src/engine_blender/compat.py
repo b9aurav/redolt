@@ -57,3 +57,89 @@ def count_mesh_triangles(mesh_data: Any) -> int:
         mesh_data.calc_loop_triangles()
         return len(mesh_data.loop_triangles)
     return sum(max(0, len(poly.vertices) - 2) for poly in getattr(mesh_data, "polygons", ()))
+
+
+def apply_color_management(scene: Any, cm_spec: dict[str, Any] | None) -> None:
+    """Configures scene view_settings (`AgX`, look, exposure) when specified in IR."""
+    if cm_spec is None:
+        return
+    vs = getattr(scene, "view_settings", None)
+    if vs is None:
+        return
+
+    # view_transform and look are dynamic OCIO enums in Blender; assign directly to validate at runtime
+    vt_target = str(cm_spec.get("view_transform", "AgX"))
+    try:
+        vs.view_transform = vt_target
+    except (TypeError, ValueError) as exc:
+        raise EngineBlenderError("X_BUILD_FAILED", f"Unsupported view_transform '{vt_target}': {exc}") from exc
+
+    look_target = str(cm_spec.get("look", "None"))
+    try:
+        vs.look = look_target
+    except (TypeError, ValueError) as exc:
+        raise EngineBlenderError("X_BUILD_FAILED", f"Unsupported color look '{look_target}': {exc}") from exc
+
+    vs.exposure = float(cm_spec.get("exposure", 0.0))
+
+
+def setup_compositor_glare(scene: Any, glare_spec: dict[str, Any] | None) -> Any:
+    """Builds a Blender 5.x `compositing_node_group` with Render Layers -> Glare -> Output."""
+    if glare_spec is None:
+        return None
+    import bpy
+
+    tree = bpy.data.node_groups.new("engine_compositor", "CompositorNodeTree")
+    if hasattr(tree, "interface"):
+        tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+
+    rl = tree.nodes.new("CompositorNodeRLayers")
+    glare = tree.nodes.new("CompositorNodeGlare")
+
+    mode_map = {"fog_glow": "FOG_GLOW", "bloom": "BLOOM"}
+    desired_mode = mode_map.get(str(glare_spec.get("type", "fog_glow")), "FOG_GLOW")
+    threshold = float(glare_spec.get("threshold", 1.0))
+    # Map normalized strength [0.0, 1.0] to Blender Glare mix [-1.0, 0.0]
+    strength_val = float(glare_spec.get("strength", 0.5))
+    mix_val = max(-1.0, min(0.0, strength_val - 1.0))
+    size_val = int(glare_spec.get("size", 7))
+
+    # Blender 5.x moved compositor node options onto input sockets
+    if hasattr(glare, "glare_type"):
+        try:
+            glare.glare_type = desired_mode
+        except (TypeError, ValueError):
+            pass
+    if hasattr(glare, "threshold"):
+        glare.threshold = threshold
+    if hasattr(glare, "mix"):
+        glare.mix = mix_val
+    if hasattr(glare, "size"):
+        glare.size = size_val
+
+    for sock in glare.inputs:
+        sname = sock.name.lower()
+        if sname in ("type", "glare type"):
+            try:
+                sock.default_value = desired_mode
+            except (TypeError, ValueError):
+                pass
+        elif "threshold" in sname:
+            sock.default_value = threshold
+        elif sname == "mix":
+            sock.default_value = mix_val
+        elif sname == "size":
+            sock.default_value = size_val
+
+    if hasattr(scene, "compositing_node_group"):
+        out_node = tree.nodes.new("NodeGroupOutput")
+        tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
+        tree.links.new(glare.outputs["Image"], out_node.inputs[0])
+        scene.compositing_node_group = tree
+    else:  # pragma: no cover
+        scene.use_nodes = True
+        comp = tree.nodes.new("CompositorNodeComposite")
+        tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
+        tree.links.new(glare.outputs["Image"], comp.inputs["Image"])
+
+    return tree

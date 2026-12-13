@@ -5,7 +5,9 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from ..compat import apply_color_management, setup_compositor_glare
 from ..greybox import apply_greybox_materials, build_greybox_environment, build_greybox_lights
+from .assets import compute_sha256, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
 from .materials import create_material, ensure_node_tree
 from .primitives import ir_frame_to_blender
@@ -52,9 +54,21 @@ def clear_default_scene(scene: Any) -> None:
     """Removes default factory-startup objects and orphaned data blocks via `bpy.data`."""
     import bpy
 
+    if hasattr(scene, "compositing_node_group") and scene.compositing_node_group is not None:
+        old_group = scene.compositing_node_group
+        scene.compositing_node_group = None
+        if old_group.users == 0:
+            bpy.data.node_groups.remove(old_group)
+
     for obj in list(scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
-    for collection in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights, bpy.data.materials):
+    for collection in (
+        bpy.data.meshes,
+        bpy.data.cameras,
+        bpy.data.lights,
+        bpy.data.materials,
+        bpy.data.images,
+    ):
         for block in list(collection):
             if block.users == 0:
                 collection.remove(block)
@@ -106,7 +120,7 @@ def build_objects(
     assets_by_id: dict[str, dict[str, Any]] | None = None,
     project_root: str | None = None,
 ) -> dict[str, Any]:
-    """Creates all IR object nodes in parent-first order with transforms and materials."""
+    """Creates all IR object nodes in parent-first order with transforms, shading, and materials."""
     created: dict[str, Any] = {}
     for node in _order_nodes_parents_first(nodes):
         kind = node["geometry"]["kind"]
@@ -132,9 +146,15 @@ def build_objects(
         obj.rotation_euler = tuple(float(v) for v in tf["rotation_euler"])
         obj.scale = tuple(float(v) for v in tf["scale"])
 
+        shading = node.get("shading")
+        if isinstance(shading, dict) and shading.get("smooth") and obj.data is not None and hasattr(obj.data, "polygons"):
+            for poly in obj.data.polygons:
+                poly.use_smooth = True
+
         mat_spec = node.get("material")
         if mat_spec is not None and obj.data is not None and hasattr(obj.data, "materials"):
             mat = create_material(f"{node['id']}_mat", mat_spec)
+            obj.data.materials.clear()
             obj.data.materials.append(mat)
 
         created[node["id"]] = obj
@@ -210,8 +230,13 @@ def build_lights(scene: Any, lights: list[dict[str, Any]]) -> list[Any]:
     return created
 
 
-def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
-    """Configures world background color and optional floor plane at `z = 0`."""
+def build_environment(
+    scene: Any,
+    env_spec: dict[str, Any],
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+) -> None:
+    """Configures world sky (`color`, `nishita`, or `hdri`) and optional floor plane at `z = 0`."""
     import bpy
 
     world = scene.world
@@ -219,7 +244,6 @@ def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
         world = bpy.data.worlds.new("engine_world")
         scene.world = world
 
-    bg_rgba = tuple(float(c) for c in env_spec["background"])
     nt = ensure_node_tree(world)
     if nt is not None:
         bg_node = nt.nodes.get("Background")
@@ -228,10 +252,64 @@ def build_environment(scene: Any, env_spec: dict[str, Any]) -> None:
                 if node.type == "BACKGROUND":
                     bg_node = node
                     break
+
+        sky_spec = env_spec.get("sky")
         if bg_node is not None:
-            bg_node.inputs["Color"].default_value = bg_rgba
-            if "Strength" in bg_node.inputs:
-                bg_node.inputs["Strength"].default_value = 1.0
+            if not isinstance(sky_spec, dict):
+                bg_rgba = tuple(float(c) for c in env_spec["background"])
+                bg_node.inputs["Color"].default_value = bg_rgba
+                if "Strength" in bg_node.inputs:
+                    bg_node.inputs["Strength"].default_value = 1.0
+            else:
+                sky_type = sky_spec.get("type")
+                if sky_type == "color":
+                    sky_rgba = tuple(float(c) for c in sky_spec["color"])
+                    bg_node.inputs["Color"].default_value = sky_rgba
+                    if "Strength" in bg_node.inputs:
+                        bg_node.inputs["Strength"].default_value = 1.0
+                elif sky_type == "nishita":
+                    sky_node = nt.nodes.new("ShaderNodeTexSky")
+                    if hasattr(sky_node, "sky_type"):
+                        sky_enum = [e.identifier for e in sky_node.bl_rna.properties["sky_type"].enum_items]
+                        if "NISHITA" in sky_enum:
+                            sky_node.sky_type = "NISHITA"
+                        elif sky_enum:
+                            sky_node.sky_type = sky_enum[0]
+                    if hasattr(sky_node, "sun_elevation"):
+                        sky_node.sun_elevation = float(sky_spec.get("sun_elevation_rad", 0.523599))
+                    if hasattr(sky_node, "sun_rotation"):
+                        sky_node.sun_rotation = float(sky_spec.get("sun_rotation_rad", 0.0))
+                    if hasattr(sky_node, "air_density"):
+                        sky_node.air_density = float(sky_spec.get("air", 1.0))
+                    if hasattr(sky_node, "dust_density"):
+                        sky_node.dust_density = float(sky_spec.get("dust", 1.0))
+                    if "Strength" in bg_node.inputs:
+                        bg_node.inputs["Strength"].default_value = 1.0
+                    nt.links.new(sky_node.outputs["Color"], bg_node.inputs["Color"])
+                elif sky_type == "hdri":
+                    asset_id = sky_spec.get("asset_id")
+                    if not assets_by_id or asset_id not in assets_by_id:
+                        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown HDRI asset_id '{asset_id}'")
+                    if not project_root:
+                        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for HDRI import")
+                    asset_entry = assets_by_id[asset_id]
+                    hdri_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"])
+                    if compute_sha256(hdri_path) != asset_entry["sha256"]:
+                        raise EngineBlenderError(
+                            "X_ASSET_IMPORT_FAILED",
+                            f"HDRI asset '{asset_entry['path']}' sha256 mismatch against IR",
+                        )
+                    img = bpy.data.images.load(hdri_path, check_existing=True)
+                    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+                    mapping = nt.nodes.new("ShaderNodeMapping")
+                    mapping.inputs["Rotation"].default_value = (0.0, 0.0, float(sky_spec.get("rotation_rad", 0.0)))
+                    env_tex = nt.nodes.new("ShaderNodeTexEnvironment")
+                    env_tex.image = img
+                    if "Strength" in bg_node.inputs:
+                        bg_node.inputs["Strength"].default_value = float(sky_spec.get("strength", 1.0))
+                    nt.links.new(tex_coord.outputs["Generated"], mapping.inputs["Vector"])
+                    nt.links.new(mapping.outputs["Vector"], env_tex.inputs["Vector"])
+                    nt.links.new(env_tex.outputs["Color"], bg_node.inputs["Color"])
 
     floor_spec = env_spec.get("floor")
     if floor_spec is not None:
@@ -354,13 +432,23 @@ def build_scene_from_ir(
     camera_obj = build_camera(target_scene, ir["camera"])
 
     ir_object_set = set(objects_by_id.values())
+    compositor_group = None
     if greybox:
         apply_greybox_materials(objects_by_id, ir_object_set)
         light_objs = build_greybox_lights(target_scene)
         build_greybox_environment(target_scene, ir["environment"])
     else:
         light_objs = build_lights(target_scene, ir.get("lights", []))
-        build_environment(target_scene, ir["environment"])
+        build_environment(
+            target_scene,
+            ir["environment"],
+            assets_by_id=assets_by_id,
+            project_root=project_root,
+        )
+        apply_color_management(target_scene, ir.get("output", {}).get("color_management"))
+        post_spec = ir.get("post") or {}
+        if isinstance(post_spec, dict) and post_spec.get("glare") is not None:
+            compositor_group = setup_compositor_glare(target_scene, post_spec["glare"])
 
     for trk in ir.get("tracks", []):
         target = trk["target"]
@@ -391,4 +479,5 @@ def build_scene_from_ir(
         "bend_origins": bend_origins,
         "camera": camera_obj,
         "lights": light_objs,
+        "compositor_group": compositor_group,
     }

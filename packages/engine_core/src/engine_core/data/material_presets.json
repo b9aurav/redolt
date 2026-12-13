@@ -1,0 +1,47 @@
+{
+  "water": {
+    "color": "#1A4B6E",
+    "roughness": 0.03,
+    "metallic": 0.0,
+    "transmission": 0.9,
+    "ior": 1.33,
+    "roughness_variation": {
+      "amount": 0.04,
+      "scale": 12.0
+    }
+  },
+  "brushed_metal": {
+    "color": "#B8C0CC",
+    "roughness": 0.25,
+    "metallic": 0.92,
+    "roughness_variation": {
+      "amount": 0.12,
+      "scale": 25.0
+    }
+  },
+  "glass": {
+    "color": "#F2F7FA",
+    "roughness": 0.04,
+    "metallic": 0.0,
+    "transmission": 1.0,
+    "ior": 1.45
+  },
+  "matte_stone": {
+    "color": "#6E7175",
+    "roughness": 0.88,
+    "metallic": 0.0,
+    "roughness_variation": {
+      "amount": 0.2,
+      "scale": 8.0
+    }
+  },
+  "glow": {
+    "color": "#FFFFFF",
+    "roughness": 0.3,
+    "metallic": 0.0,
+    "emission": {
+      "color": "#FFE4B5",
+      "strength": 4.0
+    }
+  }
+}

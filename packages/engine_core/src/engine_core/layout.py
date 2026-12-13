@@ -1,16 +1,25 @@
-"""Stage 1 rest-pose layout: AABBs, anchors, `on_top_of`, and static camera framing."""
+"""Stage 1 rest-pose layout: AABBs, anchors, `on_top_of`, PBR materials, shading, and camera framing."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import math
 from typing import Any
 
+from engine_ir.models import round_ir_float
+
 from .colors import parse_color_srgb_to_linear
-from .data import deg_to_rad, get_constants
+from .data import deg_to_rad, get_constants, get_material_presets
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .resolve import ResolvedConfig
-from .schema.config_schema import PartConfig, lookup_source_loc
+from .schema.config_schema import (
+    BevelConfig,
+    EmissionConfig,
+    PartConfig,
+    RoughnessVariationConfig,
+    lookup_source_loc,
+)
 
 VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "front": (0.0, -1.0, 0.0),
@@ -19,6 +28,12 @@ VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "right": (1.0, 0.0, 0.0),
     "three_quarter": (0.707107, -0.707107, 0.0),
 }
+
+
+def derive_roughness_noise_seed(scene_seed: int, node_id: str) -> int:
+    """Derives deterministic noise seed from `<seed>:<node id>` (first 4 bytes of SHA-256, Section 22.1)."""
+    digest = hashlib.sha256(f"{int(scene_seed)}:{node_id}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big")
 
 
 @dataclass(frozen=True)
@@ -93,6 +108,7 @@ class LayoutNode:
     location: tuple[float, float, float]
     deform: dict[str, Any]
     pre_subdivide: dict[str, Any] | None = None
+    shading: dict[str, Any] | None = None
 
 
 def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[str, Any] | None:
@@ -151,6 +167,171 @@ def _default_segments(shape: str) -> int:
     return 32
 
 
+def _has_any_p1_features(resolved: ResolvedConfig) -> bool:
+    """Returns True if the config uses any IR 0.2.0 look-dev features."""
+    model = resolved.model
+    if model.scene.sky is not None or model.scene.color_management is not None:
+        return True
+    if model.post is not None and model.post.glare is not None:
+        return True
+    if hasattr(model.output, "color_management") and model.output.color_management is not None:
+        return True
+    for obj in model.objects.values():
+        for part in obj.parts.values():
+            if any(
+                getattr(part, attr) is not None
+                for attr in (
+                    "material",
+                    "roughness",
+                    "metallic",
+                    "emission",
+                    "transmission",
+                    "ior",
+                    "roughness_variation",
+                    "smooth",
+                    "bevel",
+                )
+            ):
+                return True
+    return False
+
+
+def _resolve_part_material(
+    part: PartConfig,
+    node_id: str,
+    part_path: str,
+    smap: dict[str, SourceLocation],
+    material_presets: dict[str, Any],
+    default_roughness: float,
+    default_metallic: float,
+    scene_seed: int,
+) -> dict[str, Any]:
+    """Resolves preset + explicit part material overrides into a canonical `MaterialIR` dict."""
+    preset_spec: dict[str, Any] = dict(material_presets[part.material]) if part.material is not None else {}
+
+    color_str = part.color if part.color is not None else str(preset_spec.get("color", "gray"))
+    color_loc = lookup_source_loc(
+        smap,
+        f"{part_path}.color" if part.color is not None else (f"{part_path}.material" if part.material is not None else part_path),
+    )
+    rgba = parse_color_srgb_to_linear(color_str, color_loc)
+
+    roughness = float(part.roughness) if part.roughness is not None else float(preset_spec.get("roughness", default_roughness))
+    metallic = float(part.metallic) if part.metallic is not None else float(preset_spec.get("metallic", default_metallic))
+
+    transmission: float | None = None
+    if part.transmission is not None:
+        transmission = float(part.transmission)
+    elif preset_spec.get("transmission") is not None:
+        transmission = float(preset_spec["transmission"])
+
+    ior: float | None = None
+    if part.ior is not None:
+        ior = float(part.ior)
+    elif preset_spec.get("ior") is not None:
+        ior = float(preset_spec["ior"])
+
+    emission_ir: dict[str, Any] | None = None
+    if part.emission is not None:
+        em_loc = lookup_source_loc(smap, f"{part_path}.emission")
+        if isinstance(part.emission, EmissionConfig):
+            em_rgb = parse_color_srgb_to_linear(part.emission.color, em_loc)[:3]
+            em_strength = float(part.emission.strength)
+        else:
+            em_rgb = parse_color_srgb_to_linear(part.emission, em_loc)[:3]
+            em_strength = 1.0
+        emission_ir = {"color": em_rgb, "strength": em_strength}
+    elif preset_spec.get("emission") is not None:
+        pem = preset_spec["emission"]
+        em_loc = lookup_source_loc(smap, f"{part_path}.material")
+        em_rgb = parse_color_srgb_to_linear(pem["color"], em_loc)[:3]
+        emission_ir = {"color": em_rgb, "strength": float(pem.get("strength", 1.0))}
+
+    derived_seed = derive_roughness_noise_seed(scene_seed, node_id)
+    rv_ir: dict[str, Any] | None = None
+    if part.roughness_variation is not None:
+        if isinstance(part.roughness_variation, RoughnessVariationConfig):
+            rv_seed = part.roughness_variation.seed if part.roughness_variation.seed is not None else derived_seed
+            rv_ir = {
+                "amount": float(part.roughness_variation.amount),
+                "scale": float(part.roughness_variation.scale),
+                "seed": int(rv_seed),
+            }
+        else:
+            rv_ir = {
+                "amount": float(part.roughness_variation),
+                "scale": 5.0,
+                "seed": int(derived_seed),
+            }
+    elif preset_spec.get("roughness_variation") is not None:
+        prv = preset_spec["roughness_variation"]
+        rv_ir = {
+            "amount": float(prv["amount"]),
+            "scale": float(prv.get("scale", 5.0)),
+            "seed": int(derived_seed),
+        }
+
+    mat_out: dict[str, Any] = {
+        "color": rgba,
+        "roughness": roughness,
+        "metallic": metallic,
+    }
+    if emission_ir is not None:
+        mat_out["emission"] = emission_ir
+    if transmission is not None:
+        mat_out["transmission"] = transmission
+    if ior is not None:
+        mat_out["ior"] = ior
+    if rv_ir is not None:
+        mat_out["roughness_variation"] = rv_ir
+    return mat_out
+
+
+def _resolve_part_shading(
+    part: PartConfig,
+    size_vec: tuple[float, float, float],
+    enable_p1_defaults: bool,
+) -> dict[str, Any] | None:
+    """Resolves `ShadingIR` (`smooth` + `bevel`) for a primitive part (Section 22.5)."""
+    if part.shape is None:
+        return None
+    if not enable_p1_defaults:
+        return None
+
+    if part.smooth is not None:
+        smooth = bool(part.smooth)
+    else:
+        smooth = part.shape in ("sphere", "cylinder", "cone")
+
+    bevel_ir: dict[str, Any] | None = None
+    if part.bevel == "none":
+        bevel_ir = None
+    elif isinstance(part.bevel, BevelConfig):
+        bevel_ir = {
+            "width_m": float(part.bevel.width),
+            "segments": int(part.bevel.segments),
+            "angle_limit_rad": round_ir_float(deg_to_rad(part.bevel.angle_limit_deg)),
+            "clamp_overlap": bool(part.bevel.clamp_overlap),
+        }
+    elif part.bevel is not None:
+        bevel_ir = {
+            "width_m": float(part.bevel),
+            "segments": 2,
+            "angle_limit_rad": 0.523599,
+            "clamp_overlap": True,
+        }
+    elif part.shape == "box":
+        default_w = round_ir_float(min(0.008, 0.1 * min(size_vec)))
+        bevel_ir = {
+            "width_m": default_w,
+            "segments": 2,
+            "angle_limit_rad": 0.523599,
+            "clamp_overlap": True,
+        }
+
+    return {"smooth": smooth, "bevel": bevel_ir}
+
+
 def _layout_object_parts(
     obj_name: str,
     parts: dict[str, PartConfig],
@@ -159,8 +340,11 @@ def _layout_object_parts(
     part_bend_pivots: dict[str, str],
     asset_infos: dict[str, tuple[str, dict[str, Any]]],
     smap: dict[str, SourceLocation],
+    material_presets: dict[str, Any],
     default_roughness: float,
     default_metallic: float,
+    scene_seed: int,
+    enable_p1_defaults: bool,
 ) -> tuple[list[LayoutNode], AABB]:
     """Computes local transforms and object-frame AABBs for all parts of one object."""
     ordered_names: list[str] = []
@@ -186,7 +370,8 @@ def _layout_object_parts(
     for pname in ordered_names:
         part = parts[pname]
         part_key = f"{obj_name}.{pname}"
-        part_loc_src = lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}")
+        part_path = f"objects.{obj_name}.parts.{pname}"
+        part_loc_src = lookup_source_loc(smap, part_path)
         ox, oy = float(part.offset[0]), float(part.offset[1])
         elev = float(part.elevation)
 
@@ -196,7 +381,25 @@ def _layout_object_parts(
             bmax = sidecar["bbox"]["max"]
             local_box = AABB((float(bmin[0]), float(bmin[1]), float(bmin[2])), (float(bmax[0]), float(bmax[1]), float(bmax[2])))
             geometry_ir: dict[str, Any] = {"kind": "asset", "asset_id": asset_id}
-            material_ir: dict[str, Any] | None = None
+            has_asset_mat_override = any(
+                getattr(part, attr) is not None
+                for attr in ("material", "color", "roughness", "metallic", "emission", "transmission", "ior", "roughness_variation")
+            )
+            material_ir: dict[str, Any] | None = (
+                _resolve_part_material(
+                    part,
+                    part_key,
+                    part_path,
+                    smap,
+                    material_presets,
+                    default_roughness,
+                    default_metallic,
+                    scene_seed,
+                )
+                if has_asset_mat_override
+                else None
+            )
+            shading_ir: dict[str, Any] | None = None
             pre_subdivide_ir: dict[str, Any] | None = None
             if pname in part_bends:
                 segs_axis = int(sidecar["segments"][part_bends[pname].lower()])
@@ -210,8 +413,17 @@ def _layout_object_parts(
                 min_bend_segs = 32 if part.shape == "sphere" else 16
                 segs = max(segs, min_bend_segs)
             geometry_ir = {"kind": "primitive", "shape": part.shape, "size": (sx, sy, sz), "segments": segs}
-            rgba = parse_color_srgb_to_linear(part.color, lookup_source_loc(smap, f"objects.{obj_name}.parts.{pname}.color"))
-            material_ir = {"color": rgba, "roughness": default_roughness, "metallic": default_metallic}
+            material_ir = _resolve_part_material(
+                part,
+                part_key,
+                part_path,
+                smap,
+                material_presets,
+                default_roughness,
+                default_metallic,
+                scene_seed,
+            )
+            shading_ir = _resolve_part_shading(part, (sx, sy, sz), enable_p1_defaults)
             pre_subdivide_ir = None
 
         cx, cy, _cz = local_box.center
@@ -269,6 +481,7 @@ def _layout_object_parts(
             location=local_loc,
             deform=deform_spec,
             pre_subdivide=pre_subdivide_ir,
+            shading=shading_ir,
         )
 
     ordered_nodes = [part_nodes_by_name[pname] for pname in ordered_names]
@@ -281,11 +494,13 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     model = resolved.model
     smap = resolved.source_map
     constants = get_constants()
+    material_presets = get_material_presets()
     positions_table = constants["positions"]
     sides_table = constants["sides"]
     def_mat = constants["default_material"]
     roughness = float(def_mat["roughness"])
     metallic = float(def_mat["metallic"])
+    enable_p1_defaults = _has_any_p1_features(resolved)
 
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
@@ -313,13 +528,15 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             part_bend_pivots,
             resolved.asset_infos,
             smap,
+            material_presets,
             roughness,
             metallic,
+            model.video.seed,
+            enable_p1_defaults,
         )
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
 
-    # Topological sort for on_top_of parents
     ordered_objs: list[str] = []
     visited_objs: set[str] = set()
 
@@ -383,9 +600,9 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             location=loc,
             deform={},
             pre_subdivide=None,
+            shading=None,
         )
 
-    # Emit flat node list in topological order (parents first): root then its parts
     flat_nodes: list[LayoutNode] = []
     node_locations: dict[str, tuple[float, float, float]] = {}
     node_pivots: dict[str, tuple[float, float, float] | None] = {}
@@ -399,7 +616,6 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             node_locations[pnode.id] = pnode.location
             node_pivots[pnode.id] = pnode.pivot
 
-    # Camera framing (Section 7.4)
     cam_const = constants["camera"]
     lens_mm = float(cam_const["lens_mm"])
     sensor_width_mm = float(cam_const["sensor_width_mm"])

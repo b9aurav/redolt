@@ -11,7 +11,16 @@ from .data import deg_to_rad, get_capabilities, get_constants, get_light_presets
 from .errors import Stage1Diagnostic, Stage1Error
 from .layout import LayoutResult
 from .resolve import ResolvedConfig
-from .schema.config_schema import LENGTH_S_RE, SIZE_WXH_RE, OutputObjectConfig, lookup_source_loc
+from .schema.config_schema import (
+    LENGTH_S_RE,
+    SIZE_WXH_RE,
+    ColorSkyConfig,
+    GlarePostConfig,
+    HdriSkyConfig,
+    NishitaSkyConfig,
+    OutputObjectConfig,
+    lookup_source_loc,
+)
 from .timeline import CompiledTrack
 
 
@@ -33,17 +42,6 @@ def emit_ir(
     supported_shapes = set(caps["primitive_shapes"])
     supported_formats = set(caps["output_formats"])
     supported_features = set(caps.get("features", []))
-
-    features: list[str] = []
-    for feat in features:
-        if feat not in supported_features:
-            diags.append(
-                Stage1Diagnostic(
-                    "E_UNSUPPORTED_BY_TARGET",
-                    f"Target '{target}' does not support feature '{feat}'",
-                    lookup_source_loc(smap, "<root>"),
-                )
-            )
 
     for node in layout.nodes:
         kind = node.geometry["kind"]
@@ -71,9 +69,11 @@ def emit_ir(
     if isinstance(model.output, OutputObjectConfig):
         out_path = model.output.path
         out_fmt = model.output.format
+        out_cm_cfg = model.output.color_management or model.scene.color_management
     else:
         out_path = model.output
         out_fmt = "mp4"
+        out_cm_cfg = model.scene.color_management
 
     if out_fmt not in supported_formats:
         diags.append(
@@ -83,6 +83,100 @@ def emit_ir(
                 lookup_source_loc(smap, "output"),
             )
         )
+
+    # Detect active IR 0.2.0 features (exact Section 20.1 feature vocabulary)
+    features_set: set[str] = set()
+    for node in layout.nodes:
+        if node.shading is not None:
+            features_set.add("shading_bevel")
+        if node.material is not None:
+            if any(node.material.get(k) is not None for k in ("emission", "transmission", "ior")):
+                features_set.add("material_pbr")
+            if node.material.get("roughness_variation") is not None:
+                features_set.add("material_noise")
+
+    # Environment & Sky (Section 22.4)
+    bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
+    sky_ir: dict[str, Any] | None = None
+    sky_cfg = model.scene.sky
+    if sky_cfg is not None:
+        sky_loc = lookup_source_loc(smap, "scene.sky")
+        if isinstance(sky_cfg, str):
+            if sky_cfg == "nishita":
+                features_set.add("sky_nishita")
+                sky_ir = {
+                    "type": "nishita",
+                    "sun_elevation_rad": 0.523599,
+                    "sun_rotation_rad": 0.0,
+                    "air": 1.0,
+                    "dust": 1.0,
+                }
+            else:
+                sky_rgba = parse_color_srgb_to_linear(sky_cfg, sky_loc)
+                sky_ir = {"type": "color", "color": sky_rgba}
+                bg_rgba = sky_rgba
+        elif isinstance(sky_cfg, ColorSkyConfig):
+            sky_rgba = parse_color_srgb_to_linear(sky_cfg.color, lookup_source_loc(smap, "scene.sky.color"))
+            sky_ir = {"type": "color", "color": sky_rgba}
+            bg_rgba = sky_rgba
+        elif isinstance(sky_cfg, NishitaSkyConfig):
+            features_set.add("sky_nishita")
+            sky_ir = {
+                "type": "nishita",
+                "sun_elevation_rad": deg_to_rad(sky_cfg.sun_elevation),
+                "sun_rotation_rad": deg_to_rad(sky_cfg.sun_rotation),
+                "air": float(sky_cfg.air),
+                "dust": float(sky_cfg.dust),
+            }
+        elif isinstance(sky_cfg, HdriSkyConfig):
+            assert resolved.hdri_asset_id is not None
+            features_set.add("sky_hdri")
+            sky_ir = {
+                "type": "hdri",
+                "asset_id": resolved.hdri_asset_id,
+                "rotation_rad": deg_to_rad(sky_cfg.rotation),
+                "strength": float(sky_cfg.strength),
+            }
+
+    cm_ir: dict[str, Any] | None = None
+    if out_cm_cfg is not None:
+        features_set.add("color_management")
+        cm_ir = {
+            "view_transform": out_cm_cfg.view_transform,
+            "look": out_cm_cfg.look,
+            "exposure": float(out_cm_cfg.exposure),
+        }
+
+    post_ir: dict[str, Any] | None = None
+    if model.post is not None and model.post.glare is not None:
+        features_set.add("post_glare")
+        g_cfg = model.post.glare
+        if isinstance(g_cfg, GlarePostConfig):
+            glare_entry = {
+                "type": g_cfg.type,
+                "threshold": float(g_cfg.threshold),
+                "strength": float(g_cfg.strength),
+                "size": int(g_cfg.size),
+            }
+        else:
+            glare_entry = {
+                "type": str(g_cfg),
+                "threshold": 1.0,
+                "strength": 0.5,
+                "size": 7,
+            }
+        post_ir = {"glare": glare_entry}
+
+    features = sorted(features_set)
+    for feat in features:
+        if feat not in supported_features:
+            diags.append(
+                Stage1Diagnostic(
+                    "E_UNSUPPORTED_BY_TARGET",
+                    f"Target '{target}' does not support feature '{feat}'",
+                    lookup_source_loc(smap, "<root>"),
+                )
+            )
 
     if diags:
         raise Stage1Error(diags)
@@ -108,7 +202,6 @@ def emit_ir(
         "rotation_euler": (deg_to_rad(rx), deg_to_rad(ry), deg_to_rad(rz)),
     }
 
-    bg_rgba = parse_color_srgb_to_linear(model.scene.background, lookup_source_loc(smap, "scene.background"))
     floor_ir: dict[str, Any] | None = None
     if model.scene.floor is not None:
         floor_rgba = parse_color_srgb_to_linear(
@@ -151,6 +244,7 @@ def emit_ir(
                 "pre_subdivide": n.pre_subdivide,
                 "geometry": n.geometry,
                 "material": n.material,
+                "shading": n.shading,
                 "deform": n.deform,
                 "transform": {
                     "location": n.location,
@@ -175,7 +269,9 @@ def emit_ir(
         "environment": {
             "floor": floor_ir,
             "background": bg_rgba,
+            "sky": sky_ir,
         },
+        "post": post_ir,
         "audio": [],
         "output": {
             "path": out_path,
@@ -194,6 +290,7 @@ def emit_ir(
                 "height": height,
                 "samples": final_samples,
             },
+            "color_management": cm_ir,
         },
     }
 

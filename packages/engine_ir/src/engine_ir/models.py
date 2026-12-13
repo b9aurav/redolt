@@ -150,10 +150,42 @@ GeometryIR = Annotated[
 ]
 
 
+class EmissionIR(StrictIRModel):
+    color: tuple[float, float, float]
+    strength: float = Field(default=1.0, ge=0.0)
+
+    @field_validator("color")
+    @classmethod
+    def _validate_rgb(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
+        if any(c < 0.0 or c > 1.0 for c in v):
+            raise ValueError("emission.color linear RGB components must be in [0.0, 1.0]")
+        return _round_vec3(v)
+
+    @field_validator("strength")
+    @classmethod
+    def _round_strength(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class RoughnessVariationIR(StrictIRModel):
+    amount: float = Field(..., ge=0.0, le=1.0)
+    scale: float = Field(default=5.0, gt=0.0)
+    seed: int = 0
+
+    @field_validator("amount", "scale")
+    @classmethod
+    def _round_vals(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 class MaterialIR(StrictIRModel):
     color: tuple[float, float, float, float]
     roughness: float = Field(default=0.5, ge=0.0, le=1.0)
     metallic: float = Field(default=0.0, ge=0.0, le=1.0)
+    emission: Optional[EmissionIR] = None
+    transmission: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    ior: Optional[float] = Field(default=None, ge=1.0, le=3.0)
+    roughness_variation: Optional[RoughnessVariationIR] = None
 
     @field_validator("color")
     @classmethod
@@ -166,6 +198,28 @@ class MaterialIR(StrictIRModel):
     @classmethod
     def _round_scalar(cls, v: float) -> float:
         return round_ir_float(v)
+
+    @field_validator("transmission", "ior")
+    @classmethod
+    def _round_opt_scalar(cls, v: Optional[float]) -> Optional[float]:
+        return round_ir_float(v) if v is not None else None
+
+
+class BevelIR(StrictIRModel):
+    width_m: float = Field(..., gt=0.0)
+    segments: int = Field(default=2, ge=1, le=8)
+    angle_limit_rad: float = Field(default=0.523599, gt=0.0, le=3.141593)
+    clamp_overlap: bool = True
+
+    @field_validator("width_m", "angle_limit_rad")
+    @classmethod
+    def _round_bevel_scalars(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class ShadingIR(StrictIRModel):
+    smooth: bool = False
+    bevel: Optional[BevelIR] = None
 
 
 class BendDeformIR(StrictIRModel):
@@ -222,6 +276,7 @@ class ObjectNodeIR(StrictIRModel):
     pre_subdivide: Optional[PreSubdivideIR] = None
     geometry: GeometryIR
     material: Optional[MaterialIR] = None
+    shading: Optional[ShadingIR] = None
     deform: DeformIR = Field(default_factory=DeformIR)
     transform: TransformIR = Field(default_factory=TransformIR)
 
@@ -321,9 +376,53 @@ class FloorIR(StrictIRModel):
         return round_ir_float(v)
 
 
+class ColorSkyIR(StrictIRModel):
+    type: Literal["color"] = "color"
+    color: tuple[float, float, float, float]
+
+    @field_validator("color")
+    @classmethod
+    def _round_sky_color(cls, v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+        if any(c < 0.0 or c > 1.0 for c in v):
+            raise ValueError("sky.color linear RGBA components must be in [0.0, 1.0]")
+        return _round_vec4(v)
+
+
+class NishitaSkyIR(StrictIRModel):
+    type: Literal["nishita"] = "nishita"
+    sun_elevation_rad: float = Field(default=0.523599, ge=-1.570796, le=1.570796)
+    sun_rotation_rad: float = 0.0
+    air: float = Field(default=1.0, ge=0.0, le=10.0)
+    dust: float = Field(default=1.0, ge=0.0, le=10.0)
+
+    @field_validator("sun_elevation_rad", "sun_rotation_rad", "air", "dust")
+    @classmethod
+    def _round_nishita_vals(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class HdriSkyIR(StrictIRModel):
+    type: Literal["hdri"] = "hdri"
+    asset_id: str = Field(..., pattern=ID_PATTERN)
+    rotation_rad: float = 0.0
+    strength: float = Field(default=1.0, ge=0.0)
+
+    @field_validator("rotation_rad", "strength")
+    @classmethod
+    def _round_hdri_vals(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+SkyIR = Annotated[
+    Union[ColorSkyIR, NishitaSkyIR, HdriSkyIR],
+    Field(discriminator="type"),
+]
+
+
 class EnvironmentIR(StrictIRModel):
     floor: Optional[FloorIR] = None
     background: tuple[float, float, float, float]
+    sky: Optional[SkyIR] = None
 
     @field_validator("background")
     @classmethod
@@ -338,6 +437,17 @@ class RenderProfileIR(StrictIRModel):
     samples: int = Field(..., ge=1)
 
 
+class ColorManagementIR(StrictIRModel):
+    view_transform: Literal["AgX", "Standard", "Filmic"] = "AgX"
+    look: str = Field(default="None", min_length=1)
+    exposure: float = Field(default=0.0, ge=-10.0, le=10.0)
+
+    @field_validator("exposure")
+    @classmethod
+    def _round_exposure(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 class OutputIR(StrictIRModel):
     path: str = Field(..., min_length=1)
     format: Literal["mp4", "png_sequence"]
@@ -345,6 +455,7 @@ class OutputIR(StrictIRModel):
     frame_end: int = Field(..., ge=0)
     preview: RenderProfileIR
     final: RenderProfileIR
+    color_management: Optional[ColorManagementIR] = None
 
     @field_validator("path")
     @classmethod
@@ -352,6 +463,22 @@ class OutputIR(StrictIRModel):
         if v.startswith("/") or v.startswith("./") or "\\" in v or ".." in v.split("/"):
             raise ValueError("output.path must be normalized relative path without leading './', '\\', or '..'")
         return v
+
+
+class GlarePostIR(StrictIRModel):
+    type: Literal["fog_glow", "bloom"] = "fog_glow"
+    threshold: float = Field(default=1.0, ge=0.0)
+    strength: float = Field(default=0.5, ge=0.0, le=1.0)
+    size: int = Field(default=7, ge=1, le=9)
+
+    @field_validator("threshold", "strength")
+    @classmethod
+    def _round_glare_vals(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class PostIR(StrictIRModel):
+    glare: Optional[GlarePostIR] = None
 
 
 class SceneIR(StrictIRModel):
@@ -368,6 +495,7 @@ class SceneIR(StrictIRModel):
     camera: CameraIR
     lights: list[LightIR] = Field(..., min_length=1)
     environment: EnvironmentIR
+    post: Optional[PostIR] = None
     audio: list[None] = Field(default_factory=list, max_length=0)
     output: OutputIR
 
@@ -385,6 +513,10 @@ class SceneIR(StrictIRModel):
                 raise ValueError(f"object '{obj.id}' references unknown parent '{obj.parent}'")
             if obj.geometry.kind == "asset" and obj.geometry.asset_id not in asset_ids:
                 raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
+
+        if self.environment.sky is not None and self.environment.sky.type == "hdri":
+            if self.environment.sky.asset_id not in asset_ids:
+                raise ValueError(f"environment.sky references unknown asset '{self.environment.sky.asset_id}'")
 
         for trk in self.tracks:
             if trk.target.object not in seen_ids:

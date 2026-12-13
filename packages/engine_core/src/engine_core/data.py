@@ -37,10 +37,14 @@ def get_light_presets() -> dict[str, Any]:
     return _load_package_json("light_presets.json")
 
 
+@lru_cache(maxsize=1)
+def get_material_presets() -> dict[str, Any]:
+    return _load_package_json("material_presets.json")
+
+
 @lru_cache(maxsize=4)
 def get_capabilities(target: str = "blender") -> dict[str, Any]:
     """Loads target capabilities from `<repo_root>/capabilities/<target>.json`."""
-    # Walk upward from this file to locate the workspace capabilities directory.
     here = Path(__file__).resolve()
     for parent in here.parents:
         cand = parent / "capabilities" / f"{target}.json"
@@ -57,7 +61,6 @@ def deg_to_rad(degrees: float) -> float:
 def round_half_up(value: float | Decimal | Fraction) -> int:
     """Rounds `value` to nearest integer using exact round-half-up semantics."""
     if isinstance(value, Fraction):
-        # Exact rational half-up: floor(n/d + 1/2) == (2*n + d) // (2*d)
         n, d = value.numerator, value.denominator
         return (2 * n + d) // (2 * d)
     dec = value if isinstance(value, Decimal) else Decimal(str(value))
