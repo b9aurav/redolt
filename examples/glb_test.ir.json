@@ -1,0 +1,338 @@
+{
+  "assets": [
+    {
+      "id": "benchmark_prop",
+      "path": "assets/benchmark_prop.glb",
+      "sha256": "fedc0b80e73cf3e1ac92621907c35c4e037916e80541ff3727c27228c96f1d09"
+    }
+  ],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      4.785352,
+      -4.785352,
+      2.373348
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.56
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.318547,
+      0.520996,
+      0.791298,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.215861,
+        0.215861,
+        0.215861,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.85,
+        0.7
+      ],
+      "energy": 3.0,
+      "preset": "morning",
+      "rotation_euler": [
+        0.9,
+        0.0,
+        0.6
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "pallet",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "glb_test.yaml",
+        "line": 11,
+        "yaml_path": "objects.pallet"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          1.8,
+          1.8,
+          0.12
+        ]
+      },
+      "id": "pallet.deck",
+      "material": {
+        "color": [
+          0.107023,
+          0.06301,
+          0.039546,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "pallet",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "glb_test.yaml",
+        "line": 14,
+        "yaml_path": "objects.pallet.parts.deck"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.06
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "pallet"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "cargo",
+      "material": null,
+      "parent": "pallet",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "glb_test.yaml",
+        "line": 15,
+        "yaml_path": "objects.cargo"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.12
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "asset_id": "benchmark_prop",
+        "kind": "asset"
+      },
+      "id": "cargo.crate",
+      "material": null,
+      "parent": "cargo",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "glb_test.yaml",
+        "line": 19,
+        "yaml_path": "objects.cargo.parts.crate"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.5
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 360,
+      "samples": 32,
+      "width": 640
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "glb_test.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 180,
+      "samples": 8,
+      "width": 320
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 303,
+  "source": {
+    "entry": "glb_test.yaml",
+    "sha256": "7f762e5cc3677396382995b3c47fe0dff087e72bf38b9a8ac55e5ab08c735aba"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 12,
+          "value": 0.12
+        },
+        {
+          "easing": "ease_in",
+          "frame": 36,
+          "value": 0.37
+        },
+        {
+          "easing": "linear",
+          "frame": 60,
+          "value": 0.12
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "glb_test.yaml",
+        "line": 22,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "cargo"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 12,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in",
+          "frame": 36,
+          "value": 3.141593
+        },
+        {
+          "easing": "linear",
+          "frame": 60,
+          "value": 6.283185
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "glb_test.yaml",
+        "line": 22,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "cargo"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 360,
+    "width": 640
+  }
+}

@@ -1,0 +1,33 @@
+video: {length: 3s, fps: 24, size: 640x360, quality: low, seed: 202}
+
+actions:
+  turntable:
+    params: [deg]
+    steps:
+      - {at: 0%, turn: 0}
+      - {at: 100%, turn: $deg, ease: ease_in_out}
+
+objects:
+  display_stage:
+    position: center
+    parts:
+      pedestal: {shape: cylinder, size: [1.6, 1.6, 0.25], color: "#232730"}
+      rim: {shape: cylinder, size: [1.66, 1.66, 0.04], elevation: 0.23, color: "#C5CBD6"}
+  hero_assembly:
+    on_top_of: display_stage
+    side: center
+    parts:
+      chassis: {shape: box, size: [0.7, 0.45, 0.22], color: "#363C48"}
+      column: {shape: cylinder, size: [0.18, 0.18, 0.42], attach_to: chassis.top, color: "#D4DAE3"}
+      cap: {shape: cone, size: [0.24, 0.24, 0.16], attach_to: column.top, color: "#D97724"}
+
+story:
+  - {object: hero_assembly, do: "turntable(180)", time: 0.25-2.75s}
+
+scene:
+  floor: {color: "#161920"}
+  background: "#0E1117"
+  light: studio
+
+camera: {view: three_quarter, shot: close, look_at: hero_assembly}
+output: pbr_showcase.mp4

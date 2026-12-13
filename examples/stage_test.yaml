@@ -1,0 +1,32 @@
+video: {length: 3s, fps: 24, size: 640x360, quality: low, seed: 101}
+
+actions:
+  hover:
+    params: [amp]
+    steps:
+      - {at: 0%, up: 0}
+      - {at: 50%, up: $amp, ease: ease_out}
+      - {at: 100%, up: 0, ease: ease_in}
+
+objects:
+  plinth:
+    position: center
+    parts:
+      base: {shape: box, size: [2.4, 1.6, 0.2], color: "#2D323B"}
+      riser: {shape: cylinder, size: [0.8, 0.8, 0.3], attach_to: base.top, color: "#434A56"}
+  beacon:
+    on_top_of: plinth
+    side: center
+    parts:
+      core: {shape: sphere, size: 0.35, color: "#E05A47"}
+
+story:
+  - {object: beacon, do: "hover(0.35)", time: 0.5-2.5s}
+
+scene:
+  floor: {color: "#1B1E24"}
+  background: "#12161F"
+  light: studio
+
+camera: {view: three_quarter, shot: medium, look_at: plinth}
+output: stage_test.mp4

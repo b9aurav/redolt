@@ -1,0 +1,30 @@
+video: {length: 3s, fps: 24, size: 640x360, quality: low, seed: 303}
+
+actions:
+  inspect_spin:
+    steps:
+      - {at: 0%, turn: 0, up: 0}
+      - {at: 50%, turn: 180, up: 0.25, ease: ease_out}
+      - {at: 100%, turn: 360, up: 0, ease: ease_in}
+
+objects:
+  pallet:
+    position: center
+    parts:
+      deck: {shape: box, size: [1.8, 1.8, 0.12], color: "#5C4738"}
+  cargo:
+    on_top_of: pallet
+    side: center
+    parts:
+      crate: {asset: assets/benchmark_prop.glb}
+
+story:
+  - {object: cargo, do: inspect_spin, time: 0.5-2.5s}
+
+scene:
+  floor: {color: gray}
+  background: soft_blue
+  light: morning
+
+camera: {view: three_quarter, shot: medium, look_at: pallet}
+output: glb_test.mp4

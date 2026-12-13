@@ -1,0 +1,375 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      5.174219,
+      -5.174219,
+      2.385704
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.425
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.006049,
+      0.008023,
+      0.013702,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.01096,
+        0.012983,
+        0.017642,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "plinth",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "stage_test.yaml",
+        "line": 12,
+        "yaml_path": "objects.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          2.4,
+          1.6,
+          0.2
+        ]
+      },
+      "id": "plinth.base",
+      "material": {
+        "color": [
+          0.026241,
+          0.031896,
+          0.043735,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "stage_test.yaml",
+        "line": 15,
+        "yaml_path": "objects.plinth.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.1
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "plinth.base"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.8,
+          0.8,
+          0.3
+        ]
+      },
+      "id": "plinth.riser",
+      "material": {
+        "color": [
+          0.056128,
+          0.068478,
+          0.093059,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "plinth.base",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "stage_test.yaml",
+        "line": 16,
+        "yaml_path": "objects.plinth.parts.riser"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.25
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "plinth"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "beacon",
+      "material": null,
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "stage_test.yaml",
+        "line": 17,
+        "yaml_path": "objects.beacon"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.5
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "sphere",
+        "size": [
+          0.35,
+          0.35,
+          0.35
+        ]
+      },
+      "id": "beacon.core",
+      "material": {
+        "color": [
+          0.745404,
+          0.102242,
+          0.06301,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "beacon",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "stage_test.yaml",
+        "line": 21,
+        "yaml_path": "objects.beacon.parts.core"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.175
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 360,
+      "samples": 32,
+      "width": 640
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "stage_test.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 180,
+      "samples": 8,
+      "width": 320
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 101,
+  "source": {
+    "entry": "stage_test.yaml",
+    "sha256": "fb228dd3cbc15a673d492d12eb7d09d22a710c3aff1bb90428e3750bf52f09d5"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 12,
+          "value": 0.5
+        },
+        {
+          "easing": "ease_in",
+          "frame": 36,
+          "value": 0.85
+        },
+        {
+          "easing": "linear",
+          "frame": 60,
+          "value": 0.5
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "stage_test.yaml",
+        "line": 24,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "beacon"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 360,
+    "width": 640
+  }
+}

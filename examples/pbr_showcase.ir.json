@@ -1,0 +1,482 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "lens_mm": 50.0,
+    "location": [
+      1.191751,
+      -1.191751,
+      1.121599
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.67
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.004391,
+      0.005605,
+      0.008568,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.008023,
+        0.009721,
+        0.014444,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "ir_version": "0.1.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "display_stage",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "pbr_showcase.yaml",
+        "line": 11,
+        "yaml_path": "objects.display_stage"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          1.6,
+          1.6,
+          0.25
+        ]
+      },
+      "id": "display_stage.pedestal",
+      "material": {
+        "color": [
+          0.016807,
+          0.020289,
+          0.029557,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "display_stage",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 14,
+        "yaml_path": "objects.display_stage.parts.pedestal"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.125
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          1.66,
+          1.66,
+          0.04
+        ]
+      },
+      "id": "display_stage.rim",
+      "material": {
+        "color": [
+          0.55834,
+          0.597202,
+          0.672443,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "display_stage",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 15,
+        "yaml_path": "objects.display_stage.parts.rim"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.25
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "display_stage"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "hero_assembly",
+      "material": null,
+      "parent": "display_stage",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "pbr_showcase.yaml",
+        "line": 16,
+        "yaml_path": "objects.hero_assembly"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.27
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.7,
+          0.45,
+          0.22
+        ]
+      },
+      "id": "hero_assembly.chassis",
+      "material": {
+        "color": [
+          0.036889,
+          0.045186,
+          0.064803,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "hero_assembly",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.hero_assembly.parts.chassis"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.11
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "hero_assembly.chassis"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.18,
+          0.18,
+          0.42
+        ]
+      },
+      "id": "hero_assembly.column",
+      "material": {
+        "color": [
+          0.658375,
+          0.701102,
+          0.768151,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "hero_assembly.chassis",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 21,
+        "yaml_path": "objects.hero_assembly.parts.column"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.32
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "hero_assembly.column"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cone",
+        "size": [
+          0.24,
+          0.24,
+          0.16
+        ]
+      },
+      "id": "hero_assembly.cap",
+      "material": {
+        "color": [
+          0.693872,
+          0.184475,
+          0.017642,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "hero_assembly.column",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 7,
+        "file": "pbr_showcase.yaml",
+        "line": 22,
+        "yaml_path": "objects.hero_assembly.parts.cap"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.29
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 360,
+      "samples": 32,
+      "width": 640
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "pbr_showcase.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 180,
+      "samples": 8,
+      "width": 320
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 202,
+  "source": {
+    "entry": "pbr_showcase.yaml",
+    "sha256": "7468c02ad22614b41203fb0208b8367dec8d12119519d9efe576ffd95fe547fd"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 6,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 66,
+          "value": 3.141593
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "pbr_showcase.yaml",
+        "line": 25,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "hero_assembly"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 360,
+    "width": 640
+  }
+}

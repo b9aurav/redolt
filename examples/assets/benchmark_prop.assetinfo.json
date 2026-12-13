@@ -1,0 +1,64 @@
+{
+  "anchors": {
+    "back_edge": [
+      0.0,
+      0.5,
+      0.0
+    ],
+    "bottom": [
+      0.0,
+      0.0,
+      -0.5
+    ],
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "front_edge": [
+      0.0,
+      -0.5,
+      0.0
+    ],
+    "left_edge": [
+      -0.5,
+      0.0,
+      0.0
+    ],
+    "right_edge": [
+      0.5,
+      0.0,
+      0.0
+    ],
+    "top": [
+      0.0,
+      0.0,
+      0.5
+    ]
+  },
+  "asset_id": "benchmark_prop",
+  "bbox": {
+    "max": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "min": [
+      -0.5,
+      -0.5,
+      -0.5
+    ]
+  },
+  "blender_version": "5.2.0",
+  "bones": [],
+  "materials": [],
+  "segments": {
+    "x": 2,
+    "y": 2,
+    "z": 2
+  },
+  "sha256": "fedc0b80e73cf3e1ac92621907c35c4e037916e80541ff3727c27228c96f1d09",
+  "shape_keys": [],
+  "source": "benchmark_prop.glb",
+  "triangles": 12
+}
