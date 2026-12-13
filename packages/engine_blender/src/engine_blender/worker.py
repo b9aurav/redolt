@@ -12,7 +12,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from engine_blender.build.errors import EngineBlenderError
-from engine_blender.build.render import configure_render_format, render_scene, resolve_output_target
+from engine_blender.build.render import configure_render_format, emit_progress, render_scene, resolve_output_target
 from engine_blender.build.scene_setup import build_scene_from_ir, validate_ir_envelope
 from engine_blender.compat import check_blender_version
 
@@ -77,6 +77,7 @@ def main() -> int:
 
     project_root = os.path.abspath(args.root) if args.root else os.path.dirname(os.path.abspath(args.ir))
     try:
+        emit_progress("build", message="Building scene in Blender...")
         built = build_scene_from_ir(ir, project_root=project_root, greybox=bool(args.greybox))
         scene = built["scene"]
 

@@ -7,16 +7,18 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import time
 
 from engine_ir.branding import BRAND, env
 from engine_ir.migrate import IRMigrationError, migrate_ir_file
 
 from .compile import compile_file
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
-from .executor import format_executor_error, run_blender_executor, validate_frames_slice
+from .executor import find_blender_executable, format_executor_error, run_blender_executor, validate_frames_slice
 from .lock import verify_layout_lock, write_layout_lock
+from .ui import ProgressDisplay as _ProgressDisplay, Theme, print_kv_block, print_warnings
 from .views import build_contact_sheet, parse_views_arg, render_diagnostic_views
-import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
@@ -97,13 +99,13 @@ def _handle_assets_add(args: argparse.Namespace) -> int:
         print(err.to_json() if args.json else str(err), file=sys.stderr)
         return 1
 
-    blender_bin = args.blender_bin or env("BLENDER_BIN")
+    blender_bin = args.blender_bin or find_blender_executable()
     if not blender_bin:
         err = Stage1Error(
             [
                 Stage1Diagnostic(
                     "E_SCHEMA",
-                    "Blender binary not configured; set <PREFIX>_BLENDER_BIN or pass --blender-bin",
+                    f"Blender binary not found on PATH; set {BRAND.env_prefix}_BLENDER_BIN or pass --blender-bin",
                     loc,
                 )
             ]
@@ -112,8 +114,11 @@ def _handle_assets_add(args: argparse.Namespace) -> int:
         return 1
 
     sidecar_path = asset_path.with_suffix(".assetinfo.json")
+    progress = _ProgressDisplay("assets add", enabled=not args.json)
+    progress.status(f"inspecting {asset_path.name} in Blender...")
     cmd = [blender_bin, "--factory-startup", "-b", "-P", str(INSPECT_ASSET_SCRIPT), "--", str(asset_path)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
+    elapsed_s = progress.finish()
     if proc.returncode != 0 or not sidecar_path.is_file():
         err_payload = {
             "code": "X_ASSET_IMPORT_FAILED",
@@ -127,9 +132,21 @@ def _handle_assets_add(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"status": "ok", "asset": str(asset_path), "sidecar": str(sidecar_path)}, sort_keys=True))
     else:
-        print(f"Wrote sidecar -> {sidecar_path}")
+        rows = [("sidecar", str(sidecar_path)), ("elapsed", f"{elapsed_s:.2f}s")]
+        try:
+            info = json.loads(sidecar_path.read_text(encoding="utf-8"))
+            bmin, bmax = info["bbox"]["min"], info["bbox"]["max"]
+            dims = f"{bmax[0] - bmin[0]:.2f}m x {bmax[1] - bmin[1]:.2f}m x {bmax[2] - bmin[2]:.2f}m"
+            rows.insert(1, ("bounds", dims))
+            if "triangles" in info:
+                rows.insert(2, ("triangles", f"{int(info['triangles']):,}"))
+            clips = info.get("clips") or []
+            if clips:
+                rows.insert(3, ("clips", ", ".join(c["name"] for c in clips)))
+        except Exception:
+            pass
+        print_kv_block(f"Inspected asset {asset_path.name}", rows)
     return 0
-
 
 
 STARTER_VIDEO_YAML = """video: {length: 3s, fps: 24, size: 1280x720, quality: low, seed: 1}
@@ -194,7 +211,14 @@ def _handle_init(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"status": "ok", "directory": str(target_dir), "config": str(video_yaml)}, sort_keys=True))
     else:
-        print(f"Initialized starter project -> {video_yaml}")
+        print_kv_block(
+            f"Initialized starter project in {target_dir}",
+            [
+                ("config", str(video_yaml)),
+                ("assets", str(assets_dir)),
+                ("next", f"{BRAND.cli_command} check video.yaml && {BRAND.cli_command} preview video.yaml"),
+            ],
+        )
     return 0
 
 
@@ -235,10 +259,13 @@ def _handle_frame_strip(args: argparse.Namespace) -> int:
     else:
         sheet_out = project_root / f"{cfg_path.stem}_strip.png"
 
+    progress = _ProgressDisplay("frame-strip", enabled=not args.json)
     with tempfile.TemporaryDirectory(prefix="engine_strip_") as tmp_dir:
         tmp_base = Path(tmp_dir)
         pairs: list[tuple[str, Path]] = []
-        for fr in sample_frames:
+        total_n = len(sample_frames)
+        for idx, fr in enumerate(sample_frames, start=1):
+            progress.step(idx - 1, total_n, detail=f"rendering frame {fr}")
             stage_dir = tmp_base / f"f_{fr:06d}"
             rc, err_payload, _, _ = run_blender_executor(
                 compiled.ir_json,
@@ -249,28 +276,40 @@ def _handle_frame_strip(args: argparse.Namespace) -> int:
                 greybox=bool(args.greybox),
             )
             if rc != 0:
+                progress.finish()
                 assert err_payload is not None
                 print(format_executor_error(err_payload, as_json=args.json), file=sys.stderr)
                 return 3
             matches = sorted(stage_dir.rglob(f"frame_{fr:06d}.png"))
             if len(matches) != 1:
+                progress.finish()
                 err_p = {"code": "X_BUILD_FAILED", "message": f"Missing rendered frame {fr}", "src": None, "hint": None}
                 print(format_executor_error(err_p, as_json=args.json), file=sys.stderr)
                 return 3
             pairs.append((f"frame {fr}", matches[0]))
+            progress.step(idx, total_n, detail=f"frame {fr} done")
 
         build_contact_sheet(pairs, sheet_out)
 
+    elapsed_s = progress.finish()
     if args.json:
         print(json.dumps({"status": "ok", "frames": sample_frames, "strip": str(sheet_out)}, sort_keys=True))
     else:
-        print(f"Rendered frame strip ({len(sample_frames)} frames) -> {sheet_out}")
+        print_kv_block(
+            f"Rendered frame strip ({len(sample_frames)} frames)",
+            [
+                ("output", str(sheet_out)),
+                ("frames", ", ".join(str(f) for f in sample_frames)),
+                ("elapsed", f"{elapsed_s:.1f}s"),
+            ],
+        )
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    t0 = time.monotonic()
 
     if args.command == "init":
         return _handle_init(args)
@@ -304,7 +343,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps({"status": "ok", "ir": str(written), "ir_version": migrated["ir_version"]}, sort_keys=True))
         else:
-            print(f"Migrated IR -> {written} ({migrated['ir_version']})")
+            print_kv_block(
+                f"Migrated IR -> {written}",
+                [
+                    ("ir_version", str(migrated["ir_version"])),
+                    ("elapsed", f"{time.monotonic() - t0:.2f}s"),
+                ],
+            )
         return 0
 
     cfg_path = Path(args.config)
@@ -359,6 +404,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "preview" and (args.views is not None or args.contact_sheet):
             views_list = parse_views_arg(args.views)
             out_dir = Path(args.out).resolve() if args.out else project_root
+            progress = _ProgressDisplay("views", enabled=not args.json)
+            progress.status(f"rendering {len(views_list)} diagnostic view(s)...")
             rc, err_human, payload = render_diagnostic_views(
                 cfg_path,
                 project_root=project_root,
@@ -369,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
                 greybox=bool(args.greybox),
                 contact_sheet=bool(args.contact_sheet),
             )
+            elapsed_s = progress.finish()
             if rc != 0:
                 if args.json:
                     print(json.dumps(payload, sort_keys=True), file=sys.stderr)
@@ -378,10 +426,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.json:
                 print(json.dumps(payload, sort_keys=True))
             else:
-                if "contact_sheet" in payload:
-                    print(f"Rendered views ({', '.join(views_list)}) -> {payload['contact_sheet']}")
-                else:
-                    print(f"Rendered views ({', '.join(views_list)}) -> {out_dir / 'views'}")
+                target_out = payload["contact_sheet"] if "contact_sheet" in payload else str(out_dir / "views")
+                print_kv_block(
+                    f"Rendered views ({', '.join(views_list)})",
+                    [("output", str(target_out)), ("elapsed", f"{elapsed_s:.1f}s")],
+                )
             return 0
 
         result = compile_file(cfg_path, project_root=project_root)
@@ -391,9 +440,16 @@ def main(argv: list[str] | None = None) -> int:
                 lock_out = Path(args.write_lock)
                 lock_payload = write_layout_lock(result.ir, lock_out, lock_tracks=bool(args.lock_tracks))
                 if not args.json:
-                    for warn in result.warnings:
-                        print(warn.format_human(), file=sys.stderr)
-                    print(f"Wrote layout lock -> {lock_out}")
+                    print_warnings(result.warnings)
+                    print_kv_block(
+                        f"Check passed & wrote layout lock",
+                        [
+                            ("config", str(cfg_path)),
+                            ("lock", str(lock_out)),
+                            ("digest", str(lock_payload["digest"])[:16] + "..."),
+                            ("elapsed", f"{time.monotonic() - t0:.2f}s"),
+                        ],
+                    )
                 else:
                     print(
                         json.dumps(
@@ -435,7 +491,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(exc.to_json(), file=sys.stderr)
         else:
-            print(str(exc), file=sys.stderr)
+            t_err = Theme(sys.stderr)
+            print(f"{t_err.badge_err('CHECK FAILED')}\n{exc}", file=sys.stderr)
         return 1
     except Exception as exc:  # pragma: no cover
         if args.json:
@@ -448,8 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if not args.json:
-        for warn in result.warnings:
-            print(warn.format_human(), file=sys.stderr)
+        print_warnings(result.warnings)
 
     if args.command == "check":
         if args.json:
@@ -463,6 +519,19 @@ def main(argv: list[str] | None = None) -> int:
                     sort_keys=True,
                 )
             )
+        else:
+            ir = result.ir
+            total_frames = (ir.output.frame_end - ir.output.frame_start) + 1
+            rows = [
+                ("config", str(cfg_path)),
+                ("ir_version", ir.ir_version),
+                ("scene", f"{len(ir.objects)} nodes, {len(ir.tracks)} tracks, {total_frames} frames @ {ir.video.fps}fps"),
+                ("features", ", ".join(ir.features) if ir.features else "core"),
+            ]
+            if result.triangle_totals.get("scene_triangles", 0) > 0:
+                rows.append(("triangles", f"{int(result.triangle_totals['scene_triangles']):,}"))
+            rows.append(("elapsed", f"{time.monotonic() - t0:.2f}s"))
+            print_kv_block("Check passed", rows)
         return 0
 
     if args.command == "compile":
@@ -480,13 +549,23 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         else:
-            print(f"Wrote {out_path}")
+            ir = result.ir
+            print_kv_block(
+                f"Compiled -> {out_path}",
+                [
+                    ("ir_version", ir.ir_version),
+                    ("scene", f"{len(ir.objects)} nodes, {len(ir.tracks)} tracks"),
+                    ("features", ", ".join(ir.features) if ir.features else "core"),
+                    ("elapsed", f"{time.monotonic() - t0:.2f}s"),
+                ],
+            )
         return 0
 
     mode = "preview" if args.command == "preview" else "final"
     out_dir = Path(args.out).resolve() if args.out else project_root
     ir_save = Path(args.ir).resolve() if args.ir else None
 
+    progress = _ProgressDisplay(f"{mode}", enabled=not args.json)
     rc, err_payload, _stdout, _stderr = run_blender_executor(
         result.ir_json,
         mode=mode,
@@ -496,7 +575,9 @@ def main(argv: list[str] | None = None) -> int:
         greybox=bool(args.greybox),
         resume=bool(args.resume),
         ir_save_path=ir_save,
+        on_progress=progress.on_event if not args.json else None,
     )
+    elapsed_s = progress.finish()
     if rc != 0:
         assert err_payload is not None
         print(format_executor_error(err_payload, as_json=args.json), file=sys.stderr)
@@ -515,13 +596,21 @@ def main(argv: list[str] | None = None) -> int:
                     "status": "ok",
                     "mode": mode,
                     "output": str(rendered_target),
+                    "elapsed_s": round(elapsed_s, 3),
                     "warnings": [w.to_dict() for w in result.warnings],
                 },
                 sort_keys=True,
             )
         )
     else:
-        print(f"Rendered ({mode}) -> {rendered_target}")
+        prof = result.ir.output.preview if mode == "preview" else result.ir.output.final
+        print_kv_block(
+            f"Rendered ({mode}) -> {rendered_target}",
+            [
+                ("resolution", f"{prof.width}x{prof.height} ({prof.samples} samples)"),
+                ("elapsed", f"{elapsed_s:.1f}s"),
+            ],
+        )
     return 0
 
 

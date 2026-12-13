@@ -7,11 +7,15 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from typing import Any
+import threading
+from typing import Any, Callable
 
 from engine_ir.branding import env
 
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
+
+ProgressCallback = Callable[[dict[str, Any]], None]
+_ORIG_SUBPROCESS_RUN = subprocess.run
 
 
 def find_blender_executable() -> str | None:
@@ -73,6 +77,17 @@ def parse_engine_error(stderr: str) -> dict[str, Any] | None:
     return None
 
 
+def parse_progress_line(line: str) -> dict[str, Any] | None:
+    """Parses a single `ENGINE_PROGRESS {...}` line from Stage 2 stdout."""
+    if not line.startswith("ENGINE_PROGRESS "):
+        return None
+    try:
+        data = json.loads(line[len("ENGINE_PROGRESS ") :])
+        return data if isinstance(data, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
 def format_executor_error(payload: dict[str, Any], as_json: bool = False) -> str:
     """Formats a Stage 2 `ENGINE_ERROR` payload with its original YAML line or JSON."""
     if as_json:
@@ -102,6 +117,7 @@ def run_blender_executor(
     greybox: bool = False,
     resume: bool = False,
     ir_save_path: Path | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
     """Invokes Stage 2 `worker.py` in a headless Blender subprocess (list args only)."""
     blender_bin = find_blender_executable()
@@ -126,12 +142,16 @@ def run_blender_executor(
     if ir_save_path is not None:
         ir_save_path.parent.mkdir(parents=True, exist_ok=True)
         ir_save_path.write_text(ir_json, encoding="utf-8", newline="\n")
-        return _exec_worker(blender_bin, worker_path, ir_save_path, mode, out_dir, project_root, frames, greybox, resume)
+        return _exec_worker(
+            blender_bin, worker_path, ir_save_path, mode, out_dir, project_root, frames, greybox, resume, on_progress
+        )
 
     with tempfile.TemporaryDirectory(prefix="engine_ir_") as tmp_dir:
         tmp_ir = Path(tmp_dir) / "scene_ir.json"
         tmp_ir.write_text(ir_json, encoding="utf-8", newline="\n")
-        return _exec_worker(blender_bin, worker_path, tmp_ir, mode, out_dir, project_root, frames, greybox, resume)
+        return _exec_worker(
+            blender_bin, worker_path, tmp_ir, mode, out_dir, project_root, frames, greybox, resume, on_progress
+        )
 
 
 def _exec_worker(
@@ -144,6 +164,7 @@ def _exec_worker(
     frames: str | None,
     greybox: bool = False,
     resume: bool = False,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
     cmd: list[str] = [
         blender_bin,
@@ -168,17 +189,60 @@ def _exec_worker(
     if resume:
         cmd.append("--resume")
 
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode == 0:
-        return 0, None, proc.stdout, proc.stderr
+    if on_progress is None or subprocess.run is not _ORIG_SUBPROCESS_RUN:
+        proc_res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        stdout_str = proc_res.stdout or ""
+        stderr_str = proc_res.stderr or ""
+        if on_progress is not None:
+            for line in stdout_str.splitlines():
+                evt = parse_progress_line(line)
+                if evt is not None:
+                    on_progress(evt)
+        returncode = proc_res.returncode
+    else:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
 
-    err_payload = parse_engine_error(proc.stderr)
+        stderr_chunks: list[str] = []
+
+        def _drain_stderr() -> None:
+            assert proc.stderr is not None
+            for line in proc.stderr:
+                stderr_chunks.append(line)
+
+        t_err = threading.Thread(target=_drain_stderr, daemon=True)
+        t_err.start()
+
+        stdout_chunks: list[str] = []
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            stdout_chunks.append(line)
+            evt = parse_progress_line(line)
+            if evt is not None:
+                on_progress(evt)
+
+        proc.wait()
+        t_err.join()
+
+        stdout_str = "".join(stdout_chunks)
+        stderr_str = "".join(stderr_chunks)
+        returncode = proc.returncode
+
+    if returncode == 0:
+        return 0, None, stdout_str, stderr_str
+
+    err_payload = parse_engine_error(stderr_str)
     if err_payload is None:
-        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-1:] or ["unknown Blender failure"]
+        tail = (stderr_str or stdout_str or "").strip().splitlines()[-1:] or ["unknown Blender failure"]
         err_payload = {
             "code": "X_BUILD_FAILED",
-            "message": f"Blender exited with code {proc.returncode}: {tail[0]}",
+            "message": f"Blender exited with code {returncode}: {tail[0]}",
             "src": None,
             "hint": None,
         }
-    return 3, err_payload, proc.stdout, proc.stderr
+    return 3, err_payload, stdout_str, stderr_str
