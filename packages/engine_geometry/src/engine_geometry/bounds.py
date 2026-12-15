@@ -9,6 +9,7 @@ from .loft import bounds_loft
 from .modifiers import bounds_with_modifiers
 from .revolve import bounds_revolve
 from .rounded_box import bounds_rounded_box
+from .sdf import bounds_sdf
 from .tube import bounds_tube
 from .types import Bounds, GeometryError
 
@@ -62,6 +63,13 @@ def compute_bounds(op: str, args: dict, modifiers: dict[str, Any] | None = None)
         base = bounds_loft(
             args["sections"],
             twist_deg=float(args.get("twist_deg", 0.0)),
+        )
+    elif op == "sdf":
+        base = bounds_sdf(
+            args["shapes"],
+            blend=float(args.get("blend", 0.02)),
+            grid=args.get("grid"),
+            subtract=args.get("subtract"),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

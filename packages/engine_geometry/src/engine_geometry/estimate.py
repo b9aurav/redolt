@@ -8,6 +8,7 @@ from .extrude import estimate_extrude_triangles
 from .loft import estimate_loft_triangles
 from .revolve import estimate_revolve_triangles
 from .rounded_box import estimate_rounded_box_triangles
+from .sdf import estimate_sdf_triangles
 from .tube import estimate_tube_triangles
 from .types import GeometryError
 
@@ -65,6 +66,13 @@ def estimate_triangles(op: str, args: dict, modifiers: dict[str, Any] | None = N
         count = estimate_loft_triangles(
             args["sections"],
             twist_deg=float(args.get("twist_deg", 0.0)),
+        )
+    elif op == "sdf":
+        count = estimate_sdf_triangles(
+            args["shapes"],
+            blend=float(args.get("blend", 0.02)),
+            grid=args.get("grid"),
+            subtract=args.get("subtract"),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

@@ -12,11 +12,12 @@ from .loft import build_loft
 from .modifiers import apply_array, apply_mirror, apply_modifiers, apply_orient, apply_rotate_deg
 from .revolve import build_revolve
 from .rounded_box import build_rounded_box
+from .sdf import build_sdf
 from .tube import build_tube
 from .types import Bounds, GeometryError, MeshData
 from .verify import verify_mesh
 
-KERNEL_VERSION = "0.2.0"
+KERNEL_VERSION = "0.3.0"
 
 
 def build_mesh(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> MeshData:
@@ -79,6 +80,14 @@ def build_mesh(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> 
         mesh = build_loft(
             args["sections"],
             twist_deg=float(args.get("twist_deg", 0.0)),
+            crease_deg=crease_deg,
+        )
+    elif op == "sdf":
+        mesh = build_sdf(
+            args["shapes"],
+            blend=float(args.get("blend", 0.02)),
+            grid=args.get("grid"),
+            subtract=args.get("subtract"),
             crease_deg=crease_deg,
         )
     else:
