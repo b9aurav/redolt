@@ -15,6 +15,7 @@ from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .resolve import ResolvedConfig
 from .schema.config_schema import (
     BevelConfig,
+    BumpConfig,
     CameraConfig,
     EmissionConfig,
     PartConfig,
@@ -236,6 +237,44 @@ def _default_segments(shape: str) -> int:
     return 32
 
 
+_PBR2_SCALAR_FIELDS: tuple[str, ...] = (
+    "anisotropy",
+    "anisotropy_rotation",
+    "clearcoat",
+    "clearcoat_roughness",
+    "sheen",
+    "subsurface",
+)
+
+_MATERIAL_ATTRS: tuple[str, ...] = (
+    "material",
+    "color",
+    "roughness",
+    "metallic",
+    "emission",
+    "transmission",
+    "ior",
+    "roughness_variation",
+    *_PBR2_SCALAR_FIELDS,
+    "bump",
+)
+
+
+_P1_PART_ATTRS: tuple[str, ...] = (
+    "material",
+    "roughness",
+    "metallic",
+    "emission",
+    "transmission",
+    "ior",
+    "roughness_variation",
+    *_PBR2_SCALAR_FIELDS,
+    "bump",
+    "smooth",
+    "bevel",
+)
+
+
 def _has_any_p1_features(resolved: ResolvedConfig) -> bool:
     """Returns True if the config uses any IR 0.2.0 look-dev features."""
     model = resolved.model
@@ -247,22 +286,39 @@ def _has_any_p1_features(resolved: ResolvedConfig) -> bool:
         return True
     for obj in model.objects.values():
         for part in obj.parts.values():
-            if any(
-                getattr(part, attr) is not None
-                for attr in (
-                    "material",
-                    "roughness",
-                    "metallic",
-                    "emission",
-                    "transmission",
-                    "ior",
-                    "roughness_variation",
-                    "smooth",
-                    "bevel",
-                )
-            ):
+            if any(getattr(part, attr) is not None for attr in _P1_PART_ATTRS):
                 return True
     return False
+
+
+def _resolve_noise_block(
+    part_val: Any,
+    preset_val: Any,
+    primary_key: str,
+    default_scale: float,
+    derived_seed: int,
+) -> dict[str, Any] | None:
+    """Resolves seeded noise parameters (`roughness_variation` or `bump`) from part or preset."""
+    if part_val is not None:
+        if hasattr(part_val, primary_key):
+            seed = part_val.seed if part_val.seed is not None else derived_seed
+            return {
+                primary_key: float(getattr(part_val, primary_key)),
+                "scale": float(part_val.scale),
+                "seed": int(seed),
+            }
+        return {
+            primary_key: float(part_val),
+            "scale": default_scale,
+            "seed": int(derived_seed),
+        }
+    if isinstance(preset_val, dict):
+        return {
+            primary_key: float(preset_val[primary_key]),
+            "scale": float(preset_val.get("scale", default_scale)),
+            "seed": int(derived_seed),
+        }
+    return None
 
 
 def _resolve_part_material(
@@ -317,28 +373,20 @@ def _resolve_part_material(
         emission_ir = {"color": em_rgb, "strength": float(pem.get("strength", 1.0))}
 
     derived_seed = derive_roughness_noise_seed(scene_seed, node_id)
-    rv_ir: dict[str, Any] | None = None
-    if part.roughness_variation is not None:
-        if isinstance(part.roughness_variation, RoughnessVariationConfig):
-            rv_seed = part.roughness_variation.seed if part.roughness_variation.seed is not None else derived_seed
-            rv_ir = {
-                "amount": float(part.roughness_variation.amount),
-                "scale": float(part.roughness_variation.scale),
-                "seed": int(rv_seed),
-            }
-        else:
-            rv_ir = {
-                "amount": float(part.roughness_variation),
-                "scale": 5.0,
-                "seed": int(derived_seed),
-            }
-    elif preset_spec.get("roughness_variation") is not None:
-        prv = preset_spec["roughness_variation"]
-        rv_ir = {
-            "amount": float(prv["amount"]),
-            "scale": float(prv.get("scale", 5.0)),
-            "seed": int(derived_seed),
-        }
+    rv_ir = _resolve_noise_block(
+        part.roughness_variation,
+        preset_spec.get("roughness_variation"),
+        "amount",
+        5.0,
+        derived_seed,
+    )
+    bump_ir = _resolve_noise_block(
+        part.bump,
+        preset_spec.get("bump"),
+        "strength",
+        10.0,
+        derived_seed,
+    )
 
     mat_out: dict[str, Any] = {
         "color": rgba,
@@ -353,6 +401,14 @@ def _resolve_part_material(
         mat_out["ior"] = ior
     if rv_ir is not None:
         mat_out["roughness_variation"] = rv_ir
+    for field_name in _PBR2_SCALAR_FIELDS:
+        val = getattr(part, field_name)
+        if val is not None:
+            mat_out[field_name] = float(val)
+        elif preset_spec.get(field_name) is not None:
+            mat_out[field_name] = float(preset_spec[field_name])
+    if bump_ir is not None:
+        mat_out["bump"] = bump_ir
     return mat_out
 
 
@@ -415,6 +471,7 @@ def _layout_object_parts(
     default_metallic: float,
     scene_seed: int,
     enable_p1_defaults: bool,
+    decal_asset_ids: dict[str, str] | None = None,
     custom_anchors: dict[str, tuple[float, float, float]] | None = None,
 ) -> tuple[list[LayoutNode], AABB, dict[str, AABB]]:
     """Computes local transforms, rest scales, and object-frame AABBs for all parts of one object."""
@@ -449,7 +506,25 @@ def _layout_object_parts(
         part_rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
         is_recipe = part.recipe is not None
 
-        if part.recipe is not None:
+        if part.recipe is not None and part.recipe.get("kind") == "decal":
+            bmin = part.recipe["bounds"]["min"]
+            bmax = part.recipe["bounds"]["max"]
+            local_box = AABB(
+                (float(bmin[0]), float(bmin[1]), float(bmin[2])),
+                (float(bmax[0]), float(bmax[1]), float(bmax[2])),
+            )
+            geometry_ir = {
+                "kind": "decal",
+                "asset_id": (decal_asset_ids or {})[part_key],
+                "size": tuple(float(v) for v in part.recipe["size"]),
+                "facing": part.recipe["facing"],
+                "emission_strength": float(part.recipe["emission_strength"]),
+                "roughness": float(part.recipe["roughness"]),
+            }
+            material_ir = None
+            shading_ir = None
+            pre_subdivide_ir = None
+        elif part.recipe is not None:
             bmin = part.recipe["bounds"]["min"]
             bmax = part.recipe["bounds"]["max"]
             local_box = AABB(
@@ -496,10 +571,7 @@ def _layout_object_parts(
                 local_box = raw_box
 
             geometry_ir = {"kind": "asset", "asset_id": asset_id}
-            has_asset_mat_override = any(
-                getattr(part, attr) is not None
-                for attr in ("material", "color", "roughness", "metallic", "emission", "transmission", "ior", "roughness_variation")
-            )
+            has_asset_mat_override = any(getattr(part, attr) is not None for attr in _MATERIAL_ATTRS)
             material_ir = (
                 _resolve_part_material(
                     part,
@@ -814,6 +886,7 @@ def compute_layout(
             metallic,
             model.video.seed,
             enable_p1_defaults,
+            decal_asset_ids=resolved.decal_asset_ids,
             custom_anchors=custom_anchors_map.get(obj_name),
         )
         obj_parts[obj_name] = p_nodes

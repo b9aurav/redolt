@@ -121,6 +121,19 @@ def emit_ir(
                 features_set.add("material_pbr")
             if node.material.get("roughness_variation") is not None:
                 features_set.add("material_noise")
+            if any(
+                node.material.get(k) is not None
+                for k in (
+                    "anisotropy",
+                    "anisotropy_rotation",
+                    "clearcoat",
+                    "clearcoat_roughness",
+                    "sheen",
+                    "subsurface",
+                    "bump",
+                )
+            ):
+                features_set.add("material_pbr2")
         if node.geometry["kind"] == "camera":
             features_set.add("camera_nodes")
             if node.geometry.get("dof") is not None:
@@ -133,6 +146,8 @@ def emit_ir(
             features_set.add("text")
         if node.geometry["kind"] == "mesh_recipe":
             features_set.add("mesh_recipe")
+        if node.geometry["kind"] == "decal":
+            features_set.add("decal")
 
     if layout.camera is not None and (
         layout.camera.get("clip_start_m") is not None or layout.camera.get("clip_end_m") is not None

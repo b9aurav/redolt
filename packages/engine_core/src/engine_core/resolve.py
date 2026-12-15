@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 from typing import Any
 
 from .colors import HEX_COLOR_RE
@@ -44,6 +45,8 @@ SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
 SUPPORTED_HDRI_EXTS = frozenset({".hdr", ".exr"})
 SUPPORTED_FONT_EXTS = frozenset({".ttf", ".otf"})
 SUPPORTED_AUDIO_EXTS = frozenset({".wav", ".mp3", ".ogg"})
+SUPPORTED_DECAL_EXTS = frozenset({".png", ".jpg", ".jpeg"})
+DECAL_IMAGE_MAX_PX = 4096
 CAMERA_PRESET_ARITY: dict[str, int] = {
     "dolly_in": 1,
     "orbit": 1,
@@ -66,6 +69,7 @@ class ResolvedConfig:
     uses_camera_nodes: bool = False
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
     font_asset_ids: dict[str, str] = field(default_factory=dict)
+    decal_asset_ids: dict[str, str] = field(default_factory=dict)
     audio_entries: list[dict[str, Any]] = field(default_factory=list)
     hdri_asset_id: str | None = None
 
@@ -438,6 +442,64 @@ def _register_binary_asset(
     return assets_by_key[key]["id"]
 
 
+def read_image_dimensions(path: Path, loc: SourceLocation) -> tuple[int, int]:
+    """Reads PNG or JPEG pixel dimensions from file headers using only the standard library."""
+    ext = path.suffix.lower()
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise Stage1Error([Stage1Diagnostic("E_ASSET_MISSING", f"Cannot read image '{path.name}': {exc}", loc)]) from exc
+
+    if ext == ".png":
+        if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+            raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Invalid PNG header in '{path.name}'", loc)])
+        width, height = struct.unpack(">II", data[16:24])
+        if width <= 0 or height <= 0:
+            raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Invalid PNG dimensions in '{path.name}'", loc)])
+        return width, height
+
+    if ext in (".jpg", ".jpeg"):
+        if len(data) < 4 or data[:2] != b"\xff\xd8":
+            raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Invalid JPEG header in '{path.name}'", loc)])
+        pos = 2
+        n = len(data)
+        sof_markers = {
+            0xC0, 0xC1, 0xC2, 0xC3,
+            0xC5, 0xC6, 0xC7,
+            0xC9, 0xCA, 0xCB,
+            0xCD, 0xCE, 0xCF,
+        }
+        while pos < n:
+            while pos < n and data[pos] != 0xFF:
+                pos += 1
+            while pos < n and data[pos] == 0xFF:
+                pos += 1
+            if pos >= n:
+                break
+            marker = data[pos]
+            pos += 1
+            if marker in (0x00, 0x01) or (0xD0 <= marker <= 0xD8):
+                continue
+            if marker in (0xD9, 0xDA):
+                break
+            if pos + 2 > n:
+                break
+            seg_len = struct.unpack(">H", data[pos : pos + 2])[0]
+            if seg_len < 2 or pos + seg_len > n:
+                break
+            if marker in sof_markers:
+                if seg_len < 7 or pos + 7 > n:
+                    break
+                height, width = struct.unpack(">HH", data[pos + 3 : pos + 7])
+                if width <= 0 or height <= 0:
+                    raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Invalid JPEG dimensions in '{path.name}'", loc)])
+                return width, height
+            pos += seg_len
+        raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Could not find JPEG dimensions in '{path.name}'", loc)])
+
+    raise Stage1Error([Stage1Diagnostic("E_SCHEMA", f"Unsupported image format '{ext}'", loc)])
+
+
 def resolve_names(
     model: RootConfigModel,
     parsed: ParsedDocument,
@@ -510,6 +572,7 @@ def resolve_names(
     assets_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     asset_infos: dict[str, tuple[str, dict[str, Any]]] = {}
     font_asset_ids: dict[str, str] = {}
+    decal_asset_ids: dict[str, str] = {}
 
     for obj_name, obj in model.objects.items():
         obj_loc = lookup_source_loc(smap, f"objects.{obj_name}")
@@ -595,6 +658,35 @@ def resolve_names(
                 except Stage1Error as exc:
                     diags.extend(exc.items)
             else:
+                if part.recipe is not None and part.recipe.get("kind") == "decal":
+                    try:
+                        decal_loc = lookup_source_loc(smap, part_path)
+                        did = _register_binary_asset(
+                            part.recipe["image"],
+                            base_dirs.get(part_key, root_dir),
+                            root_dir,
+                            decal_loc,
+                            SUPPORTED_DECAL_EXTS,
+                            "decal image",
+                            used_asset_ids,
+                            assets_by_key,
+                        )
+                        decal_path = resolve_sandboxed_path(
+                            part.recipe["image"], base_dirs.get(part_key, root_dir), root_dir, decal_loc
+                        )
+                        dw, dh = read_image_dimensions(decal_path, decal_loc)
+                        if dw > DECAL_IMAGE_MAX_PX or dh > DECAL_IMAGE_MAX_PX:
+                            diags.append(
+                                Stage1Diagnostic(
+                                    "E_LIMIT",
+                                    f"Decal image '{part.recipe['image']}' dimensions ({dw}x{dh}) exceed {DECAL_IMAGE_MAX_PX}x{DECAL_IMAGE_MAX_PX}",
+                                    decal_loc,
+                                )
+                            )
+                        else:
+                            decal_asset_ids[part_key] = did
+                    except Stage1Error as exc:
+                        diags.extend(exc.items)
                 if part.color is not None:
                     _check_color(part.color, lookup_source_loc(smap, f"{part_path}.color"), colors, diags)
                 if part.text is not None and part.font is not None:
@@ -1089,6 +1181,7 @@ def resolve_names(
         uses_camera_nodes=uses_camera_nodes,
         asset_infos=asset_infos,
         font_asset_ids=font_asset_ids,
+        decal_asset_ids=decal_asset_ids,
         audio_entries=audio_entries,
         hdri_asset_id=hdri_asset_id,
     )

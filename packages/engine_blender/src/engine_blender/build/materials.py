@@ -53,6 +53,19 @@ def create_material(name: str, mat_spec: dict[str, Any]):
             if "Emission Strength" in bsdf.inputs:
                 bsdf.inputs["Emission Strength"].default_value = float(emission.get("strength", 1.0))
 
+        pbr2_sockets = (
+            ("anisotropy", "Anisotropic"),
+            ("anisotropy_rotation", "Anisotropic Rotation"),
+            ("clearcoat", "Coat Weight"),
+            ("clearcoat_roughness", "Coat Roughness"),
+            ("sheen", "Sheen Weight"),
+            ("subsurface", "Subsurface Weight"),
+        )
+        for field_name, socket_name in pbr2_sockets:
+            val = mat_spec.get(field_name)
+            if val is not None and socket_name in bsdf.inputs:
+                bsdf.inputs[socket_name].default_value = float(val)
+
         rv = mat_spec.get("roughness_variation")
         if isinstance(rv, dict):
             amount = float(rv.get("amount", 0.0))
@@ -80,5 +93,30 @@ def create_material(name: str, mat_spec: dict[str, Any]):
             nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
             nt.links.new(noise.outputs["Fac"], map_range.inputs["Value"])
             nt.links.new(map_range.outputs["Result"], bsdf.inputs["Roughness"])
+
+        bump_spec = mat_spec.get("bump")
+        if isinstance(bump_spec, dict) and "Normal" in bsdf.inputs:
+            b_strength = float(bump_spec.get("strength", 0.1))
+            b_scale = float(bump_spec.get("scale", 10.0))
+            b_seed = int(bump_spec.get("seed", 0))
+
+            b_coord = nt.nodes.new("ShaderNodeTexCoord")
+            b_noise = nt.nodes.new("ShaderNodeTexNoise")
+            if hasattr(b_noise, "noise_dimensions"):
+                b_noise.noise_dimensions = "4D"
+            if "W" in b_noise.inputs:
+                b_noise.inputs["W"].default_value = float(b_seed) * 0.137 + 7.1
+            if "Scale" in b_noise.inputs:
+                b_noise.inputs["Scale"].default_value = b_scale
+
+            bump_node = nt.nodes.new("ShaderNodeBump")
+            if "Strength" in bump_node.inputs:
+                bump_node.inputs["Strength"].default_value = b_strength
+            if "Distance" in bump_node.inputs:
+                bump_node.inputs["Distance"].default_value = 0.005
+
+            nt.links.new(b_coord.outputs["Object"], b_noise.inputs["Vector"])
+            nt.links.new(b_noise.outputs["Fac"], bump_node.inputs["Height"])
+            nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
 
     return mat

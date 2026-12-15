@@ -114,6 +114,12 @@ class RoughnessVariationConfig(StrictConfigModel):
     seed: Optional[StrictInt] = None
 
 
+class BumpConfig(StrictConfigModel):
+    strength: StrictFloat = Field(..., ge=0.0, le=1.0)
+    scale: StrictFloat = Field(default=10.0, gt=0.0)
+    seed: Optional[StrictInt] = None
+
+
 class BevelConfig(StrictConfigModel):
     width: StrictFloat = Field(..., gt=0.0)
     segments: StrictInt = Field(default=2, ge=1, le=8)
@@ -144,6 +150,13 @@ class PartConfig(StrictConfigModel):
     transmission: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
     ior: Optional[StrictFloat] = Field(default=None, ge=1.0, le=3.0)
     roughness_variation: Optional[Union[StrictFloat, RoughnessVariationConfig]] = None
+    anisotropy: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    anisotropy_rotation: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat_roughness: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    sheen: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    subsurface: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    bump: Optional[Union[StrictFloat, BumpConfig]] = None
     smooth: Optional[StrictBool] = None
     bevel: Optional[Union[Literal["none"], StrictFloat, BevelConfig]] = None
     elevation: StrictFloat = 0.0

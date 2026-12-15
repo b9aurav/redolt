@@ -11,6 +11,7 @@ from .mesh_recipe import build_mesh_recipe
 
 SUPPORTED_FEATURES: tuple[str, ...] = (
     "material_pbr",
+    "material_pbr2",
     "material_noise",
     "shading_bevel",
     "sky_nishita",
@@ -25,7 +26,8 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "clips",
     "text",
     "audio",
-    "mesh_recipe"
+    "mesh_recipe",
+    "decal",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
@@ -35,6 +37,7 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "camera",
     "text",
     "mesh_recipe",
+    "decal",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -186,11 +189,123 @@ def build_text_object(
     return bpy.data.objects.new(node["id"], curve)
 
 
+def _decal_quad_verts(w: float, h: float, facing: str, lift: float = 0.00005) -> list[tuple[float, float, float]]:
+    hw = w / 2.0
+    hh = h / 2.0
+    if facing == "+z":
+        return [(-hw, -hh, lift), (hw, -hh, lift), (hw, hh, lift), (-hw, hh, lift)]
+    if facing == "-z":
+        return [(-hw, hh, -lift), (hw, hh, -lift), (hw, -hh, -lift), (-hw, -hh, -lift)]
+    if facing == "-y":
+        return [(-hw, -lift, -hh), (hw, -lift, -hh), (hw, -lift, hh), (-hw, -lift, hh)]
+    if facing == "+y":
+        return [(hw, lift, -hh), (-hw, lift, -hh), (-hw, lift, hh), (hw, lift, hh)]
+    if facing == "+x":
+        return [(lift, -hw, -hh), (lift, hw, -hh), (lift, hw, hh), (lift, -hw, hh)]
+    if facing == "-x":
+        return [(-lift, hw, -hh), (-lift, -hw, -hh), (-lift, -hw, hh), (-lift, hw, hh)]
+    raise EngineBlenderError("X_DECAL_FAILED", f"Unsupported decal facing '{facing}'")
+
+
+def build_decal_object(
+    node: dict[str, Any],
+    *,
+    assets_by_id: dict[str, dict[str, Any]] | None = None,
+    project_root: str | None = None,
+    **_kwargs: Any,
+):
+    """Builds a UV-mapped decal plane with image texture and alpha (Section 29.3)."""
+    import bmesh
+    import bpy
+    from .materials import ensure_node_tree
+
+    geom = node["geometry"]
+    src = node.get("src")
+    asset_id = geom.get("asset_id")
+    if not assets_by_id or asset_id not in assets_by_id:
+        raise EngineBlenderError("X_DECAL_FAILED", f"Unknown decal asset_id '{asset_id}'", src=src)
+    if not project_root:
+        raise EngineBlenderError("X_DECAL_FAILED", "Missing project root for decal image", src=src)
+
+    asset_entry = assets_by_id[asset_id]
+    try:
+        image_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"], src=src)
+        if compute_sha256(image_path) != asset_entry["sha256"]:
+            raise EngineBlenderError(
+                "X_DECAL_FAILED",
+                f"Decal asset '{asset_entry['path']}' sha256 mismatch against IR",
+                src=src,
+            )
+    except EngineBlenderError as exc:
+        if exc.code == "X_DECAL_FAILED":
+            raise
+        raise EngineBlenderError("X_DECAL_FAILED", exc.message, src=src) from exc
+
+    try:
+        img = bpy.data.images.load(image_path, check_existing=True)
+        if getattr(img, "size", (0, 0))[0] <= 0 or getattr(img, "size", (0, 0))[1] <= 0:
+            raise ValueError("loaded image has zero dimensions")
+    except Exception as exc:
+        raise EngineBlenderError("X_DECAL_FAILED", f"Failed to load decal image '{asset_entry['path']}': {exc}", src=src) from exc
+
+    size = geom["size"]
+    verts_co = _decal_quad_verts(float(size[0]), float(size[1]), str(geom.get("facing", "+z")))
+
+    mesh = bpy.data.meshes.new(f"{node['id']}_decal_mesh")
+    bm = bmesh.new()
+    try:
+        bverts = [bm.verts.new(co) for co in verts_co]
+        face = bm.faces.new(bverts)
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        uv_coords = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+        for loop, uv in zip(face.loops, uv_coords):
+            loop[uv_layer].uv = uv
+        bm.to_mesh(mesh)
+        mesh.update()
+    finally:
+        bm.free()
+
+    mat = bpy.data.materials.new(name=f"{node['id']}_decal_mat")
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "BLEND"
+    nt = ensure_node_tree(mat)
+    if nt is not None:
+        bsdf = nt.nodes.get("Principled BSDF")
+        if bsdf is None:
+            for nd in nt.nodes:
+                if nd.type == "BSDF_PRINCIPLED":
+                    bsdf = nd
+                    break
+        if bsdf is None:
+            bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+
+        tex_node = nt.nodes.new("ShaderNodeTexImage")
+        tex_node.image = img
+        if hasattr(tex_node, "extension"):
+            tex_node.extension = "CLIP"
+
+        bsdf.inputs["Roughness"].default_value = float(geom.get("roughness", 0.5))
+        nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+        if "Alpha" in bsdf.inputs and "Alpha" in tex_node.outputs:
+            nt.links.new(tex_node.outputs["Alpha"], bsdf.inputs["Alpha"])
+
+        em_strength = float(geom.get("emission_strength", 0.0))
+        if em_strength > 0.0:
+            if "Emission Color" in bsdf.inputs:
+                nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Emission Color"])
+            if "Emission Strength" in bsdf.inputs:
+                bsdf.inputs["Emission Strength"].default_value = em_strength
+
+    mesh.materials.append(mat)
+    return bpy.data.objects.new(node["id"], mesh)
+
+
 GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "group": build_group_object,
     "primitive": build_primitive_object,
     "asset": build_asset_object,
     "camera": build_camera_object,
     "text": build_text_object,
-    "mesh_recipe": build_mesh_recipe
+    "mesh_recipe": build_mesh_recipe,
+    "decal": build_decal_object,
 }

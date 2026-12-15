@@ -26,6 +26,8 @@ _ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "
 _FORBIDDEN_USE_KEYS = {"size", "scale"}
 _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
 _SUPPORTED_OPS_G1 = {"rounded_box", "cylinder", "cone", "revolve", "extrude"}
+_DECAL_FACINGS = ("+z", "-z", "+x", "-x", "+y", "-y")
+_DECAL_LIFT_M = 0.00005
 
 
 class ModelError(ValueError):
@@ -350,8 +352,29 @@ def _resolve_material(raw_mat: Any, params: dict[str, Any], ptypes: dict[str, st
         for k, v in raw_mat.items():
             if k == "color":
                 out[k] = resolve_typed_value(v, "color", params, ptypes)
-            elif k in ("roughness", "metallic", "transmission", "ior"):
+            elif k in (
+                "roughness",
+                "metallic",
+                "transmission",
+                "ior",
+                "anisotropy",
+                "anisotropy_rotation",
+                "clearcoat",
+                "clearcoat_roughness",
+                "sheen",
+                "subsurface",
+            ):
                 out[k] = _clean_float(eval_number_expr(v, params))
+            elif k in ("roughness_variation", "bump") and isinstance(v, dict):
+                sub: dict[str, Any] = {}
+                for sk, sv in v.items():
+                    if sk == "seed":
+                        sub[sk] = eval_int_expr(sv, params)
+                    elif sk in ("amount", "strength", "scale"):
+                        sub[sk] = _clean_float(eval_number_expr(sv, params))
+                    else:
+                        sub[sk] = sv
+                out[k] = sub
             elif k == "emission" and isinstance(v, dict):
                 em: dict[str, Any] = {}
                 if "color" in v:
@@ -573,6 +596,77 @@ def _eval_modifiers(
     return {"mirror": mirror_out, "array": array_out}
 
 
+def _decal_bounds(size: list[float], facing: str) -> tuple[list[float], list[float]]:
+    """Returns conservative local AABB for a decal plane lifted along `facing`."""
+    hw = _clean_float(size[0] / 2.0)
+    hh = _clean_float(size[1] / 2.0)
+    eps = _DECAL_LIFT_M
+    if facing == "+z":
+        return [-hw, -hh, 0.0], [hw, hh, eps]
+    if facing == "-z":
+        return [-hw, -hh, -eps], [hw, hh, 0.0]
+    if facing in ("+y", "-y"):
+        y0, y1 = (0.0, eps) if facing == "+y" else (-eps, 0.0)
+        return [-hw, y0, -hh], [hw, y1, hh]
+    x0, x1 = (0.0, eps) if facing == "+x" else (-eps, 0.0)
+    return [x0, -hw, -hh], [x1, hw, hh]
+
+
+def _compile_decal_part(
+    part_name: str,
+    pspec: dict[str, Any],
+    params: dict[str, Any],
+    ptypes: dict[str, str],
+) -> dict[str, Any]:
+    """Validates and evaluates a `op: decal` model part into a Stage 1 decal payload."""
+    for forbidden in ("mirror", "array", "material"):
+        if pspec.get(forbidden) is not None:
+            raise ModelError("E_SCHEMA", f"decal part '{part_name}' cannot set '{forbidden}'")
+
+    if "image" not in pspec:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' requires 'image'")
+    raw_img = pspec["image"]
+    if not isinstance(raw_img, str) or not raw_img.strip():
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' image must be a non-empty string")
+    image = resolve_typed_value(raw_img, "enum", params, ptypes)
+    if not isinstance(image, str) or not image.strip():
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' image must resolve to a non-empty string")
+
+    raw_size = pspec.get("size")
+    if not isinstance(raw_size, list) or len(raw_size) != 2:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' requires 'size: [w, h]'")
+    w = _clean_float(eval_number_expr(raw_size[0], params))
+    h = _clean_float(eval_number_expr(raw_size[1], params))
+    if w <= 0.0 or h <= 0.0:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' size extents must be > 0")
+
+    raw_facing = pspec.get("facing", "+z")
+    if not isinstance(raw_facing, str):
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' facing must be a string")
+    facing = resolve_typed_value(raw_facing, "enum", params, ptypes)
+    if facing not in _DECAL_FACINGS:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' invalid facing '{facing}'")
+
+    em_strength = _clean_float(eval_number_expr(pspec.get("emission_strength", 0.0), params))
+    if em_strength < 0.0:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' emission_strength must be >= 0")
+
+    roughness = _clean_float(eval_number_expr(pspec.get("roughness", 0.5), params))
+    if not (0.0 <= roughness <= 1.0):
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' roughness must be in [0, 1]")
+
+    bmin, bmax = _decal_bounds([w, h], facing)
+    return {
+        "kind": "decal",
+        "image": image,
+        "size": [w, h],
+        "facing": facing,
+        "emission_strength": em_strength,
+        "roughness": roughness,
+        "bounds": {"min": bmin, "max": bmax},
+    }
+
+
 def compile_model_instance(
     object_name: str,
     model_spec: dict[str, Any],
@@ -607,8 +701,36 @@ def compile_model_instance(
 
         compiled_parts: list[CompiledRecipePart] = []
         total_tris = 0
+        decal_count = 0
         for part_name, pspec in model_spec["parts"].items():
             op = pspec["op"]
+            if op == "decal":
+                decal_count += 1
+                if decal_count > limits["decals_per_model_max"]:
+                    raise ModelError(
+                        "E_LIMIT",
+                        f"model has {decal_count} decals, exceeding limit of {limits['decals_per_model_max']}",
+                    )
+                decal_geom = _compile_decal_part(part_name, pspec, params, ptypes)
+                elevation = _clean_float(eval_number_expr(pspec.get("elevation", 0.0), params))
+                raw_off = pspec.get("offset", [0.0, 0.0])
+                if not isinstance(raw_off, list) or len(raw_off) != 2:
+                    raise ModelError("E_SCHEMA", f"part '{part_name}' offset must be [x, y]")
+                offset = (
+                    _clean_float(eval_number_expr(raw_off[0], params)),
+                    _clean_float(eval_number_expr(raw_off[1], params)),
+                )
+                compiled_parts.append(
+                    CompiledRecipePart(
+                        part_name=part_name,
+                        elevation=elevation,
+                        offset=offset,
+                        material=None,
+                        geometry=decal_geom,
+                        triangles=0,
+                    )
+                )
+                continue
             if op not in _SUPPORTED_OPS_G1:
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
 

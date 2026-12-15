@@ -43,5 +43,56 @@
       "color": "#FFE4B5",
       "strength": 4.0
     }
+  },
+  "brushed_titanium": {
+    "color": "#9E9B95",
+    "roughness": 0.24,
+    "metallic": 0.96,
+    "anisotropy": 0.65,
+    "anisotropy_rotation": 0.0,
+    "roughness_variation": {
+      "amount": 0.08,
+      "scale": 30.0
+    }
+  },
+  "anodized_aluminum": {
+    "color": "#B5BAC2",
+    "roughness": 0.34,
+    "metallic": 0.88,
+    "anisotropy": 0.25,
+    "roughness_variation": {
+      "amount": 0.06,
+      "scale": 20.0
+    }
+  },
+  "rubber": {
+    "color": "#1E1F22",
+    "roughness": 0.78,
+    "metallic": 0.0,
+    "sheen": 0.15,
+    "bump": {
+      "strength": 0.06,
+      "scale": 80.0
+    }
+  },
+  "clay": {
+    "color": "#B56A4C",
+    "roughness": 0.86,
+    "metallic": 0.0,
+    "roughness_variation": {
+      "amount": 0.15,
+      "scale": 14.0
+    },
+    "bump": {
+      "strength": 0.12,
+      "scale": 24.0
+    }
+  },
+  "painted_metal": {
+    "color": "#2E5A88",
+    "roughness": 0.28,
+    "metallic": 0.35,
+    "clearcoat": 0.85,
+    "clearcoat_roughness": 0.08
   }
 }

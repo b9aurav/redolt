@@ -18,7 +18,14 @@ from .models import ModelError, compile_model_instance, load_model_file, resolve
 from .parse import ParsedDocument, parse_config_file, parse_config_text
 from .resolve import resolve_imports, resolve_names
 from .schema import SIZE_WXH_RE, lookup_source_loc, validate_config
-from .schema.config_schema import EmissionConfig, ObjectConfig, PartConfig, RootConfigModel, RoughnessVariationConfig
+from .schema.config_schema import (
+    BumpConfig,
+    EmissionConfig,
+    ObjectConfig,
+    PartConfig,
+    RootConfigModel,
+    RoughnessVariationConfig,
+)
 from .timeline import build_cuts, build_timeline
 
 
@@ -40,20 +47,21 @@ def _partition_model_imports(
     parsed: ParsedDocument,
     project_root: Path,
     entry_file: Path | None,
-) -> tuple[RootConfigModel, dict[str, dict[str, Any]]]:
+) -> tuple[RootConfigModel, dict[str, dict[str, Any]], dict[str, Path]]:
     """Extracts `.model.yaml`/`.model.json` imports before scene fragment import resolution."""
     raw_imp = model.import_
     if not raw_imp:
-        return model, {}
+        return model, {}, {}
 
     imp_list = [raw_imp] if isinstance(raw_imp, str) else list(raw_imp)
     model_paths = [p for p in imp_list if _is_model_import(p)]
     scene_paths = [p for p in imp_list if not _is_model_import(p)]
     if not model_paths:
-        return model, {}
+        return model, {}, {}
 
     base_dir = entry_file.resolve().parent if entry_file is not None else project_root
     imported_models: dict[str, dict[str, Any]] = {}
+    imported_model_dirs: dict[str, Path] = {}
     diags: list[Stage1Diagnostic] = []
 
     for idx, mpath in enumerate(model_paths):
@@ -68,6 +76,7 @@ def _partition_model_imports(
                 except ValueError:
                     raise ModelError("E_PATH_ESCAPE", f"model import '{mpath}' escapes project root")
                 spec = load_model_file(rel_to_root, project_root=project_root)
+                model_dir = abs_target.parent
             else:
                 raise ModelError("E_PATH_ESCAPE", f"absolute model import '{mpath}' is not allowed")
             mname = spec["model"]
@@ -75,6 +84,7 @@ def _partition_model_imports(
                 diags.append(Stage1Diagnostic("E_DUPLICATE_ID", f"duplicate imported model '{mname}'", loc))
             else:
                 imported_models[mname] = spec
+                imported_model_dirs[mname] = model_dir
         except ModelError as exc:
             msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
             diags.append(Stage1Diagnostic(exc.code, msg, loc))
@@ -85,7 +95,7 @@ def _partition_model_imports(
     next_import: Any = None
     if scene_paths:
         next_import = scene_paths[0] if isinstance(raw_imp, str) else scene_paths
-    return model.model_copy(update={"import_": next_import}), imported_models
+    return model.model_copy(update={"import_": next_import}), imported_models, imported_model_dirs
 
 
 def _material_to_part_kwargs(raw_mat: Any) -> dict[str, Any]:
@@ -96,7 +106,20 @@ def _material_to_part_kwargs(raw_mat: Any) -> dict[str, Any]:
     if not isinstance(raw_mat, dict):
         return {}
     out: dict[str, Any] = {}
-    for k in ("material", "color", "roughness", "metallic", "transmission", "ior"):
+    for k in (
+        "material",
+        "color",
+        "roughness",
+        "metallic",
+        "transmission",
+        "ior",
+        "anisotropy",
+        "anisotropy_rotation",
+        "clearcoat",
+        "clearcoat_roughness",
+        "sheen",
+        "subsurface",
+    ):
         if k in raw_mat and raw_mat[k] is not None:
             out[k] = raw_mat[k]
     if "emission" in raw_mat and raw_mat["emission"] is not None:
@@ -105,6 +128,9 @@ def _material_to_part_kwargs(raw_mat: Any) -> dict[str, Any]:
     if "roughness_variation" in raw_mat and raw_mat["roughness_variation"] is not None:
         rv = raw_mat["roughness_variation"]
         out["roughness_variation"] = RoughnessVariationConfig(**rv) if isinstance(rv, dict) else rv
+    if "bump" in raw_mat and raw_mat["bump"] is not None:
+        bp = raw_mat["bump"]
+        out["bump"] = BumpConfig(**bp) if isinstance(bp, dict) else bp
     return out
 
 
@@ -113,6 +139,8 @@ def _expand_model_objects(
     merged_smap: dict[str, SourceLocation],
     project_root: Path,
     imported_models: dict[str, dict[str, Any]],
+    imported_model_dirs: dict[str, Path] | None = None,
+    part_base_dirs: dict[str, Path] | None = None,
 ) -> tuple[RootConfigModel, dict[str, SourceLocation], dict[str, dict[str, tuple[float, float, float]]]]:
     """Expands `use:` model instances into `mesh_recipe` PartConfigs and root custom anchors."""
     if not any(obj.use is not None for obj in merged_model.objects.values()):
@@ -143,6 +171,13 @@ def _expand_model_objects(
             diags.append(Stage1Diagnostic(exc.code, msg, obj_loc))
             continue
 
+        if imported_model_dirs and obj.use in imported_model_dirs:
+            model_dir = imported_model_dirs[obj.use]
+        elif not obj.use.startswith("builtin:") and (project_root / "models" / f"{obj.use}.model.yaml").is_file():
+            model_dir = project_root / "models"
+        else:
+            model_dir = project_root
+
         recipe_parts: dict[str, PartConfig] = {}
         for cp in inst.parts:
             mat_kwargs = _material_to_part_kwargs(cp.material)
@@ -152,6 +187,8 @@ def _expand_model_objects(
                 offset=cp.offset,
                 **mat_kwargs,
             )
+            if part_base_dirs is not None:
+                part_base_dirs[f"{obj_name}.{cp.part_name}"] = model_dir
             new_smap[f"objects.{obj_name}.parts.{cp.part_name}"] = SourceLocation(
                 file=obj_loc.file,
                 line=obj_loc.line,
@@ -188,7 +225,7 @@ def compile_parsed(
     """Runs Stage 1 steps 2..8 on a `ParsedDocument`."""
     root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
     model = validate_config(parsed)
-    model_for_scene_imports, imported_models = _partition_model_imports(
+    model_for_scene_imports, imported_models, imported_model_dirs = _partition_model_imports(
         model,
         parsed,
         project_root=root_dir,
@@ -205,6 +242,8 @@ def compile_parsed(
         merged_smap,
         project_root=root_dir,
         imported_models=imported_models,
+        imported_model_dirs=imported_model_dirs,
+        part_base_dirs=part_base_dirs,
     )
     resolved = resolve_names(
         expanded_model,
