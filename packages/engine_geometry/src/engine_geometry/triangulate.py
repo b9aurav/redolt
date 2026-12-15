@@ -165,9 +165,9 @@ def _bridge_hole(
     for i in range(n):
         a = ring[i][0]
         b = ring[(i + 1) % n][0]
-        if (a[1] > m_pt[1]) == (b[1] > m_pt[1]):
+        # Only upward edges (a.y <= m.y < b.y) bound the solid on the +X side
+        if not (a[1] <= m_pt[1] < b[1]):
             continue
-        # Only edges going upward (outer CCW right boundary) or any crossing with x >= m_pt[0]
         t = (m_pt[1] - a[1]) / (b[1] - a[1])
         ix = a[0] + t * (b[0] - a[0])
         if ix >= m_pt[0] - 1e-12 and ix < best_x:
@@ -190,7 +190,7 @@ def _bridge_hole(
         if idx == p_cand:
             continue
         v_pt = ring[idx][0]
-        if v_pt[0] < m_pt[0] - 1e-12:
+        if v_pt == p_pt or v_pt[0] < m_pt[0] - 1e-12:
             continue
         # Check if inside triangle (orient CCW for _point_in_tri)
         if _cross2(m_pt, i_pt, p_pt) >= 0:
@@ -206,6 +206,23 @@ def _bridge_hole(
             ):
                 best_angle = ang
                 best_v = idx
+
+    # If ring[best_v] appears multiple times (prior bridge), pick the occurrence whose interior sector contains m_pt
+    target_pt = ring[best_v][0]
+    occ = [k for k in range(n) if ring[k][0] == target_pt]
+    if len(occ) > 1:
+        a_ray = math.atan2(m_pt[1] - target_pt[1], m_pt[0] - target_pt[0])
+        tau = 2.0 * math.pi
+        for k in occ:
+            prev_pt = ring[(k - 1) % n][0]
+            next_pt = ring[(k + 1) % n][0]
+            a_next = math.atan2(next_pt[1] - target_pt[1], next_pt[0] - target_pt[0])
+            a_prev = math.atan2(prev_pt[1] - target_pt[1], prev_pt[0] - target_pt[0])
+            sweep = (a_prev - a_next) % tau
+            rel = (a_ray - a_next) % tau
+            if 1e-9 < rel < sweep - 1e-9:
+                best_v = k
+                break
 
     # Splice hole into ring at best_v
     hole_rot = hole[m_idx:] + hole[:m_idx]
