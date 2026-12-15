@@ -1,0 +1,23 @@
+# Demo scene for models/iphone.model.yaml (written from the v0.7 spec; run `check` before rendering).
+import: [models/iphone.model.yaml]
+video: {length: 8s, fps: 24, size: 1920x1080, quality: high, seed: 1}
+actions:
+  show_screen:
+    steps:
+      - {at: 0%, turn_y: 0}
+      - {at: 100%, turn_y: 180, ease: ease_in_out}
+  spin:
+    steps:
+      - {at: 0%, turn: 0}
+      - {at: 100%, turn: 360}
+objects:
+  phone:
+    use: iphone
+    params: {screen_glow: 0.0}
+    position: [0, 0, 0.12]
+story:
+  - {object: phone, do: show_screen, time: 0-2s}
+  - {object: phone, do: spin, time: 2-8s}
+scene: {background: "#101216", light: studio}
+camera: {view: three_quarter, shot: medium, look_at: phone}
+output: iphone_demo.mp4

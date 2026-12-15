@@ -1,0 +1,190 @@
+# iphone.model.yaml - a generic, flat-sided modern iphone built only from v1 kernel operations.
+# Authored FACE-DOWN: the back of the phone faces +z, so the camera lenses can grow upward.
+# To show the screen, rotate the object 180 degrees about y (a `turn_y: 180` action).
+# Not a copy of any brand's phone: it has no logos, text or brand-specific details.
+model: iphone
+model_version: 1.0.0
+crease_deg: 30
+params:
+  width:       {type: number, default: 0.0715, min: 0.055, max: 0.095}
+  height:      {type: number, default: 0.1475, min: 0.110, max: 0.190}
+  thickness:   {type: number, default: 0.0078, min: 0.006, max: 0.011}
+  corner:      {type: number, default: 0.0095, min: 0.004, max: 0.014}
+  frame_color: {type: color, default: "#a8a49c"}
+  back_color:  {type: color, default: "#2a2c31"}
+  screen_glow: {type: number, default: 0.0, min: 0.0, max: 10.0}
+anchors:
+  screen_center: [0, 0, 0]
+  back_center: [0, 0, "$thickness + 0.0002"]
+  camera_plateau: ["-$width / 2 + 0.0225", "$height / 2 - 0.0225", "$thickness + 0.0015"]
+parts:
+  # ---- body, stacked from the screen side (z = 0) to the back ----
+  island:
+    op: extrude
+    profile: [[-0.0100, -0.0029], [0.0100, -0.0029], [0.0100, 0.0029], [-0.0100, 0.0029]]
+    depth: 0.0002
+    fillet: 0.0028
+    fillet_segments: 10
+    offset: [0, "$height / 2 - 0.0105"]
+    elevation: 0
+    material: {color: "#030304", roughness: 0.03}
+  front_glass:
+    op: extrude
+    profile:
+      - ["-$width / 2 + 0.0003", "-$height / 2 + 0.0003"]
+      - ["$width / 2 - 0.0003", "-$height / 2 + 0.0003"]
+      - ["$width / 2 - 0.0003", "$height / 2 - 0.0003"]
+      - ["-$width / 2 + 0.0003", "$height / 2 - 0.0003"]
+    depth: 0.0007
+    fillet: "$corner - 0.0003"
+    fillet_segments: 10
+    elevation: 0.0002
+    material: {color: "#040405", roughness: 0.04, emission: {color: "#8fb8ff", strength: $screen_glow}}
+  frame:
+    op: extrude
+    profile:
+      - ["-$width / 2", "-$height / 2"]
+      - ["$width / 2", "-$height / 2"]
+      - ["$width / 2", "$height / 2"]
+      - ["-$width / 2", "$height / 2"]
+    depth: "$thickness - 0.0014"
+    fillet: $corner
+    fillet_segments: 10
+    elevation: 0.0009
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.32}
+  back_glass:
+    op: extrude
+    profile:
+      - ["-$width / 2 + 0.0003", "-$height / 2 + 0.0003"]
+      - ["$width / 2 - 0.0003", "-$height / 2 + 0.0003"]
+      - ["$width / 2 - 0.0003", "$height / 2 - 0.0003"]
+      - ["-$width / 2 + 0.0003", "$height / 2 - 0.0003"]
+    depth: 0.0007
+    fillet: "$corner - 0.0003"
+    fillet_segments: 10
+    elevation: "$thickness - 0.0005"
+    material: {color: $back_color, roughness: 0.28}
+  # ---- camera plateau, lenses, flash and lidar (top-left of the back) ----
+  plateau:
+    op: extrude
+    profile: [[-0.0182, -0.0182], [0.0182, -0.0182], [0.0182, 0.0182], [-0.0182, 0.0182]]
+    depth: 0.0013
+    fillet: 0.0070
+    fillet_segments: 10
+    offset: ["-$width / 2 + 0.0225", "$height / 2 - 0.0225"]
+    elevation: "$thickness + 0.0002"
+    material: {color: $back_color, roughness: 0.12}
+  lens_ring_left:
+    op: revolve
+    profile: [[0, 0], [0.0068, 0], [0.0068, 0.0012], [0.0065, 0.0016], [0.0050, 0.0016], [0.0050, 0.0011], [0, 0.0011]]
+    segments: 48
+    fillet: 0.00015
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0225 - 0.0083", "$height / 2 - 0.0225 + 0.0083"]
+    elevation: "$thickness + 0.0015"
+    array: {count: 2, offset: [0, -0.0166, 0]}
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.25}
+  lens_glass_left:
+    op: revolve
+    profile: [[0, 0], [0.0049, 0], [0.0049, 0.0003], [0.0040, 0.0006], [0.0022, 0.0008], [0, 0.0008]]
+    segments: 48
+    fillet: 0.0001
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0225 - 0.0083", "$height / 2 - 0.0225 + 0.0083"]
+    elevation: "$thickness + 0.0022"
+    array: {count: 2, offset: [0, -0.0166, 0]}
+    material: {color: "#05060a", roughness: 0.02}
+  lens_ring_right:
+    op: revolve
+    profile: [[0, 0], [0.0068, 0], [0.0068, 0.0012], [0.0065, 0.0016], [0.0050, 0.0016], [0.0050, 0.0011], [0, 0.0011]]
+    segments: 48
+    fillet: 0.00015
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0225 + 0.0083", "$height / 2 - 0.0225"]
+    elevation: "$thickness + 0.0015"
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.25}
+  lens_glass_right:
+    op: revolve
+    profile: [[0, 0], [0.0049, 0], [0.0049, 0.0003], [0.0040, 0.0006], [0.0022, 0.0008], [0, 0.0008]]
+    segments: 48
+    fillet: 0.0001
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0225 + 0.0083", "$height / 2 - 0.0225"]
+    elevation: "$thickness + 0.0022"
+    material: {color: "#05060a", roughness: 0.02}
+  flash:
+    op: cylinder
+    radius: 0.0030
+    height: 0.0006
+    segments: 32
+    offset: ["-$width / 2 + 0.0225 + 0.0100", "$height / 2 - 0.0225 + 0.0140"]
+    elevation: "$thickness + 0.0015"
+    material: {color: "#e8e0c8", roughness: 0.2}
+  lidar:
+    op: cylinder
+    radius: 0.0030
+    height: 0.0006
+    segments: 32
+    offset: ["-$width / 2 + 0.0225 + 0.0110", "$height / 2 - 0.0225 - 0.0132"]
+    elevation: "$thickness + 0.0015"
+    material: {color: "#07080b", roughness: 0.05}
+  # ---- side buttons (small boxes protruding 0.4 mm from the frame) ----
+  action_button:
+    op: rounded_box
+    size: [0.0010, 0.0065, 0.0030]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0001", "$height / 2 - 0.0250"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0015"
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.35}
+  volume_up:
+    op: rounded_box
+    size: [0.0010, 0.0110, 0.0030]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0001", "$height / 2 - 0.0425"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0015"
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.35}
+  volume_down:
+    op: rounded_box
+    size: [0.0010, 0.0110, 0.0030]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: ["-$width / 2 + 0.0001", "$height / 2 - 0.0580"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0015"
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.35}
+  power_button:
+    op: rounded_box
+    size: [0.0010, 0.0160, 0.0030]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: ["$width / 2 - 0.0001", "$height / 2 - 0.0420"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0015"
+    material: {color: $frame_color, metallic: 0.95, roughness: 0.35}
+  # ---- bottom edge: port and speaker marks (dark boxes, not real cutouts) ----
+  usb_port:
+    op: rounded_box
+    size: [0.0085, 0.0012, 0.0026]
+    radius: 0.0005
+    fillet_segments: 4
+    offset: [0, "-$height / 2 + 0.0004"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0013"
+    material: {color: "#0a0a0c", roughness: 0.5}
+  grille_left:
+    op: rounded_box
+    size: [0.0012, 0.0012, 0.0012]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: [-0.0250, "-$height / 2 + 0.0004"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0006"
+    array: {count: 6, offset: [0.0020, 0, 0]}
+    material: {color: "#0a0a0c", roughness: 0.5}
+  grille_right:
+    op: rounded_box
+    size: [0.0012, 0.0012, 0.0012]
+    radius: 0.0004
+    fillet_segments: 4
+    offset: [0.0160, "-$height / 2 + 0.0004"]
+    elevation: "($thickness + 0.0004) / 2 - 0.0006"
+    array: {count: 6, offset: [0.0020, 0, 0]}
+    material: {color: "#0a0a0c", roughness: 0.5}
