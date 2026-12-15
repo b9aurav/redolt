@@ -4,6 +4,8 @@ from .bounds import compute_bounds
 from .cone import build_cone
 from .cylinder import build_cylinder
 from .estimate import estimate_triangles
+from .extrude import build_extrude
+from .revolve import build_revolve
 from .rounded_box import build_rounded_box
 from .types import Bounds, GeometryError, MeshData
 from .verify import verify_mesh
@@ -35,6 +37,23 @@ def build_mesh(op: str, args: dict) -> MeshData:
             float(args.get("top_radius", 0.0)),
             int(args.get("segments", 32)),
             args.get("cap_bevel"),
+            crease_deg,
+        )
+    if op == "revolve":
+        return build_revolve(
+            args["profile"],
+            int(args.get("segments", 32)),
+            float(args.get("fillet", 0.0)),
+            int(args.get("fillet_segments", 6)),
+            crease_deg,
+        )
+    if op == "extrude":
+        return build_extrude(
+            args["profile"],
+            float(args["depth"]),
+            args.get("holes"),
+            float(args.get("fillet", 0.0)),
+            int(args.get("fillet_segments", 6)),
             crease_deg,
         )
     raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

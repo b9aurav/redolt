@@ -1,0 +1,38 @@
+model: device_body
+model_version: 1.0.0
+crease_deg: 30
+params:
+  width:  {type: number, default: 0.16, min: 0.05, max: 0.5}
+  depth:  {type: number, default: 0.09, min: 0.03, max: 0.5}
+  height: {type: number, default: 0.024, min: 0.01, max: 0.2}
+  shell:  {type: color, default: "#222428"}
+anchors:
+  top_face: [0, 0, "$height + 0.004"]
+parts:
+  chassis:
+    op: rounded_box
+    size: [$width, $depth, $height]
+    radius: 0.005
+    fillet_segments: 4
+    material: {color: $shell, roughness: 0.4, metallic: 0.2}
+  faceplate:
+    op: extrude
+    profile:
+      - ["-$width * 0.45", "-$depth * 0.42"]
+      - ["$width * 0.45",  "-$depth * 0.42"]
+      - ["$width * 0.45",  "$depth * 0.42"]
+      - ["-$width * 0.45", "$depth * 0.42"]
+    holes:
+      - - ["-$width * 0.30", "-$depth * 0.22"]
+        - ["$width * 0.10",  "-$depth * 0.22"]
+        - ["$width * 0.10",  "$depth * 0.22"]
+        - ["-$width * 0.30", "$depth * 0.22"]
+      - - ["$width * 0.22",  "-$depth * 0.12"]
+        - ["$width * 0.34",  "-$depth * 0.12"]
+        - ["$width * 0.34",  "$depth * 0.12"]
+        - ["$width * 0.22",  "$depth * 0.12"]
+    depth: 0.004
+    fillet: 0.003
+    fillet_segments: 4
+    elevation: $height
+    material: {color: "#b8bdc4", roughness: 0.28, metallic: 0.9}

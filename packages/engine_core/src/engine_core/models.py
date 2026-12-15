@@ -8,7 +8,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from engine_geometry import KERNEL_VERSION, GeometryError, compute_bounds, estimate_triangles
+from engine_geometry import (
+    KERNEL_VERSION,
+    GeometryError,
+    build_mesh,
+    compute_bounds,
+    estimate_triangles,
+    verify_mesh,
+)
 
 from .expr import ExprError, eval_int_expr, eval_number_expr, resolve_typed_value
 
@@ -18,7 +25,7 @@ _RESERVED_MODEL_KEYS = {"controls", "states"}
 _ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg"}
 _FORBIDDEN_USE_KEYS = {"size", "scale"}
 _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
-_SUPPORTED_OPS_G0 = {"rounded_box", "cylinder", "cone"}
+_SUPPORTED_OPS_G1 = {"rounded_box", "cylinder", "cone", "revolve", "extrude"}
 
 
 class ModelError(ValueError):
@@ -187,7 +194,7 @@ def resolve_model_name(
         bname = name[len("builtin:") :]
         if not _NAME_RE.match(bname):
             raise ModelError("E_MODEL_NOT_FOUND", f"invalid built-in model name '{name}'")
-        pkg_dir = resources.files("engine_core.builtin_models")
+        pkg_dir = resources.files("engine_core").joinpath("builtin_models")
         candidate = pkg_dir.joinpath(f"{bname}.model.yaml")
         if not candidate.is_file():
             raise ModelError("E_MODEL_NOT_FOUND", f"built-in model '{name}' not found")
@@ -358,6 +365,19 @@ def _resolve_material(raw_mat: Any, params: dict[str, Any], ptypes: dict[str, st
     raise ModelError("E_SCHEMA", "material must be a preset name or mapping")
 
 
+def _eval_2d_points(raw_pts: Any, params: dict[str, Any], max_points: int, label: str) -> list[list[float]]:
+    if not isinstance(raw_pts, list):
+        raise ModelError("E_SCHEMA", f"{label} must be a list of [a, b] pairs")
+    if len(raw_pts) > max_points:
+        raise ModelError("E_LIMIT", f"{label} has {len(raw_pts)} points, exceeding limit {max_points}")
+    out: list[list[float]] = []
+    for idx, pt in enumerate(raw_pts):
+        if not isinstance(pt, list) or len(pt) != 2:
+            raise ModelError("E_SCHEMA", f"{label}[{idx}] must be a 2-element list")
+        out.append([_clean_float(eval_number_expr(pt[0], params)), _clean_float(eval_number_expr(pt[1], params))])
+    return out
+
+
 def _eval_part_args(
     op: str,
     pspec: dict[str, Any],
@@ -433,6 +453,52 @@ def _eval_part_args(
             }
         return args
 
+    if op == "revolve":
+        profile = _eval_2d_points(pspec["profile"], params, limits["profile_points_max"], "revolve.profile")
+        segs = eval_int_expr(pspec.get("segments", 32), params)
+        if not (limits["segments_min"] <= segs <= limits["segments_max"]):
+            raise ModelError("E_LIMIT", f"segments {segs} outside [{limits['segments_min']}, {limits['segments_max']}]")
+        fillet = _clean_float(eval_number_expr(pspec.get("fillet", 0.0), params))
+        fseg = eval_int_expr(pspec.get("fillet_segments", 6), params)
+        if not (limits["fillet_segments_min"] <= fseg <= limits["fillet_segments_max"]):
+            raise ModelError("E_LIMIT", f"fillet_segments {fseg} outside [{limits['fillet_segments_min']}, {limits['fillet_segments_max']}]")
+        return {
+            "profile": profile,
+            "segments": segs,
+            "fillet": fillet,
+            "fillet_segments": fseg,
+            "crease_deg": _clean_float(crease_deg),
+        }
+
+    if op == "extrude":
+        profile = _eval_2d_points(pspec["profile"], params, limits["profile_points_max"], "extrude.profile")
+        depth = _clean_float(eval_number_expr(pspec["depth"], params))
+        fillet = _clean_float(eval_number_expr(pspec.get("fillet", 0.0), params))
+        fseg = eval_int_expr(pspec.get("fillet_segments", 6), params)
+        if not (limits["fillet_segments_min"] <= fseg <= limits["fillet_segments_max"]):
+            raise ModelError("E_LIMIT", f"fillet_segments {fseg} outside [{limits['fillet_segments_min']}, {limits['fillet_segments_max']}]")
+        raw_holes = pspec.get("holes")
+        holes: list[list[list[float]]] | None = None
+        if raw_holes is not None:
+            if not isinstance(raw_holes, list):
+                raise ModelError("E_SCHEMA", "extrude.holes must be a list of polygons")
+            if len(raw_holes) > limits["holes_max"]:
+                raise ModelError("E_LIMIT", f"extrude has {len(raw_holes)} holes, exceeding limit {limits['holes_max']}")
+            holes = [
+                _eval_2d_points(h, params, limits["hole_points_max"], f"extrude.holes[{i}]")
+                for i, h in enumerate(raw_holes)
+            ]
+        args = {
+            "profile": profile,
+            "depth": depth,
+            "fillet": fillet,
+            "fillet_segments": fseg,
+            "crease_deg": _clean_float(crease_deg),
+        }
+        if holes is not None:
+            args["holes"] = holes
+        return args
+
     raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
 
 
@@ -442,6 +508,7 @@ def compile_model_instance(
     param_overrides: dict[str, Any] | None = None,
     extra_parts: dict[str, Any] | None = None,
     object_keys: set[str] | None = None,
+    verify_geometry: bool = False,
 ) -> CompiledModelInstance:
     """Evaluate a `use:` object into explicit mesh_recipe IR payloads and root custom anchors."""
     if object_keys:
@@ -471,7 +538,7 @@ def compile_model_instance(
         total_tris = 0
         for part_name, pspec in model_spec["parts"].items():
             op = pspec["op"]
-            if op not in _SUPPORTED_OPS_G0:
+            if op not in _SUPPORTED_OPS_G1:
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
 
             args = _eval_part_args(op, pspec, params, model_crease, limits)
@@ -484,6 +551,10 @@ def compile_model_instance(
                     f"part '{part_name}' estimates {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
                 )
             bounds = compute_bounds(op, args)
+
+            if verify_geometry:
+                mesh = build_mesh(op, args)
+                verify_mesh(mesh)
 
             elevation = _clean_float(eval_number_expr(pspec.get("elevation", 0.0), params))
             raw_off = pspec.get("offset", [0.0, 0.0])
@@ -535,3 +606,14 @@ def compile_model_instance(
         parts=tuple(compiled_parts),
         total_triangles=total_tris,
     )
+
+
+def verify_model_geometry(instance: CompiledModelInstance) -> None:
+    """Build and verify manifold topology for every recipe part (--verify-geometry)."""
+    try:
+        for part in instance.parts:
+            g = part.geometry
+            mesh = build_mesh(g["op"], g["args"])
+            verify_mesh(mesh)
+    except GeometryError as exc:
+        raise ModelError(exc.code, exc.message, hint=exc.hint) from exc

@@ -1,0 +1,31 @@
+model: bottle
+model_version: 1.0.0
+crease_deg: 30
+params:
+  height: {type: number, default: 0.24, min: 0.05, max: 1.0}
+  radius: {type: number, default: 0.035, min: 0.01, max: 0.2}
+  neck:   {type: number, default: 0.35, min: 0.2, max: 0.9}
+  glass:  {type: color, default: "#9fd3c7"}
+anchors:
+  mouth: [0, 0, $height]
+parts:
+  body:
+    op: revolve
+    profile:
+      - [0, 0]
+      - [$radius, 0]
+      - [$radius, "$height * 0.6"]
+      - ["$neck * $radius", "$height * 0.8"]
+      - ["$neck * $radius", $height]
+      - [0, $height]
+    fillet: 0.004
+    fillet_segments: 6
+    segments: 48
+    material: {color: $glass, roughness: 0.05, transmission: 1.0, ior: 1.5}
+  cap:
+    op: cylinder
+    radius: "$neck * $radius * 1.1"
+    height: 0.02
+    segments: 32
+    elevation: $height
+    material: {color: "#2b2b2b", roughness: 0.4}
