@@ -21,7 +21,7 @@ AnchorName = Literal[
     "center",
 ]
 
-ChannelName = Literal[
+FixedChannelName = Literal[
     "location.x",
     "location.y",
     "location.z",
@@ -36,6 +36,10 @@ ChannelName = Literal[
     "material.color.g",
     "material.color.b",
     "camera.lens_mm",
+]
+ChannelName = Union[
+    FixedChannelName,
+    Annotated[str, Field(pattern=r"^shape_key\.[^\s]+$")],
 ]
 
 EasingName = Literal[
@@ -146,6 +150,15 @@ class PrimitiveGeometry(StrictIRModel):
 class AssetGeometry(StrictIRModel):
     kind: Literal["asset"] = "asset"
     asset_id: str = Field(..., pattern=ID_PATTERN)
+    shape_keys: Optional[dict[str, float]] = None
+    material_overrides: Optional[dict[str, "MaterialIR"]] = None
+
+    @field_validator("shape_keys")
+    @classmethod
+    def _round_shape_keys(cls, v: Optional[dict[str, float]]) -> Optional[dict[str, float]]:
+        if v is None:
+            return None
+        return {k: round_ir_float(val) for k, val in v.items()}
 
 
 class CameraDofIR(StrictIRModel):

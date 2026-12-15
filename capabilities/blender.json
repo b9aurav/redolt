@@ -18,6 +18,7 @@
     "clips",
     "mesh_recipe",
     "decal",
+    "shape_keys",
     "text",
     "audio"
   ],

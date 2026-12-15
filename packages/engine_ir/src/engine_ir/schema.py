@@ -58,6 +58,28 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
                 for opt_mod in ("orient", "rotate_deg"):
                     if mods.get(opt_mod) is None:
                         mods.pop(opt_mod, None)
+        if isinstance(geom, dict) and geom.get("kind") == "asset":
+            for opt_asset_key in ("shape_keys", "material_overrides"):
+                if geom.get(opt_asset_key) is None:
+                    geom.pop(opt_asset_key, None)
+                elif opt_asset_key == "material_overrides" and isinstance(geom[opt_asset_key], dict):
+                    for slot_mat in geom[opt_asset_key].values():
+                        if isinstance(slot_mat, dict):
+                            for opt_key in (
+                                "emission",
+                                "transmission",
+                                "ior",
+                                "roughness_variation",
+                                "anisotropy",
+                                "anisotropy_rotation",
+                                "clearcoat",
+                                "clearcoat_roughness",
+                                "sheen",
+                                "subsurface",
+                                "bump",
+                            ):
+                                if slot_mat.get(opt_key) is None:
+                                    slot_mat.pop(opt_key, None)
         mat = obj.get("material")
         if isinstance(mat, dict):
             for opt_key in (
