@@ -1,0 +1,537 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from engine_geometry import KERNEL_VERSION, GeometryError, compute_bounds, estimate_triangles
+
+from .expr import ExprError, eval_int_expr, eval_number_expr, resolve_typed_value
+
+_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+_RESERVED_MODEL_KEYS = {"controls", "states"}
+_ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg"}
+_FORBIDDEN_USE_KEYS = {"size", "scale"}
+_FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
+_SUPPORTED_OPS_G0 = {"rounded_box", "cylinder", "cone"}
+
+
+class ModelError(ValueError):
+    """Structured Stage 1 error for model files and mesh_recipe compilation."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        src: dict[str, Any] | None = None,
+        hint: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.src = src
+        self.hint = hint
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"code": self.code, "message": self.message}
+        if self.src is not None:
+            d["src"] = self.src
+        if self.hint is not None:
+            d["hint"] = self.hint
+        return d
+
+
+@dataclass(frozen=True)
+class CompiledRecipePart:
+    part_name: str
+    elevation: float
+    offset: tuple[float, float]
+    material: Any
+    geometry: dict[str, Any]
+    triangles: int
+
+
+@dataclass(frozen=True)
+class CompiledModelInstance:
+    object_name: str
+    model_name: str
+    model_version: str
+    anchors: dict[str, list[float]]
+    parts: tuple[CompiledRecipePart, ...]
+    total_triangles: int
+
+
+def _clean_float(v: float, decimals: int = 6) -> float:
+    r = round(float(v), decimals)
+    return 0.0 if r == 0.0 else r
+
+
+def _round_canonical(obj: Any) -> Any:
+    if isinstance(obj, bool) or obj is None or isinstance(obj, (int, str)):
+        return obj
+    if isinstance(obj, float):
+        return _clean_float(obj, 6)
+    if isinstance(obj, (list, tuple)):
+        return [_round_canonical(x) for x in obj]
+    if isinstance(obj, dict):
+        return {str(k): _round_canonical(v) for k, v in obj.items()}
+    return obj
+
+
+def compute_recipe_hash(op: str, args: dict[str, Any], modifiers: dict[str, Any]) -> str:
+    payload = _round_canonical(
+        {
+            "op": op,
+            "args": args,
+            "modifiers": modifiers,
+            "kernel_version": KERNEL_VERSION,
+        }
+    )
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_model_limits() -> dict[str, int]:
+    data_file = resources.files("engine_core").joinpath("data", "model_limits.json")
+    return json.loads(data_file.read_text(encoding="utf-8"))
+
+
+def _check_sandbox(path: Path, project_root: Path) -> Path:
+    root_resolved = project_root.resolve()
+    raw_str = str(path)
+    if "://" in raw_str:
+        raise ModelError("E_PATH_ESCAPE", f"URLs are not allowed: {raw_str}")
+    candidate = path if path.is_absolute() else (project_root / path)
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(root_resolved)
+    except ValueError as exc:
+        raise ModelError(
+            "E_PATH_ESCAPE",
+            f"path '{path}' resolves outside project root '{root_resolved}'",
+        ) from exc
+    return resolved
+
+
+def _load_yaml_or_json(file_path: Path) -> dict[str, Any]:
+    raw = file_path.read_text(encoding="utf-8")
+    if file_path.suffix.lower() == ".json":
+        def _no_dups(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            out: dict[str, Any] = {}
+            for k, v in pairs:
+                if k in out:
+                    raise ModelError("E_SCHEMA", f"duplicate key '{k}' in {file_path.name}")
+                out[k] = v
+            return out
+        try:
+            data = json.loads(raw, object_pairs_hook=_no_dups)
+        except ModelError:
+            raise
+        except json.JSONDecodeError as exc:
+            raise ModelError("E_SCHEMA", f"invalid JSON in {file_path.name}: {exc}") from exc
+    else:
+        try:
+            from ruamel.yaml import YAML
+            from ruamel.yaml.constructor import DuplicateKeyError
+            from ruamel.yaml.error import YAMLError
+        except ImportError as exc:
+            raise RuntimeError("ruamel.yaml is required to load .model.yaml files") from exc
+        yaml = YAML(typ="safe")
+        yaml.allow_duplicate_keys = False
+        try:
+            data = yaml.load(raw)
+        except DuplicateKeyError as exc:
+            raise ModelError("E_SCHEMA", f"duplicate mapping key in {file_path.name}: {exc}") from exc
+        except YAMLError as exc:
+            raise ModelError("E_SCHEMA", f"invalid YAML in {file_path.name}: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise ModelError("E_SCHEMA", f"model file '{file_path.name}' must be a mapping")
+    return data
+
+
+def load_model_file(path: Path | str, project_root: Path | None = None) -> dict[str, Any]:
+    """Load and structurally validate a <name>.model.yaml file."""
+    p = Path(path)
+    if project_root is not None:
+        if p.is_absolute():
+            raise ModelError("E_PATH_ESCAPE", f"absolute model path is not allowed: {p}")
+        p = _check_sandbox(p, project_root)
+    if not p.exists() or not p.is_file():
+        raise ModelError("E_MODEL_NOT_FOUND", f"model file not found: {p}")
+
+    limits = load_model_limits()
+    if p.stat().st_size > limits["model_file_max_bytes"]:
+        raise ModelError(
+            "E_LIMIT",
+            f"model file '{p.name}' exceeds {limits['model_file_max_bytes']} byte limit",
+        )
+
+    data = _load_yaml_or_json(p)
+    validate_model_spec(data, source_name=p.name)
+    return data
+
+
+def resolve_model_name(
+    name: str,
+    project_root: Path,
+    imported_models: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Resolve a model name per Section 28.5: builtin:*, then imports, then models/<name>.model.yaml."""
+    if name.startswith("builtin:"):
+        bname = name[len("builtin:") :]
+        if not _NAME_RE.match(bname):
+            raise ModelError("E_MODEL_NOT_FOUND", f"invalid built-in model name '{name}'")
+        pkg_dir = resources.files("engine_core.builtin_models")
+        candidate = pkg_dir.joinpath(f"{bname}.model.yaml")
+        if not candidate.is_file():
+            raise ModelError("E_MODEL_NOT_FOUND", f"built-in model '{name}' not found")
+        with resources.as_file(candidate) as real_path:
+            return load_model_file(real_path, project_root=None)
+
+    if "/" in name or "\\" in name or ".." in name or ":" in name:
+        raise ModelError("E_PATH_ESCAPE", f"model name '{name}' contains disallowed path characters")
+    if not _NAME_RE.match(name):
+        raise ModelError("E_SCHEMA", f"invalid model name '{name}'")
+
+    if imported_models and name in imported_models:
+        return imported_models[name]
+
+    rel = Path("models") / f"{name}.model.yaml"
+    resolved = _check_sandbox(rel, project_root)
+    if not resolved.exists():
+        raise ModelError("E_MODEL_NOT_FOUND", f"model '{name}' not found in imports or models/")
+    return load_model_file(rel, project_root=project_root)
+
+
+def validate_model_spec(spec: dict[str, Any], source_name: str = "<model>") -> None:
+    """Validate model top-level keys, params definitions, anchors, and parts structure."""
+    if "import" in spec:
+        raise ModelError("E_NOT_IMPLEMENTED", f"nested imports in model '{source_name}' are not implemented in v1")
+    for rk in _RESERVED_MODEL_KEYS:
+        if rk in spec:
+            raise ModelError("E_RESERVED_KEY", f"key '{rk}' is reserved inside model files")
+    unknown_top = set(spec.keys()) - _ALLOWED_MODEL_KEYS
+    if unknown_top:
+        raise ModelError("E_SCHEMA", f"unknown top-level key(s) in model: {sorted(unknown_top)}")
+
+    model_name = spec.get("model")
+    if not isinstance(model_name, str) or not _NAME_RE.match(model_name):
+        raise ModelError("E_SCHEMA", f"invalid or missing 'model' name in {source_name}")
+
+    version = spec.get("model_version")
+    if not isinstance(version, str) or not _SEMVER_RE.match(version):
+        raise ModelError("E_SCHEMA", f"invalid or missing semver 'model_version' in {source_name}")
+
+    if "crease_deg" in spec:
+        cd = spec["crease_deg"]
+        if isinstance(cd, bool) or not isinstance(cd, (int, float)) or not (0.0 <= float(cd) <= 180.0):
+            raise ModelError("E_SCHEMA", "model 'crease_deg' must be a number between 0 and 180")
+
+    params = spec.get("params", {})
+    if not isinstance(params, dict):
+        raise ModelError("E_SCHEMA", "'params' must be a mapping")
+    for pname, pdef in params.items():
+        if not isinstance(pname, str) or not _NAME_RE.match(pname):
+            raise ModelError("E_SCHEMA", f"invalid param name '{pname}'")
+        if not isinstance(pdef, dict) or "type" not in pdef or "default" not in pdef:
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' must define 'type' and 'default'")
+        ptype = pdef["type"]
+        if ptype not in ("number", "integer", "bool", "color", "enum"):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' has unsupported type '{ptype}'")
+        _validate_param_value(pname, pdef["default"], pdef)
+
+    anchors = spec.get("anchors", {})
+    if not isinstance(anchors, dict):
+        raise ModelError("E_SCHEMA", "'anchors' must be a mapping")
+    for aname, coords in anchors.items():
+        if not isinstance(aname, str) or not _NAME_RE.match(aname):
+            raise ModelError("E_UNKNOWN_ANCHOR", f"invalid anchor name '{aname}'")
+        if not isinstance(coords, list) or len(coords) != 3:
+            raise ModelError("E_SCHEMA", f"anchor '{aname}' must be a 3-element list [x, y, z]")
+
+    parts = spec.get("parts")
+    if not isinstance(parts, dict) or len(parts) == 0:
+        raise ModelError("E_SCHEMA", "model 'parts' must be a non-empty mapping")
+
+    limits = load_model_limits()
+    if len(parts) > limits["parts_per_model_max"]:
+        raise ModelError(
+            "E_LIMIT",
+            f"model has {len(parts)} parts, exceeding limit of {limits['parts_per_model_max']}",
+        )
+
+    for part_name, pspec in parts.items():
+        if not isinstance(part_name, str) or not _NAME_RE.match(part_name):
+            raise ModelError("E_SCHEMA", f"invalid part name '{part_name}'")
+        if not isinstance(pspec, dict) or "op" not in pspec:
+            raise ModelError("E_SCHEMA", f"part '{part_name}' must be a mapping with an 'op' key")
+        for fk in _FORBIDDEN_PART_KEYS:
+            if fk in pspec:
+                raise ModelError("E_SCHEMA", f"recipe part '{part_name}' cannot set '{fk}'")
+
+
+def _validate_param_value(pname: str, val: Any, pdef: dict[str, Any]) -> Any:
+    ptype = pdef["type"]
+    if ptype == "number":
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' expects number, got {val!r}")
+        fval = float(val)
+        if "min" in pdef and fval < float(pdef["min"]):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' value {fval} < min {pdef['min']}")
+        if "max" in pdef and fval > float(pdef["max"]):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' value {fval} > max {pdef['max']}")
+        return fval
+    if ptype == "integer":
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' expects integer, got {val!r}")
+        if "min" in pdef and val < int(pdef["min"]):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' value {val} < min {pdef['min']}")
+        if "max" in pdef and val > int(pdef["max"]):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' value {val} > max {pdef['max']}")
+        return int(val)
+    if ptype == "bool":
+        if not isinstance(val, bool):
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' expects bool, got {val!r}")
+        return val
+    if ptype == "color":
+        if not isinstance(val, str) or not val.strip():
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' expects color string, got {val!r}")
+        return val
+    if ptype == "enum":
+        allowed = pdef.get("values")
+        if not isinstance(allowed, list) or not allowed:
+            raise ModelError("E_MODEL_PARAM", f"enum param '{pname}' requires non-empty 'values'")
+        if val not in allowed:
+            raise ModelError("E_MODEL_PARAM", f"param '{pname}' value {val!r} not in {allowed}")
+        return val
+    raise ModelError("E_MODEL_PARAM", f"unsupported param type '{ptype}'")
+
+
+def validate_and_merge_params(
+    spec: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return (resolved_values, param_types) after validating overrides against model params."""
+    pdefs = spec.get("params", {})
+    overrides = overrides or {}
+    for k in overrides:
+        if k not in pdefs:
+            raise ModelError("E_MODEL_PARAM", f"unknown model param '{k}'")
+
+    resolved: dict[str, Any] = {}
+    ptypes: dict[str, str] = {}
+    for pname, pdef in pdefs.items():
+        raw = overrides[pname] if pname in overrides else pdef["default"]
+        resolved[pname] = _validate_param_value(pname, raw, pdef)
+        ptypes[pname] = pdef["type"]
+    return resolved, ptypes
+
+
+def _resolve_material(raw_mat: Any, params: dict[str, Any], ptypes: dict[str, str]) -> Any:
+    if raw_mat is None:
+        return None
+    if isinstance(raw_mat, str):
+        return resolve_typed_value(raw_mat, "enum", params, ptypes)
+    if isinstance(raw_mat, dict):
+        out: dict[str, Any] = {}
+        for k, v in raw_mat.items():
+            if k == "color":
+                out[k] = resolve_typed_value(v, "color", params, ptypes)
+            elif k in ("roughness", "metallic", "transmission", "ior"):
+                out[k] = _clean_float(eval_number_expr(v, params))
+            elif k == "emission" and isinstance(v, dict):
+                em: dict[str, Any] = {}
+                if "color" in v:
+                    em["color"] = resolve_typed_value(v["color"], "color", params, ptypes)
+                if "strength" in v:
+                    em["strength"] = _clean_float(eval_number_expr(v["strength"], params))
+                out[k] = em
+            else:
+                out[k] = v
+        return out
+    raise ModelError("E_SCHEMA", "material must be a preset name or mapping")
+
+
+def _eval_part_args(
+    op: str,
+    pspec: dict[str, Any],
+    params: dict[str, Any],
+    model_crease: float,
+    limits: dict[str, int],
+) -> dict[str, Any]:
+    crease_deg = float(pspec.get("crease_deg", model_crease))
+    if not (0.0 <= crease_deg <= 180.0):
+        raise ModelError("E_SCHEMA", "part 'crease_deg' must be between 0 and 180")
+
+    if op == "rounded_box":
+        raw_size = pspec.get("size")
+        if not isinstance(raw_size, list) or len(raw_size) != 3:
+            raise ModelError("E_SCHEMA", "rounded_box requires 'size: [x, y, z]'")
+        size = [_clean_float(eval_number_expr(x, params)) for x in raw_size]
+        radius = _clean_float(eval_number_expr(pspec.get("radius", 0.0), params))
+        fseg = eval_int_expr(pspec.get("fillet_segments", 6), params)
+        if not (limits["fillet_segments_min"] <= fseg <= limits["fillet_segments_max"]):
+            raise ModelError("E_LIMIT", f"fillet_segments {fseg} outside [{limits['fillet_segments_min']}, {limits['fillet_segments_max']}]")
+        return {
+            "size": size,
+            "radius": radius,
+            "fillet_segments": fseg,
+            "crease_deg": _clean_float(crease_deg),
+        }
+
+    if op == "cylinder":
+        radius = _clean_float(eval_number_expr(pspec["radius"], params))
+        height = _clean_float(eval_number_expr(pspec["height"], params))
+        segs = eval_int_expr(pspec.get("segments", 32), params)
+        if not (limits["segments_min"] <= segs <= limits["segments_max"]):
+            raise ModelError("E_LIMIT", f"segments {segs} outside [{limits['segments_min']}, {limits['segments_max']}]")
+        args: dict[str, Any] = {
+            "radius": radius,
+            "height": height,
+            "segments": segs,
+            "crease_deg": _clean_float(crease_deg),
+        }
+        if "cap_bevel" in pspec and pspec["cap_bevel"] is not None:
+            cb = pspec["cap_bevel"]
+            cb_seg = eval_int_expr(cb.get("segments", 1), params)
+            if not (limits["fillet_segments_min"] <= cb_seg <= limits["fillet_segments_max"]):
+                raise ModelError("E_LIMIT", f"cap_bevel.segments {cb_seg} out of limits")
+            args["cap_bevel"] = {
+                "width": _clean_float(eval_number_expr(cb["width"], params)),
+                "segments": cb_seg,
+            }
+        return args
+
+    if op == "cone":
+        radius = _clean_float(eval_number_expr(pspec["radius"], params))
+        top_radius = _clean_float(eval_number_expr(pspec.get("top_radius", 0.0), params))
+        height = _clean_float(eval_number_expr(pspec["height"], params))
+        segs = eval_int_expr(pspec.get("segments", 32), params)
+        if not (limits["segments_min"] <= segs <= limits["segments_max"]):
+            raise ModelError("E_LIMIT", f"segments {segs} outside [{limits['segments_min']}, {limits['segments_max']}]")
+        args = {
+            "radius": radius,
+            "top_radius": top_radius,
+            "height": height,
+            "segments": segs,
+            "crease_deg": _clean_float(crease_deg),
+        }
+        if "cap_bevel" in pspec and pspec["cap_bevel"] is not None:
+            cb = pspec["cap_bevel"]
+            cb_seg = eval_int_expr(cb.get("segments", 1), params)
+            if not (limits["fillet_segments_min"] <= cb_seg <= limits["fillet_segments_max"]):
+                raise ModelError("E_LIMIT", f"cap_bevel.segments {cb_seg} out of limits")
+            args["cap_bevel"] = {
+                "width": _clean_float(eval_number_expr(cb["width"], params)),
+                "segments": cb_seg,
+            }
+        return args
+
+    raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
+
+
+def compile_model_instance(
+    object_name: str,
+    model_spec: dict[str, Any],
+    param_overrides: dict[str, Any] | None = None,
+    extra_parts: dict[str, Any] | None = None,
+    object_keys: set[str] | None = None,
+) -> CompiledModelInstance:
+    """Evaluate a `use:` object into explicit mesh_recipe IR payloads and root custom anchors."""
+    if object_keys:
+        for fk in _FORBIDDEN_USE_KEYS:
+            if fk in object_keys:
+                raise ModelError("E_SCHEMA", f"object '{object_name}' using a model cannot set '{fk}'")
+
+    validate_model_spec(model_spec, source_name=model_spec.get("model", "<model>"))
+    params, ptypes = validate_and_merge_params(model_spec, param_overrides)
+    limits = load_model_limits()
+    model_crease = float(model_spec.get("crease_deg", 30.0))
+
+    if extra_parts:
+        for ep in extra_parts:
+            if ep in model_spec["parts"]:
+                raise ModelError(
+                    "E_DUPLICATE_ID",
+                    f"extra part '{ep}' on '{object_name}' collides with model part '{ep}'",
+                )
+
+    try:
+        anchors: dict[str, list[float]] = {}
+        for aname, coords in model_spec.get("anchors", {}).items():
+            anchors[aname] = [_clean_float(eval_number_expr(c, params)) for c in coords]
+
+        compiled_parts: list[CompiledRecipePart] = []
+        total_tris = 0
+        for part_name, pspec in model_spec["parts"].items():
+            op = pspec["op"]
+            if op not in _SUPPORTED_OPS_G0:
+                raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
+
+            args = _eval_part_args(op, pspec, params, model_crease, limits)
+            modifiers = {"mirror": None, "array": None}
+
+            tri_count = estimate_triangles(op, args)
+            if tri_count > limits["unique_triangles_max"]:
+                raise ModelError(
+                    "E_LIMIT",
+                    f"part '{part_name}' estimates {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
+                )
+            bounds = compute_bounds(op, args)
+
+            elevation = _clean_float(eval_number_expr(pspec.get("elevation", 0.0), params))
+            raw_off = pspec.get("offset", [0.0, 0.0])
+            if not isinstance(raw_off, list) or len(raw_off) != 2:
+                raise ModelError("E_SCHEMA", f"part '{part_name}' offset must be [x, y]")
+            offset = (
+                _clean_float(eval_number_expr(raw_off[0], params)),
+                _clean_float(eval_number_expr(raw_off[1], params)),
+            )
+            material = _resolve_material(pspec.get("material"), params, ptypes)
+            rhash = compute_recipe_hash(op, args, modifiers)
+
+            geom_ir = {
+                "kind": "mesh_recipe",
+                "model": model_spec["model"],
+                "model_version": model_spec["model_version"],
+                "part": part_name,
+                "op": op,
+                "args": args,
+                "modifiers": modifiers,
+                "kernel_version": KERNEL_VERSION,
+                "recipe_hash": rhash,
+                "bounds": {"min": list(bounds.min), "max": list(bounds.max)},
+                "triangles": tri_count,
+            }
+            compiled_parts.append(
+                CompiledRecipePart(
+                    part_name=part_name,
+                    elevation=elevation,
+                    offset=offset,
+                    material=material,
+                    geometry=geom_ir,
+                    triangles=tri_count,
+                )
+            )
+            total_tris += tri_count
+    except ExprError as exc:
+        raise ModelError(exc.code, exc.message, hint=exc.hint) from exc
+    except GeometryError as exc:
+        raise ModelError(exc.code, exc.message, hint=exc.hint) from exc
+    except KeyError as exc:
+        raise ModelError("E_SCHEMA", f"missing required argument {exc} for model part") from exc
+
+    return CompiledModelInstance(
+        object_name=object_name,
+        model_name=model_spec["model"],
+        model_version=model_spec["model_version"],
+        anchors=anchors,
+        parts=tuple(compiled_parts),
+        total_triangles=total_tris,
+    )

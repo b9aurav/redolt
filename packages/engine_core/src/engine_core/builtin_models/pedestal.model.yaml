@@ -1,0 +1,25 @@
+model: pedestal
+model_version: 1.0.0
+crease_deg: 30
+params:
+  width:  {type: number, default: 0.6, min: 0.1, max: 3.0}
+  height: {type: number, default: 0.8, min: 0.1, max: 3.0}
+  bevel:  {type: number, default: 0.015, min: 0.0, max: 0.1}
+  stone:  {type: color, default: "#3a3a3d"}
+anchors:
+  top_surface: [0, 0, "$height + 0.04"]
+parts:
+  plinth:
+    op: rounded_box
+    size: [$width, $width, $height]
+    radius: $bevel
+    fillet_segments: 4
+    material: {color: $stone, roughness: 0.85, metallic: 0.0}
+  cap_disc:
+    op: cylinder
+    radius: "$width * 0.42"
+    height: 0.04
+    segments: 48
+    cap_bevel: {width: 0.006, segments: 3}
+    elevation: $height
+    material: {color: "#1f1f22", roughness: 0.35, metallic: 0.8}

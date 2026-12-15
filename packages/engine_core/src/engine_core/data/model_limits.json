@@ -1,0 +1,13 @@
+{
+  "segments_min": 3,
+  "segments_max": 128,
+  "fillet_segments_min": 1,
+  "fillet_segments_max": 16,
+  "array_count_max": 256,
+  "profile_points_max": 256,
+  "holes_max": 64,
+  "hole_points_max": 256,
+  "parts_per_model_max": 64,
+  "model_file_max_bytes": 262144,
+  "unique_triangles_max": 500000
+}
