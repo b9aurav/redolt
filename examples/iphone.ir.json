@@ -185,7 +185,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -195,7 +195,7 @@
         },
         "op": "extrude",
         "part": "island",
-        "recipe_hash": "sha256:bf07f356bef641a1cbf3a9baa02680aec41b570a4be4156b653244ceb0bfcf90",
+        "recipe_hash": "sha256:53afe89517b8d99ae52e90d7b6fa6bd0109047383c1ada9396b56d768f85aa5d",
         "triangles": 172
       },
       "id": "phone.island",
@@ -279,7 +279,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -289,7 +289,7 @@
         },
         "op": "extrude",
         "part": "front_glass",
-        "recipe_hash": "sha256:2a8fa9abf137393b9cfc2bcb936748e574c40ccf69a7d244de5e6a9c849a98cc",
+        "recipe_hash": "sha256:69214bec3be22874adfe9ce8dc71d95ae338b88cb6e36f1b3862b422eeb4f521",
         "triangles": 172
       },
       "id": "phone.front_glass",
@@ -381,7 +381,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -391,7 +391,7 @@
         },
         "op": "extrude",
         "part": "frame",
-        "recipe_hash": "sha256:f8dde5b5dcdab136d1443b87db6467e5c2a0d7bd2d21626e85f777b31037a121",
+        "recipe_hash": "sha256:59ccb655340e69442e3f38fb339c4d893dfca1adf23b403486fd2c0361cc814b",
         "triangles": 172
       },
       "id": "phone.frame",
@@ -475,7 +475,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -485,7 +485,7 @@
         },
         "op": "extrude",
         "part": "back_glass",
-        "recipe_hash": "sha256:2a8fa9abf137393b9cfc2bcb936748e574c40ccf69a7d244de5e6a9c849a98cc",
+        "recipe_hash": "sha256:69214bec3be22874adfe9ce8dc71d95ae338b88cb6e36f1b3862b422eeb4f521",
         "triangles": 172
       },
       "id": "phone.back_glass",
@@ -569,7 +569,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -579,7 +579,7 @@
         },
         "op": "extrude",
         "part": "plateau",
-        "recipe_hash": "sha256:e171e1feee1785d9f2bab2c62be00a02e4a17c5964f2857a0b5dacf74929e088",
+        "recipe_hash": "sha256:c83d64717c4d28837d61d27548873b00ff5b3f795369cc7573731952a72aff2e",
         "triangles": 172
       },
       "id": "phone.plateau",
@@ -675,7 +675,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -697,7 +697,7 @@
         },
         "op": "revolve",
         "part": "lens_ring_left",
-        "recipe_hash": "sha256:91e7a063af556e68e9c86988bbe0f3429f47f4ce520ae0026da8cb6a8becd1cd",
+        "recipe_hash": "sha256:d116d352f21f88be7e7f3cba51fed68cda79138066bc26e1983f796cb906d7da",
         "triangles": 4800
       },
       "id": "phone.lens_ring_left",
@@ -789,7 +789,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -811,7 +811,7 @@
         },
         "op": "revolve",
         "part": "lens_glass_left",
-        "recipe_hash": "sha256:d90b0e5abcace16789ab6c2eeaa454868af8433465740b9f0b4869203e0150f1",
+        "recipe_hash": "sha256:b2045a4c2933cba45c975dc455374181b298934487caed6fb2297282becdcc24",
         "triangles": 3840
       },
       "id": "phone.lens_glass_left",
@@ -907,7 +907,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -917,7 +917,7 @@
         },
         "op": "revolve",
         "part": "lens_ring_right",
-        "recipe_hash": "sha256:f87c2ce3376af422eeb50737f529846c88d6a483e7c80c38e365427d3b0ed75c",
+        "recipe_hash": "sha256:33588058116eccb87b400630c2da731c89b402f69bb046bb5805284ffa398423",
         "triangles": 2400
       },
       "id": "phone.lens_ring_right",
@@ -1009,7 +1009,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1019,7 +1019,7 @@
         },
         "op": "revolve",
         "part": "lens_glass_right",
-        "recipe_hash": "sha256:b13a4799b97b192acae6b94178e229380b8aad645f0cac6d2c4fc30c3014b58a",
+        "recipe_hash": "sha256:bdfd7d3ae5b7b2b3acb964bff6b92eb4d033b9f58147e2feafe6c2279d930442",
         "triangles": 1920
       },
       "id": "phone.lens_glass_right",
@@ -1085,7 +1085,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1095,7 +1095,7 @@
         },
         "op": "cylinder",
         "part": "flash",
-        "recipe_hash": "sha256:b945a6aa8ee88f549bdec8320005cb5435606944bc2fe065c39ff0d10afb3f76",
+        "recipe_hash": "sha256:8a015a3051066a437cc9fb52f5a40af2c5ba1ef6e88574d1e4f5d07f68a3bef8",
         "triangles": 128
       },
       "id": "phone.flash",
@@ -1161,7 +1161,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1171,7 +1171,7 @@
         },
         "op": "cylinder",
         "part": "lidar",
-        "recipe_hash": "sha256:b945a6aa8ee88f549bdec8320005cb5435606944bc2fe065c39ff0d10afb3f76",
+        "recipe_hash": "sha256:8a015a3051066a437cc9fb52f5a40af2c5ba1ef6e88574d1e4f5d07f68a3bef8",
         "triangles": 128
       },
       "id": "phone.lidar",
@@ -1241,7 +1241,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1251,7 +1251,7 @@
         },
         "op": "rounded_box",
         "part": "action_button",
-        "recipe_hash": "sha256:107fc82f44df8200afafacbd33b6e78b3a600e0a30f2f3337d0601881032be70",
+        "recipe_hash": "sha256:7ba25ef0cb6b78a6287fba6c538c7e32cc29f27e1f2f61b495c314e205295b78",
         "triangles": 972
       },
       "id": "phone.action_button",
@@ -1321,7 +1321,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1331,7 +1331,7 @@
         },
         "op": "rounded_box",
         "part": "volume_up",
-        "recipe_hash": "sha256:0648d424eb2a2af844fd2b903df0773228b17f0482447ad39a0fec7236109cb0",
+        "recipe_hash": "sha256:db13fc9de8e35fbed3168bede0468adcc216712580792dd4332c26747c4c7664",
         "triangles": 972
       },
       "id": "phone.volume_up",
@@ -1401,7 +1401,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1411,7 +1411,7 @@
         },
         "op": "rounded_box",
         "part": "volume_down",
-        "recipe_hash": "sha256:0648d424eb2a2af844fd2b903df0773228b17f0482447ad39a0fec7236109cb0",
+        "recipe_hash": "sha256:db13fc9de8e35fbed3168bede0468adcc216712580792dd4332c26747c4c7664",
         "triangles": 972
       },
       "id": "phone.volume_down",
@@ -1481,7 +1481,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1491,7 +1491,7 @@
         },
         "op": "rounded_box",
         "part": "power_button",
-        "recipe_hash": "sha256:d2ffae9a396f142d333562179a4606b31b9947ab961eb4ed02e66e121cd2a83e",
+        "recipe_hash": "sha256:999943fa4971f7428495cd9626a4fd7a682bf5b142c4dbb90fd25708d7ae2ca5",
         "triangles": 972
       },
       "id": "phone.power_button",
@@ -1561,7 +1561,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1571,7 +1571,7 @@
         },
         "op": "rounded_box",
         "part": "usb_port",
-        "recipe_hash": "sha256:43d0bd31e2997e9d950bfc2208fb7c8d45b81549312873374cecaf04cb55ab17",
+        "recipe_hash": "sha256:0555710df10376589c8f76d233cbd0da504db2348d680cf8d0af6cd8af98c283",
         "triangles": 972
       },
       "id": "phone.usb_port",
@@ -1641,7 +1641,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1663,7 +1663,7 @@
         },
         "op": "rounded_box",
         "part": "grille_left",
-        "recipe_hash": "sha256:2b525a35b5a2f7dab5f407172b21e3090a8d417d22ef5f866c856f13a2cc3365",
+        "recipe_hash": "sha256:b0fa7e0338483eb7a43501706a89931cd0292df3b61de99146b2dcaaf4b14f37",
         "triangles": 5832
       },
       "id": "phone.grille_left",
@@ -1733,7 +1733,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "iphone",
         "model_version": "1.0.0",
@@ -1755,7 +1755,7 @@
         },
         "op": "rounded_box",
         "part": "grille_right",
-        "recipe_hash": "sha256:2b525a35b5a2f7dab5f407172b21e3090a8d417d22ef5f866c856f13a2cc3365",
+        "recipe_hash": "sha256:b0fa7e0338483eb7a43501706a89931cd0292df3b61de99146b2dcaaf4b14f37",
         "triangles": 5832
       },
       "id": "phone.grille_right",

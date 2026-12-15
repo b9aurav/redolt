@@ -168,7 +168,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -178,7 +178,7 @@
         },
         "op": "rounded_box",
         "part": "plinth",
-        "recipe_hash": "sha256:c1dc8d84fa236fe3a4936bf06ede8f50354236126e6760d1c9d1764adee803c0",
+        "recipe_hash": "sha256:6d4f0622d13f746b0182178ce0a1ee689c949fe6f83202fb11b00866c8fed0ec",
         "triangles": 972
       },
       "id": "plinth.plinth",
@@ -248,7 +248,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -258,7 +258,7 @@
         },
         "op": "cylinder",
         "part": "cap_disc",
-        "recipe_hash": "sha256:5007997fe61479105a510397c812bce73481f100cdaa3b19f0d1ccd0fe0343ff",
+        "recipe_hash": "sha256:0205ed6d8431f53abab5ab6fd22f5fd9def58d527a5b54e6468be617ffeed7c1",
         "triangles": 768
       },
       "id": "plinth.cap_disc",
@@ -377,7 +377,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "device_body",
         "model_version": "1.0.0",
@@ -387,7 +387,7 @@
         },
         "op": "rounded_box",
         "part": "chassis",
-        "recipe_hash": "sha256:2645e4a3becc20cb628d9a0489511ba047564fab48761882b07661db7f6ad3c3",
+        "recipe_hash": "sha256:b2e467b5caeb520bb97d3462ed07240eb8622c66f5498461d1eabf7d7c896e0d",
         "triangles": 972
       },
       "id": "hero.chassis",
@@ -509,7 +509,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "device_body",
         "model_version": "1.0.0",
@@ -519,7 +519,7 @@
         },
         "op": "extrude",
         "part": "faceplate",
-        "recipe_hash": "sha256:e89e8952147fdb21d2f6be2fa02a8dbb149aa399fafeaf903281a3873b974566",
+        "recipe_hash": "sha256:a6d4ca97740a5e57f598ed00733df846f8aeca8c9f476af076313b853e7542a9",
         "triangles": 244
       },
       "id": "hero.faceplate",

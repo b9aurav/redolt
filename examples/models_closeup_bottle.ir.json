@@ -169,7 +169,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -179,7 +179,7 @@
         },
         "op": "rounded_box",
         "part": "plinth",
-        "recipe_hash": "sha256:c1dc8d84fa236fe3a4936bf06ede8f50354236126e6760d1c9d1764adee803c0",
+        "recipe_hash": "sha256:6d4f0622d13f746b0182178ce0a1ee689c949fe6f83202fb11b00866c8fed0ec",
         "triangles": 972
       },
       "id": "plinth.plinth",
@@ -249,7 +249,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -259,7 +259,7 @@
         },
         "op": "cylinder",
         "part": "cap_disc",
-        "recipe_hash": "sha256:5007997fe61479105a510397c812bce73481f100cdaa3b19f0d1ccd0fe0343ff",
+        "recipe_hash": "sha256:0205ed6d8431f53abab5ab6fd22f5fd9def58d527a5b54e6468be617ffeed7c1",
         "triangles": 768
       },
       "id": "plinth.cap_disc",
@@ -400,7 +400,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "bottle",
         "model_version": "1.0.0",
@@ -410,7 +410,7 @@
         },
         "op": "revolve",
         "part": "body",
-        "recipe_hash": "sha256:c792b33db9f3de34bbda9a5757e49b80f8826c555ffac182fb7b4f00119453cc",
+        "recipe_hash": "sha256:c8688674702979f013fdce915937c2d818819e9339c658906f2a5fefacf8a25b",
         "triangles": 2688
       },
       "id": "hero.body",
@@ -478,7 +478,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.2.0",
+        "kernel_version": "0.3.0",
         "kind": "mesh_recipe",
         "model": "bottle",
         "model_version": "1.0.0",
@@ -488,7 +488,7 @@
         },
         "op": "cylinder",
         "part": "cap",
-        "recipe_hash": "sha256:805afef01ebeddbeb256fb273e96b79836ecd4b7abff574b4aabc5a3d183699e",
+        "recipe_hash": "sha256:cf726fd00fa82a9c5529966263e9a76c50ffadc66dc1bde77714e83e71ea49a9",
         "triangles": 128
       },
       "id": "hero.cap",
