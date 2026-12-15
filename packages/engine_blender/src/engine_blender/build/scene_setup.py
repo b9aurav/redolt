@@ -52,7 +52,10 @@ def validate_ir_envelope(ir: dict[str, Any]) -> None:
 
     for trk in ir.get("tracks", []):
         ch = (trk.get("target") or {}).get("channel")
-        if ch not in SUPPORTED_CHANNELS:
+        if isinstance(ch, str) and ch.startswith("shape_key."):
+            if "shape_keys" not in allowed_features:
+                raise EngineBlenderError("X_UNKNOWN_CHANNEL", f"Unsupported channel: {ch}", src=trk.get("src"))
+        elif ch not in SUPPORTED_CHANNELS:
             raise EngineBlenderError("X_UNKNOWN_CHANNEL", f"Unknown channel: {ch}", src=trk.get("src"))
 
 

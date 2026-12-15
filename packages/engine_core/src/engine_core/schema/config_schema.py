@@ -46,7 +46,7 @@ QualityName = Literal["low", "medium", "high"]
 ViewName = Literal["front", "back", "left", "right", "top", "three_quarter"]
 ShotName = Literal["close", "medium", "wide"]
 AxisName = Literal["x", "y", "z"]
-ControlType = Literal["rotate", "bend", "move", "scale", "color"]
+ControlType = Literal["rotate", "bend", "move", "scale", "color", "shape"]
 ViewTransformName = Literal["AgX", "Standard", "Filmic"]
 
 
@@ -131,11 +131,30 @@ class NormalizeConfig(StrictConfigModel):
     height: StrictFloat = Field(..., gt=0.0)
 
 
+class MaterialOverrideConfig(StrictConfigModel):
+    material: Optional[str] = None
+    color: Optional[str] = None
+    roughness: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    metallic: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    emission: Optional[Union[str, EmissionConfig]] = None
+    transmission: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    ior: Optional[StrictFloat] = Field(default=None, ge=1.0, le=3.0)
+    roughness_variation: Optional[Union[StrictFloat, RoughnessVariationConfig]] = None
+    anisotropy: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    anisotropy_rotation: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat_roughness: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    sheen: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    subsurface: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
+    bump: Optional[Union[StrictFloat, BumpConfig]] = None
+
+
 class PartConfig(StrictConfigModel):
     _recipe: Optional[dict[str, Any]] = PrivateAttr(default=None)
 
-    shape: Optional[ShapeName] = None
+    shape: Optional[Union[ShapeName, dict[str, StrictFloat]]] = None
     asset: Optional[str] = None
+    material_override: Optional[dict[str, Union[str, MaterialOverrideConfig]]] = None
     text: Optional[str] = None
     font: Optional[str] = None
     extrude: StrictFloat = Field(default=0.02, ge=0.0)
@@ -188,20 +207,26 @@ class PartConfig(StrictConfigModel):
 
     @model_validator(mode="after")
     def _check_shape_or_asset(self) -> "PartConfig":
-        kinds_set = sum(1 for x in (self.shape, self.asset, self.text) if x is not None)
+        is_prim_shape = isinstance(self.shape, str)
+        is_asset_shape = isinstance(self.shape, dict)
+        kinds_set = sum(1 for x in (is_prim_shape, self.asset is not None, self.text is not None) if x)
         if kinds_set != 1:
             raise ValueError("part requires exactly one of 'shape', 'asset', or 'text'")
-        if self.shape is not None and self.size is None:
+        if is_asset_shape and self.asset is None:
+            raise ValueError("'shape' mapping is only supported on asset parts")
+        if is_prim_shape and self.size is None:
             raise ValueError("part with 'shape' requires 'size'")
         if self.text is not None and isinstance(self.size, tuple):
             raise ValueError("part with 'text' expects scalar 'size' (height in meters)")
         if self.asset is None and self.normalize is not None:
             raise ValueError("'normalize' is only supported on asset parts")
+        if self.asset is None and self.material_override is not None:
+            raise ValueError("'material_override' is only supported on asset parts")
         if self.text is None and self.font is not None:
             raise ValueError("'font' is only supported on text parts")
         if self.attach_to is not None and "." not in self.attach_to:
             raise ValueError("part.attach_to must be formatted as '<part>.<anchor>'")
-        if self.shape is None and (self.bevel is not None or self.smooth is not None):
+        if not is_prim_shape and (self.bevel is not None or self.smooth is not None):
             raise ValueError("'bevel' and 'smooth' are only supported on primitive parts")
         return self
 
@@ -211,15 +236,18 @@ class ControlConfig(StrictConfigModel):
     type: ControlType
     axis: Optional[AxisName] = None
     pivot: Optional[str] = None
+    key: Optional[str] = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _check_control_fields(self) -> "ControlConfig":
         if self.type in ("rotate", "bend", "move") and self.axis is None:
             raise ValueError(f"control of type '{self.type}' requires 'axis'")
-        if self.type == "color" and self.axis is not None:
-            raise ValueError("control of type 'color' does not allow 'axis'")
+        if self.type in ("color", "shape") and self.axis is not None:
+            raise ValueError(f"control of type '{self.type}' does not allow 'axis'")
         if self.type not in ("rotate", "bend") and self.pivot is not None:
             raise ValueError(f"'pivot' is only allowed on 'rotate' or 'bend' controls, not '{self.type}'")
+        if self.type != "shape" and self.key is not None:
+            raise ValueError(f"'key' is only allowed on 'shape' controls, not '{self.type}'")
         return self
 
 

@@ -35,7 +35,7 @@ def import_asset_objects(
     filepath: str,
     target_collection: Any | None = None,
     src: dict[str, Any] | None = None,
-) -> tuple[list[Any], list[Any], dict[str, list[str]]]:
+) -> tuple[list[Any], list[Any], dict[str, list[Any]]]:
     """Imports `.glb`/`.blend` using canonical v1 rules (meshes + empties only).
 
     Returns `(kept_objects, mesh_objects, extra_metadata)` where `extra_metadata`
@@ -69,7 +69,7 @@ def import_asset_objects(
     bpy.context.view_layer.update()
 
     # Collect metadata (shape_keys, bones, materials) before stripping armatures
-    shape_keys_set: list[str] = []
+    shape_keys_by_name: dict[str, dict[str, Any]] = {}
     bones_set: list[str] = []
     materials_set: list[str] = []
     for obj in imported:
@@ -81,11 +81,19 @@ def import_asset_objects(
             sk = getattr(obj.data, "shape_keys", None)
             if sk is not None:
                 for kb in getattr(sk, "key_blocks", ()):
-                    if kb.name != "Basis" and kb.name not in shape_keys_set:
-                        shape_keys_set.append(kb.name)
+                    if kb.name == "Basis":
+                        continue
+                    smin = round(float(getattr(kb, "slider_min", 0.0)), 6)
+                    smax = round(float(getattr(kb, "slider_max", 1.0)), 6)
+                    if kb.name not in shape_keys_by_name:
+                        shape_keys_by_name[kb.name] = {"name": kb.name, "min": smin, "max": smax}
+                    else:
+                        shape_keys_by_name[kb.name]["min"] = min(shape_keys_by_name[kb.name]["min"], smin)
+                        shape_keys_by_name[kb.name]["max"] = max(shape_keys_by_name[kb.name]["max"], smax)
             for mat in getattr(obj.data, "materials", ()):
                 if mat is not None and mat.name not in materials_set:
                     materials_set.append(mat.name)
+    shape_keys_list = list(shape_keys_by_name.values())
 
     kept: list[Any] = []
     to_remove: list[Any] = []
@@ -111,7 +119,7 @@ def import_asset_objects(
         raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Asset '{filepath}' contains no meshes", src=src)
 
     meta = {
-        "shape_keys": shape_keys_set,
+        "shape_keys": shape_keys_list,
         "bones": bones_set,
         "materials": materials_set,
     }

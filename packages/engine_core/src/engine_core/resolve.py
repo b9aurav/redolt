@@ -351,6 +351,25 @@ def _load_and_verify_sidecar(
                     raise ValueError("each clip must define a non-empty 'name'")
                 if int(c_item.get("frames", 0)) < 1:
                     raise ValueError("each clip must define 'frames' >= 1")
+        if "shape_keys" in sidecar and sidecar["shape_keys"] is not None:
+            if not isinstance(sidecar["shape_keys"], list):
+                raise ValueError("shape_keys must be a list")
+            for sk_item in sidecar["shape_keys"]:
+                if isinstance(sk_item, str):
+                    if not sk_item:
+                        raise ValueError("shape_keys string entries must be non-empty")
+                elif isinstance(sk_item, dict):
+                    if not isinstance(sk_item.get("name"), str) or not sk_item["name"]:
+                        raise ValueError("shape_keys object must define non-empty 'name'")
+                    smin = float(sk_item.get("min", 0.0))
+                    smax = float(sk_item.get("max", 1.0))
+                    if smin > smax:
+                        raise ValueError(f"shape_key '{sk_item['name']}' min ({smin}) > max ({smax})")
+                else:
+                    raise ValueError("shape_keys entries must be strings or objects")
+        if "materials" in sidecar and sidecar["materials"] is not None:
+            if not isinstance(sidecar["materials"], list) or not all(isinstance(m, str) for m in sidecar["materials"]):
+                raise ValueError("materials must be a list of strings")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise Stage1Error(
             [Stage1Diagnostic("E_SCHEMA", f"Invalid assetinfo sidecar '{sidecar_path.name}': {exc}", loc)]
@@ -373,6 +392,17 @@ def _load_and_verify_sidecar(
         asset_id = _sanitize_asset_id(asset_path.stem, used_asset_ids)
         assets_by_key[key] = {"id": asset_id, "path": rel_posix, "sha256": actual_sha}
     return assets_by_key[key]["id"], sidecar
+
+
+def parse_sidecar_shape_keys(sidecar: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """Normalizes sidecar `shape_keys` (objects or legacy strings) into `{name: (min, max)}`."""
+    out: dict[str, tuple[float, float]] = {}
+    for item in sidecar.get("shape_keys") or ():
+        if isinstance(item, str):
+            out[item] = (0.0, 1.0)
+        elif isinstance(item, dict):
+            out[str(item["name"])] = (float(item.get("min", 0.0)), float(item.get("max", 1.0)))
+    return out
 
 
 def _register_hdri_asset(
@@ -655,6 +685,86 @@ def resolve_names(
                         assets_by_key,
                     )
                     asset_infos[part_key] = (aid, sidecar)
+                    if isinstance(part.shape, dict):
+                        sk_bounds = parse_sidecar_shape_keys(sidecar)
+                        for sk_name, sk_val in part.shape.items():
+                            sk_loc = lookup_source_loc(smap, f"{part_path}.shape.{sk_name}")
+                            if sk_name not in sk_bounds:
+                                hint = suggest_near_match(sk_name, sk_bounds.keys())
+                                diags.append(
+                                    Stage1Diagnostic(
+                                        "E_UNKNOWN_SHAPE_KEY",
+                                        f"Asset part '{part_key}' has no shape key '{sk_name}'",
+                                        sk_loc,
+                                        hint=hint,
+                                    )
+                                )
+                            else:
+                                lo, hi = sk_bounds[sk_name]
+                                if float(sk_val) < lo - 1e-9 or float(sk_val) > hi + 1e-9:
+                                    diags.append(
+                                        Stage1Diagnostic(
+                                            "E_SHAPE_KEY_RANGE",
+                                            f"Shape key '{sk_name}' value {sk_val} outside [{lo}, {hi}]",
+                                            sk_loc,
+                                        )
+                                    )
+                    if part.material_override is not None:
+                        sidecar_mats = list(sidecar.get("materials") or ())
+                        for slot_name, ov_spec in part.material_override.items():
+                            ov_loc = lookup_source_loc(smap, f"{part_path}.material_override.{slot_name}")
+                            if slot_name not in sidecar_mats:
+                                hint = suggest_near_match(slot_name, sidecar_mats)
+                                diags.append(
+                                    Stage1Diagnostic(
+                                        "E_UNKNOWN_MATERIAL_SLOT",
+                                        f"Asset part '{part_key}' has no material slot '{slot_name}'",
+                                        ov_loc,
+                                        hint=hint,
+                                    )
+                                )
+                                continue
+                            if isinstance(ov_spec, str):
+                                if ov_spec not in material_presets:
+                                    hint = suggest_near_match(ov_spec, material_presets.keys())
+                                    diags.append(
+                                        Stage1Diagnostic(
+                                            "E_UNKNOWN_PRESET",
+                                            f"Unknown material preset '{ov_spec}'",
+                                            ov_loc,
+                                            hint=hint,
+                                        )
+                                    )
+                            else:
+                                if ov_spec.material is not None and ov_spec.material not in material_presets:
+                                    hint = suggest_near_match(ov_spec.material, material_presets.keys())
+                                    diags.append(
+                                        Stage1Diagnostic(
+                                            "E_UNKNOWN_PRESET",
+                                            f"Unknown material preset '{ov_spec.material}'",
+                                            lookup_source_loc(smap, f"{part_path}.material_override.{slot_name}.material"),
+                                            hint=hint,
+                                        )
+                                    )
+                                if ov_spec.color is not None:
+                                    _check_color(
+                                        ov_spec.color,
+                                        lookup_source_loc(smap, f"{part_path}.material_override.{slot_name}.color"),
+                                        colors,
+                                        diags,
+                                    )
+                                if ov_spec.emission is not None:
+                                    em_c = (
+                                        ov_spec.emission.color
+                                        if isinstance(ov_spec.emission, EmissionConfig)
+                                        else ov_spec.emission
+                                    )
+                                    _check_color(
+                                        em_c,
+                                        lookup_source_loc(smap, f"{part_path}.material_override.{slot_name}.emission"),
+                                        colors,
+                                        diags,
+                                    )
                 except Stage1Error as exc:
                     diags.extend(exc.items)
             else:
@@ -796,6 +906,32 @@ def resolve_names(
                         )
                     else:
                         part_bend_pivots[ctrl.part] = bend_piv
+            if ctrl.type == "shape":
+                target_key = f"{obj_name}.{ctrl.part}"
+                if ctrl.part in part_names:
+                    target_part_cfg = obj.parts[ctrl.part]
+                    if target_part_cfg.asset is None:
+                        diags.append(
+                            Stage1Diagnostic(
+                                "E_SCHEMA",
+                                f"Shape control '{ctrl_name}' requires an asset part, not '{ctrl.part}'",
+                                lookup_source_loc(smap, f"{ctrl_path}.part"),
+                            )
+                        )
+                    elif target_key in asset_infos:
+                        _, t_sidecar = asset_infos[target_key]
+                        sk_bounds = parse_sidecar_shape_keys(t_sidecar)
+                        sk_name = ctrl.key or ctrl_name
+                        if sk_name not in sk_bounds:
+                            hint = suggest_near_match(sk_name, sk_bounds.keys())
+                            diags.append(
+                                Stage1Diagnostic(
+                                    "E_UNKNOWN_SHAPE_KEY",
+                                    f"Asset part '{target_key}' has no shape key '{sk_name}'",
+                                    lookup_source_loc(smap, f"{ctrl_path}.key" if ctrl.key is not None else ctrl_path),
+                                    hint=hint,
+                                )
+                            )
             if ctrl.type == "rotate":
                 piv_name = ctrl.pivot or "center"
                 prev_piv = part_rotate_pivots.get(ctrl.part)
@@ -841,6 +977,22 @@ def resolve_names(
                                 st_loc,
                             )
                         )
+                    elif ctrl_def.type == "shape":
+                        target_key = f"{obj_name}.{ctrl_def.part}"
+                        if target_key in asset_infos:
+                            _, t_sidecar = asset_infos[target_key]
+                            sk_bounds = parse_sidecar_shape_keys(t_sidecar)
+                            sk_name = ctrl_def.key or s_ctrl
+                            if sk_name in sk_bounds:
+                                lo, hi = sk_bounds[sk_name]
+                                if float(s_val) < lo - 1e-9 or float(s_val) > hi + 1e-9:
+                                    diags.append(
+                                        Stage1Diagnostic(
+                                            "E_SHAPE_KEY_RANGE",
+                                            f"State '{state_name}' shape key '{sk_name}' value {s_val} outside [{lo}, {hi}]",
+                                            st_loc,
+                                        )
+                                    )
 
         cyc_part = _detect_cycle(attach_edges)
         if cyc_part is not None:

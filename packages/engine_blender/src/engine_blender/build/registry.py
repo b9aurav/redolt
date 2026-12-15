@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from typing import Any, Callable
+import re
 
 from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
+from .materials import create_material
 from .primitives import create_primitive_mesh
 from .mesh_recipe import build_mesh_recipe
 
@@ -24,6 +26,7 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "camera_clip",
     "rest_scale",
     "clips",
+    "shape_keys",
     "text",
     "audio",
     "mesh_recipe",
@@ -135,6 +138,43 @@ def build_asset_object(
             imp_obj.parent = root_empty
             imp_obj.matrix_parent_inverse.identity()
             imp_obj.matrix_basis = world_mat
+
+    geom = node.get("geometry") or {}
+    static_shape_keys = geom.get("shape_keys") or {}
+    if static_shape_keys:
+        for sk_name, sk_val in static_shape_keys.items():
+            matched_sk = False
+            for mesh_obj in meshes:
+                sk_data = getattr(mesh_obj.data, "shape_keys", None)
+                if sk_data is not None and sk_name in sk_data.key_blocks:
+                    sk_data.key_blocks[sk_name].value = float(sk_val)
+                    matched_sk = True
+            if not matched_sk:
+                raise EngineBlenderError(
+                    "X_SHAPE_KEY_NOT_FOUND",
+                    f"Shape key '{sk_name}' not found on imported asset '{node['id']}'",
+                    src=src,
+                )
+
+    material_overrides = geom.get("material_overrides") or {}
+    if material_overrides:
+        for slot_name, mat_spec in material_overrides.items():
+            new_mat = create_material(f"{node['id']}_{slot_name}_mat", mat_spec)
+            matched_slot = False
+            dedup_pat = re.compile(rf"^{re.escape(slot_name)}\.\d{{3}}$")
+            for mesh_obj in meshes:
+                for slot in getattr(mesh_obj, "material_slots", ()):
+                    cur_mat = slot.material
+                    cur_name = cur_mat.name if cur_mat is not None else slot.name
+                    if cur_name == slot_name or (cur_name and dedup_pat.match(cur_name)):
+                        slot.material = new_mat
+                        matched_slot = True
+            if not matched_slot:
+                raise EngineBlenderError(
+                    "X_MATERIAL_SLOT_NOT_FOUND",
+                    f"Material slot '{slot_name}' not found on imported asset '{node['id']}'",
+                    src=src,
+                )
 
     if imported_actions_out is not None:
         by_name: dict[str, Any] = {a.name: a for a in actions_after}

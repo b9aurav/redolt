@@ -18,6 +18,7 @@ from .schema.config_schema import (
     BumpConfig,
     CameraConfig,
     EmissionConfig,
+    MaterialOverrideConfig,
     PartConfig,
     RoughnessVariationConfig,
     lookup_source_loc,
@@ -322,7 +323,7 @@ def _resolve_noise_block(
 
 
 def _resolve_part_material(
-    part: PartConfig,
+    part: PartConfig | MaterialOverrideConfig,
     node_id: str,
     part_path: str,
     smap: dict[str, SourceLocation],
@@ -571,6 +572,24 @@ def _layout_object_parts(
                 local_box = raw_box
 
             geometry_ir = {"kind": "asset", "asset_id": asset_id}
+            if isinstance(part.shape, dict):
+                geometry_ir["shape_keys"] = {k: float(v) for k, v in part.shape.items()}
+            if part.material_override:
+                overrides_ir: dict[str, dict[str, Any]] = {}
+                for slot_name, ov_spec in part.material_override.items():
+                    ov_cfg = MaterialOverrideConfig(material=ov_spec) if isinstance(ov_spec, str) else ov_spec
+                    ov_path = f"{part_path}.material_override.{slot_name}"
+                    overrides_ir[slot_name] = _resolve_part_material(
+                        ov_cfg,
+                        f"{part_key}:{slot_name}",
+                        ov_path,
+                        smap,
+                        material_presets,
+                        default_roughness,
+                        default_metallic,
+                        scene_seed,
+                    )
+                geometry_ir["material_overrides"] = overrides_ir
             has_asset_mat_override = any(getattr(part, attr) is not None for attr in _MATERIAL_ATTRS)
             material_ir = (
                 _resolve_part_material(

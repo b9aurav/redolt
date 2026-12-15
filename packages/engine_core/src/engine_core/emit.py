@@ -83,7 +83,16 @@ def emit_ir(
             )
 
     for trk in tracks:
-        if trk.channel not in supported_channels:
+        if trk.channel.startswith("shape_key."):
+            if "shape_keys" not in supported_features:
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNSUPPORTED_BY_TARGET",
+                        f"Target '{target}' does not support shape_keys channel '{trk.channel}'",
+                        trk.src,
+                    )
+                )
+        elif trk.channel not in supported_channels:
             diags.append(
                 Stage1Diagnostic(
                     "E_UNSUPPORTED_BY_TARGET",
@@ -112,42 +121,54 @@ def emit_ir(
             )
         )
 
+    def _add_mat_features(mat_dict: dict[str, Any]) -> None:
+        if any(mat_dict.get(k) is not None for k in ("emission", "transmission", "ior")):
+            features_set.add("material_pbr")
+        if mat_dict.get("roughness_variation") is not None:
+            features_set.add("material_noise")
+        if any(
+            mat_dict.get(k) is not None
+            for k in (
+                "anisotropy",
+                "anisotropy_rotation",
+                "clearcoat",
+                "clearcoat_roughness",
+                "sheen",
+                "subsurface",
+                "bump",
+            )
+        ):
+            features_set.add("material_pbr2")
+
     features_set: set[str] = set()
     for node in layout.nodes:
         if node.shading is not None:
             features_set.add("shading_bevel")
         if node.material is not None:
-            if any(node.material.get(k) is not None for k in ("emission", "transmission", "ior")):
-                features_set.add("material_pbr")
-            if node.material.get("roughness_variation") is not None:
-                features_set.add("material_noise")
-            if any(
-                node.material.get(k) is not None
-                for k in (
-                    "anisotropy",
-                    "anisotropy_rotation",
-                    "clearcoat",
-                    "clearcoat_roughness",
-                    "sheen",
-                    "subsurface",
-                    "bump",
-                )
-            ):
-                features_set.add("material_pbr2")
+            _add_mat_features(node.material)
         if node.geometry["kind"] == "camera":
             features_set.add("camera_nodes")
             if node.geometry.get("dof") is not None:
                 features_set.add("dof")
             if node.geometry.get("clip_start_m") is not None or node.geometry.get("clip_end_m") is not None:
                 features_set.add("camera_clip")
-        if node.geometry["kind"] == "asset" and node.scale != (1.0, 1.0, 1.0):
-            features_set.add("rest_scale")
+        if node.geometry["kind"] == "asset":
+            if node.scale != (1.0, 1.0, 1.0):
+                features_set.add("rest_scale")
+            if node.geometry.get("shape_keys"):
+                features_set.add("shape_keys")
+            for ov_mat in (node.geometry.get("material_overrides") or {}).values():
+                if isinstance(ov_mat, dict):
+                    _add_mat_features(ov_mat)
         if node.geometry["kind"] == "text":
             features_set.add("text")
         if node.geometry["kind"] == "mesh_recipe":
             features_set.add("mesh_recipe")
         if node.geometry["kind"] == "decal":
             features_set.add("decal")
+
+    if any(trk.channel.startswith("shape_key.") for trk in tracks):
+        features_set.add("shape_keys")
 
     if layout.camera is not None and (
         layout.camera.get("clip_start_m") is not None or layout.camera.get("clip_end_m") is not None

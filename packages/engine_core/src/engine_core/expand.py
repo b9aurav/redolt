@@ -198,6 +198,7 @@ def _default_base_for_channel(
 
 def _initial_control_value(
     ctrl: Any,
+    ctrl_name: str,
     obj: Any,
     obj_name: str,
     smap: dict[str, SourceLocation],
@@ -209,6 +210,12 @@ def _initial_control_value(
         part = obj.parts[ctrl.part]
         loc = lookup_source_loc(smap, f"objects.{obj_name}.parts.{ctrl.part}.color")
         return parse_color_srgb_to_linear(part.color, loc)[:3]
+    if ctrl.type == "shape":
+        part = obj.parts[ctrl.part]
+        sk_name = ctrl.key or ctrl_name
+        if isinstance(part.shape, dict) and sk_name in part.shape:
+            return float(part.shape[sk_name])
+        return 0.0
     return 0.0
 
 
@@ -243,6 +250,7 @@ def _expand_state_entry(
         {
             cname: _initial_control_value(
                 cdef,
+                cname,
                 obj,
                 entry.object,
                 smap,
@@ -308,6 +316,9 @@ def _expand_state_entry(
                 ("material.color.g", start_val[1], end_val[1], False),
                 ("material.color.b", start_val[2], end_val[2], False),
             ]
+        elif cdef.type == "shape":
+            sk_name = cdef.key or cname
+            ch_pairs = [(f"shape_key.{sk_name}", float(start_val), float(end_val), False)]
         else:  # pragma: no cover
             continue
 

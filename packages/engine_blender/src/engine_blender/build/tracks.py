@@ -197,6 +197,55 @@ def apply_bend_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | No
         _apply_keyframe_easings(fcurve, keys, trk)
 
 
+def _find_shape_key_targets(obj: Any, sk_name: str, ir_object_set: set[Any] | None = None) -> list[tuple[Any, Any]]:
+    """Returns `(shape_keys_datablock, key_block)` pairs matching `sk_name` on `obj` or asset descendants."""
+    targets: list[tuple[Any, Any]] = []
+    if obj.type == "MESH" and obj.data is not None:
+        sk_data = getattr(obj.data, "shape_keys", None)
+        if sk_data is not None and sk_name in sk_data.key_blocks:
+            targets.append((sk_data, sk_data.key_blocks[sk_name]))
+        return targets
+
+    excluded = ir_object_set or set()
+    stack = list(obj.children)
+    while stack:
+        cur = stack.pop(0)
+        if cur in excluded:
+            continue
+        if cur.type == "MESH" and cur.data is not None:
+            sk_data = getattr(cur.data, "shape_keys", None)
+            if sk_data is not None and sk_name in sk_data.key_blocks:
+                targets.append((sk_data, sk_data.key_blocks[sk_name]))
+        stack.extend(cur.children)
+    return targets
+
+
+def apply_shape_key_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = None) -> None:
+    """Inserts keyframes for `shape_key.<name>` on matching asset mesh key blocks."""
+    src = trk.get("src")
+    channel = str((trk.get("target") or {}).get("channel") or "")
+    sk_name = channel[len("shape_key.") :]
+    keys = trk.get("keys") or []
+
+    targets = _find_shape_key_targets(obj, sk_name, ir_object_set=ir_object_set)
+    if not targets:
+        raise EngineBlenderError(
+            "X_SHAPE_KEY_NOT_FOUND",
+            f"Shape key '{sk_name}' not found on asset '{obj.name}'",
+            src=src,
+        )
+
+    for sk_data, kb in targets:
+        for key in keys:
+            b_frame = ir_frame_to_blender(int(key["frame"]))
+            kb.value = float(key["value"])
+            kb.keyframe_insert("value", frame=b_frame)
+
+        data_path = f'key_blocks["{kb.name}"].value'
+        fcurve = find_fcurve(sk_data.animation_data, data_path, 0)
+        _apply_keyframe_easings(fcurve, keys, trk)
+
+
 def apply_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = None) -> None:
     """Inserts keyframes for one IR track, configures easing, and verifies key count."""
     src = trk.get("src")
@@ -214,6 +263,10 @@ def apply_track(obj: Any, trk: dict[str, Any], ir_object_set: set[Any] | None = 
 
     if channel == "deform.bend.angle":
         apply_bend_track(obj, trk, ir_object_set=ir_object_set)
+        return
+
+    if isinstance(channel, str) and channel.startswith("shape_key."):
+        apply_shape_key_track(obj, trk, ir_object_set=ir_object_set)
         return
 
     if channel not in CHANNEL_DATA_PATHS:
