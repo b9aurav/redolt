@@ -1,0 +1,1887 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "clip_end_m": 100.0,
+    "clip_start_m": 0.004152,
+    "lens_mm": 50.0,
+    "location": [
+      0.283581,
+      -0.283681,
+      0.232909
+    ],
+    "look_at": [
+      0.0,
+      -0.0001,
+      0.12545
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.005182,
+      0.006049,
+      0.008023,
+      1.0
+    ],
+    "floor": null
+  },
+  "features": [
+    "camera_clip",
+    "material_pbr",
+    "mesh_recipe"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.98,
+        0.95
+      ],
+      "energy": 3.0,
+      "preset": "studio",
+      "rotation_euler": [
+        0.837758,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 1.1,
+      "preset": "studio",
+      "rotation_euler": [
+        1.082104,
+        0.0,
+        -0.959931
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "energy": 1.8,
+      "preset": "studio",
+      "rotation_euler": [
+        -0.959931,
+        0.0,
+        2.530727
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "anchors": {
+        "back_center": [
+          0.0,
+          0.0,
+          0.008
+        ],
+        "camera_plateau": [
+          -0.01325,
+          0.05125,
+          0.0093
+        ],
+        "screen_center": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "phone",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.12
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0002,
+          "fillet": 0.0028,
+          "fillet_segments": 10,
+          "profile": [
+            [
+              -0.01,
+              -0.0029
+            ],
+            [
+              0.01,
+              -0.0029
+            ],
+            [
+              0.01,
+              0.0029
+            ],
+            [
+              -0.01,
+              0.0029
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.01,
+            0.0029,
+            0.0002
+          ],
+          "min": [
+            -0.01,
+            -0.0029,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "island",
+        "recipe_hash": "sha256:19a4ef650a29e38ff6bf18e4185d7bdd4dd21f938cd3c542204f739731da11ae",
+        "triangles": 172
+      },
+      "id": "phone.island",
+      "material": {
+        "color": [
+          0.000911,
+          0.000911,
+          0.001214,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.03
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.island"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.06325,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0007,
+          "fillet": 0.0092,
+          "fillet_segments": 10,
+          "profile": [
+            [
+              -0.03545,
+              -0.07345
+            ],
+            [
+              0.03545,
+              -0.07345
+            ],
+            [
+              0.03545,
+              0.07345
+            ],
+            [
+              -0.03545,
+              0.07345
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.03545,
+            0.07345,
+            0.0007
+          ],
+          "min": [
+            -0.03545,
+            -0.07345,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "front_glass",
+        "recipe_hash": "sha256:0a042ce36cf4b47e2267c29083e0765b6628acd5b55f852517ccb2c796d9c5d9",
+        "triangles": 172
+      },
+      "id": "phone.front_glass",
+      "material": {
+        "color": [
+          0.001214,
+          0.001214,
+          0.001518,
+          1.0
+        ],
+        "emission": {
+          "color": [
+            0.274677,
+            0.47932,
+            1.0
+          ],
+          "strength": 0.0
+        },
+        "metallic": 0.0,
+        "roughness": 0.04
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.front_glass"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0002
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0064,
+          "fillet": 0.0095,
+          "fillet_segments": 10,
+          "profile": [
+            [
+              -0.03575,
+              -0.07375
+            ],
+            [
+              0.03575,
+              -0.07375
+            ],
+            [
+              0.03575,
+              0.07375
+            ],
+            [
+              -0.03575,
+              0.07375
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.03575,
+            0.07375,
+            0.0064
+          ],
+          "min": [
+            -0.03575,
+            -0.07375,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "frame",
+        "recipe_hash": "sha256:2ee970e596bb2e41eee34eaa877a957155f999f0ba8b9c7af232546ca8cd34b3",
+        "triangles": 172
+      },
+      "id": "phone.frame",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.32
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.frame"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0009
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0007,
+          "fillet": 0.0092,
+          "fillet_segments": 10,
+          "profile": [
+            [
+              -0.03545,
+              -0.07345
+            ],
+            [
+              0.03545,
+              -0.07345
+            ],
+            [
+              0.03545,
+              0.07345
+            ],
+            [
+              -0.03545,
+              0.07345
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.03545,
+            0.07345,
+            0.0007
+          ],
+          "min": [
+            -0.03545,
+            -0.07345,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "back_glass",
+        "recipe_hash": "sha256:0a042ce36cf4b47e2267c29083e0765b6628acd5b55f852517ccb2c796d9c5d9",
+        "triangles": 172
+      },
+      "id": "phone.back_glass",
+      "material": {
+        "color": [
+          0.023153,
+          0.025187,
+          0.030713,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.28
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.back_glass"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0073
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0013,
+          "fillet": 0.007,
+          "fillet_segments": 10,
+          "profile": [
+            [
+              -0.0182,
+              -0.0182
+            ],
+            [
+              0.0182,
+              -0.0182
+            ],
+            [
+              0.0182,
+              0.0182
+            ],
+            [
+              -0.0182,
+              0.0182
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0182,
+            0.0182,
+            0.0013
+          ],
+          "min": [
+            -0.0182,
+            -0.0182,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "plateau",
+        "recipe_hash": "sha256:7e3bba0775b46c66b72ab536910a81375c14406f7189b1208d7341726888e763",
+        "triangles": 172
+      },
+      "id": "phone.plateau",
+      "material": {
+        "color": [
+          0.023153,
+          0.025187,
+          0.030713,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.12
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.plateau"
+      },
+      "transform": {
+        "location": [
+          -0.01325,
+          0.05125,
+          0.008
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.00015,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0068,
+              0.0
+            ],
+            [
+              0.0068,
+              0.0012
+            ],
+            [
+              0.0065,
+              0.0016
+            ],
+            [
+              0.005,
+              0.0016
+            ],
+            [
+              0.005,
+              0.0011
+            ],
+            [
+              0.0,
+              0.0011
+            ]
+          ],
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.0068,
+            0.0068,
+            0.0016
+          ],
+          "min": [
+            -0.0068,
+            -0.0234,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              -0.0166,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "lens_ring_left",
+        "recipe_hash": "sha256:e79e3c33ebd82f3fcc7dda8f2da92e53f96e9edf5f96a5d5935c9dff49748d0e",
+        "triangles": 4800
+      },
+      "id": "phone.lens_ring_left",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.25
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.lens_ring_left"
+      },
+      "transform": {
+        "location": [
+          -0.02155,
+          0.05955,
+          0.0093
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0001,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0049,
+              0.0
+            ],
+            [
+              0.0049,
+              0.0003
+            ],
+            [
+              0.004,
+              0.0006
+            ],
+            [
+              0.0022,
+              0.0008
+            ],
+            [
+              0.0,
+              0.0008
+            ]
+          ],
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.0049,
+            0.0049,
+            0.0008
+          ],
+          "min": [
+            -0.0049,
+            -0.0215,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              -0.0166,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "lens_glass_left",
+        "recipe_hash": "sha256:a07788ef643cbf4e7dca9c3326828e3a29835fe5c1ef9eda1ff958b62b5cf26d",
+        "triangles": 3840
+      },
+      "id": "phone.lens_glass_left",
+      "material": {
+        "color": [
+          0.001518,
+          0.001821,
+          0.003035,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.02
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.lens_glass_left"
+      },
+      "transform": {
+        "location": [
+          -0.02155,
+          0.05955,
+          0.01
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.00015,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0068,
+              0.0
+            ],
+            [
+              0.0068,
+              0.0012
+            ],
+            [
+              0.0065,
+              0.0016
+            ],
+            [
+              0.005,
+              0.0016
+            ],
+            [
+              0.005,
+              0.0011
+            ],
+            [
+              0.0,
+              0.0011
+            ]
+          ],
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.0068,
+            0.0068,
+            0.0016
+          ],
+          "min": [
+            -0.0068,
+            -0.0068,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "lens_ring_right",
+        "recipe_hash": "sha256:f811e20cf17b3049756572db72642826af8c7613e41e9d29171bfab3434f279c",
+        "triangles": 2400
+      },
+      "id": "phone.lens_ring_right",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.25
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.lens_ring_right"
+      },
+      "transform": {
+        "location": [
+          -0.00495,
+          0.05125,
+          0.0093
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0001,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0049,
+              0.0
+            ],
+            [
+              0.0049,
+              0.0003
+            ],
+            [
+              0.004,
+              0.0006
+            ],
+            [
+              0.0022,
+              0.0008
+            ],
+            [
+              0.0,
+              0.0008
+            ]
+          ],
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.0049,
+            0.0049,
+            0.0008
+          ],
+          "min": [
+            -0.0049,
+            -0.0049,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "lens_glass_right",
+        "recipe_hash": "sha256:43802c152110307583ee0d362811e6cb67f6e5e314fa82c1db15d68df54fbd80",
+        "triangles": 1920
+      },
+      "id": "phone.lens_glass_right",
+      "material": {
+        "color": [
+          0.001518,
+          0.001821,
+          0.003035,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.02
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.lens_glass_right"
+      },
+      "transform": {
+        "location": [
+          -0.00495,
+          0.05125,
+          0.01
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0006,
+          "radius": 0.003,
+          "segments": 32
+        },
+        "bounds": {
+          "max": [
+            0.003,
+            0.003,
+            0.0006
+          ],
+          "min": [
+            -0.003,
+            -0.003,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "flash",
+        "recipe_hash": "sha256:415f3bf56ba66e04c226766785c3ce376b9577b1bbfe428984a7f3a6ed93c5e3",
+        "triangles": 128
+      },
+      "id": "phone.flash",
+      "material": {
+        "color": [
+          0.806952,
+          0.745404,
+          0.57758,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.2
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.flash"
+      },
+      "transform": {
+        "location": [
+          -0.00325,
+          0.06525,
+          0.0093
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0006,
+          "radius": 0.003,
+          "segments": 32
+        },
+        "bounds": {
+          "max": [
+            0.003,
+            0.003,
+            0.0006
+          ],
+          "min": [
+            -0.003,
+            -0.003,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "lidar",
+        "recipe_hash": "sha256:415f3bf56ba66e04c226766785c3ce376b9577b1bbfe428984a7f3a6ed93c5e3",
+        "triangles": 128
+      },
+      "id": "phone.lidar",
+      "material": {
+        "color": [
+          0.002125,
+          0.002428,
+          0.003347,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.05
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.lidar"
+      },
+      "transform": {
+        "location": [
+          -0.00225,
+          0.03805,
+          0.0093
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.001,
+            0.0065,
+            0.003
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0005,
+            0.00325,
+            0.003
+          ],
+          "min": [
+            -0.0005,
+            -0.00325,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "action_button",
+        "recipe_hash": "sha256:3764843e6617e260013a5d7cd0f9da075c9b8a6b06207d114c91689a5791a625",
+        "triangles": 972
+      },
+      "id": "phone.action_button",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.35
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.action_button"
+      },
+      "transform": {
+        "location": [
+          -0.03565,
+          0.04875,
+          0.0026
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.001,
+            0.011,
+            0.003
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0005,
+            0.0055,
+            0.003
+          ],
+          "min": [
+            -0.0005,
+            -0.0055,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "volume_up",
+        "recipe_hash": "sha256:dcaf887543a68ff02029ad77c0c12a77f04510127a67eef83d33c74c327e93ab",
+        "triangles": 972
+      },
+      "id": "phone.volume_up",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.35
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.volume_up"
+      },
+      "transform": {
+        "location": [
+          -0.03565,
+          0.03125,
+          0.0026
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.001,
+            0.011,
+            0.003
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0005,
+            0.0055,
+            0.003
+          ],
+          "min": [
+            -0.0005,
+            -0.0055,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "volume_down",
+        "recipe_hash": "sha256:dcaf887543a68ff02029ad77c0c12a77f04510127a67eef83d33c74c327e93ab",
+        "triangles": 972
+      },
+      "id": "phone.volume_down",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.35
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.volume_down"
+      },
+      "transform": {
+        "location": [
+          -0.03565,
+          0.01575,
+          0.0026
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.001,
+            0.016,
+            0.003
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0005,
+            0.008,
+            0.003
+          ],
+          "min": [
+            -0.0005,
+            -0.008,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "power_button",
+        "recipe_hash": "sha256:be82ef58b249de167db196993e5d8d0d4bb289c28a64649f6a3c7c79f15aef81",
+        "triangles": 972
+      },
+      "id": "phone.power_button",
+      "material": {
+        "color": [
+          0.391572,
+          0.371238,
+          0.332452,
+          1.0
+        ],
+        "metallic": 0.95,
+        "roughness": 0.35
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.power_button"
+      },
+      "transform": {
+        "location": [
+          0.03565,
+          0.03175,
+          0.0026
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0005,
+          "size": [
+            0.0085,
+            0.0012,
+            0.0026
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.00425,
+            0.0006,
+            0.0026
+          ],
+          "min": [
+            -0.00425,
+            -0.0006,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "usb_port",
+        "recipe_hash": "sha256:b871b38eb58adf4450aa04313aeda50648a6f604f4c0d697d2822463cc697eab",
+        "triangles": 972
+      },
+      "id": "phone.usb_port",
+      "material": {
+        "color": [
+          0.003035,
+          0.003035,
+          0.003677,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.usb_port"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.07335,
+          0.0028
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.0012,
+            0.0012,
+            0.0012
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0106,
+            0.0006,
+            0.0012
+          ],
+          "min": [
+            -0.0006,
+            -0.0006,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 6,
+            "offset": [
+              0.002,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "grille_left",
+        "recipe_hash": "sha256:e67f93805f56f0cc4659d9dd66b82ebaa52de1b2e8ce42b4d0b326d6968dbc5b",
+        "triangles": 5832
+      },
+      "id": "phone.grille_left",
+      "material": {
+        "color": [
+          0.003035,
+          0.003035,
+          0.003677,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.grille_left"
+      },
+      "transform": {
+        "location": [
+          -0.025,
+          -0.07335,
+          0.0035
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.0004,
+          "size": [
+            0.0012,
+            0.0012,
+            0.0012
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0106,
+            0.0006,
+            0.0012
+          ],
+          "min": [
+            -0.0006,
+            -0.0006,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "iphone",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 6,
+            "offset": [
+              0.002,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "grille_right",
+        "recipe_hash": "sha256:e67f93805f56f0cc4659d9dd66b82ebaa52de1b2e8ce42b4d0b326d6968dbc5b",
+        "triangles": 5832
+      },
+      "id": "phone.grille_right",
+      "material": {
+        "color": [
+          0.003035,
+          0.003035,
+          0.003677,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "iphone.yaml",
+        "line": 14,
+        "yaml_path": "objects.phone.parts.grille_right"
+      },
+      "transform": {
+        "location": [
+          0.016,
+          -0.07335,
+          0.0035
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 1080,
+      "samples": 128,
+      "width": 1920
+    },
+    "format": "mp4",
+    "frame_end": 192,
+    "frame_start": 0,
+    "path": "iphone_demo.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 540,
+      "samples": 16,
+      "width": 960
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 1,
+  "source": {
+    "entry": "iphone.yaml",
+    "sha256": "8edef434c6f421c2f994ee0a3cae458b81f9842b56cc9854fd40dd95709e7b55"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 3.141593
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "iphone.yaml",
+        "line": 19,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.y",
+        "object": "phone"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 192,
+          "value": 6.283185
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "iphone.yaml",
+        "line": 20,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "phone"
+      }
+    }
+  ],
+  "video": {
+    "fps": 24,
+    "frame_end": 192,
+    "frame_start": 0,
+    "height": 1080,
+    "width": 1920
+  }
+}

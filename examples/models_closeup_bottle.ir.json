@@ -52,15 +52,45 @@
     {
       "color": [
         1.0,
-        1.0,
-        1.0
+        0.98,
+        0.95
       ],
-      "energy": 3.2,
+      "energy": 3.0,
       "preset": "studio",
       "rotation_euler": [
-        0.785398,
+        0.837758,
         0.0,
         0.610865
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 1.1,
+      "preset": "studio",
+      "rotation_euler": [
+        1.082104,
+        0.0,
+        -0.959931
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "energy": 1.8,
+      "preset": "studio",
+      "rotation_euler": [
+        -0.959931,
+        0.0,
+        2.530727
       ],
       "type": "SUN"
     }
