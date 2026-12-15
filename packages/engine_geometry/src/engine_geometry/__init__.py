@@ -8,13 +8,15 @@ from .cone import build_cone
 from .cylinder import build_cylinder
 from .estimate import estimate_triangles
 from .extrude import build_extrude
+from .loft import build_loft
 from .modifiers import apply_array, apply_mirror, apply_modifiers, apply_orient, apply_rotate_deg
 from .revolve import build_revolve
 from .rounded_box import build_rounded_box
+from .tube import build_tube
 from .types import Bounds, GeometryError, MeshData
 from .verify import verify_mesh
 
-KERNEL_VERSION = "0.1.0"
+KERNEL_VERSION = "0.2.0"
 
 
 def build_mesh(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> MeshData:
@@ -62,6 +64,22 @@ def build_mesh(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> 
             cap_bevel=args.get("cap_bevel"),
             pockets=args.get("pockets"),
             scale_end=args.get("scale_end"),
+        )
+    elif op == "tube":
+        mesh = build_tube(
+            args["path"],
+            radius=args.get("radius"),
+            radii=args.get("radii"),
+            segments=int(args.get("segments", 16)),
+            path_segments=int(args.get("path_segments", 8)),
+            cap=str(args.get("cap", "flat")),
+            crease_deg=crease_deg,
+        )
+    elif op == "loft":
+        mesh = build_loft(
+            args["sections"],
+            twist_deg=float(args.get("twist_deg", 0.0)),
+            crease_deg=crease_deg,
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

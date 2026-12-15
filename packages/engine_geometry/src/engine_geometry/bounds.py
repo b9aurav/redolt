@@ -5,9 +5,11 @@ from typing import Any
 from .cone import bounds_cone
 from .cylinder import bounds_cylinder
 from .extrude import bounds_extrude
+from .loft import bounds_loft
 from .modifiers import bounds_with_modifiers
 from .revolve import bounds_revolve
 from .rounded_box import bounds_rounded_box
+from .tube import bounds_tube
 from .types import Bounds, GeometryError
 
 
@@ -46,6 +48,20 @@ def compute_bounds(op: str, args: dict, modifiers: dict[str, Any] | None = None)
             cap_bevel=args.get("cap_bevel"),
             pockets=args.get("pockets"),
             scale_end=args.get("scale_end"),
+        )
+    elif op == "tube":
+        base = bounds_tube(
+            args["path"],
+            radius=args.get("radius"),
+            radii=args.get("radii"),
+            segments=int(args.get("segments", 16)),
+            path_segments=int(args.get("path_segments", 8)),
+            cap=str(args.get("cap", "flat")),
+        )
+    elif op == "loft":
+        base = bounds_loft(
+            args["sections"],
+            twist_deg=float(args.get("twist_deg", 0.0)),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

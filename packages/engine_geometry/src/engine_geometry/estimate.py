@@ -5,8 +5,10 @@ from typing import Any
 from .cone import estimate_cone_triangles
 from .cylinder import estimate_cylinder_triangles
 from .extrude import estimate_extrude_triangles
+from .loft import estimate_loft_triangles
 from .revolve import estimate_revolve_triangles
 from .rounded_box import estimate_rounded_box_triangles
+from .tube import estimate_tube_triangles
 from .types import GeometryError
 
 
@@ -49,6 +51,20 @@ def estimate_triangles(op: str, args: dict, modifiers: dict[str, Any] | None = N
             cap_bevel=args.get("cap_bevel"),
             pockets=args.get("pockets"),
             scale_end=args.get("scale_end"),
+        )
+    elif op == "tube":
+        count = estimate_tube_triangles(
+            args["path"],
+            radius=args.get("radius"),
+            radii=args.get("radii"),
+            segments=int(args.get("segments", 16)),
+            path_segments=int(args.get("path_segments", 8)),
+            cap=str(args.get("cap", "flat")),
+        )
+    elif op == "loft":
+        count = estimate_loft_triangles(
+            args["sections"],
+            twist_deg=float(args.get("twist_deg", 0.0)),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")
