@@ -259,7 +259,7 @@ output: out.mp4
     )
     compiled = compile_file(scene_path, project_root=tmp_path)
     nodes = {n.id: n for n in compiled.ir.objects}
-    assert nodes["p.branch"].geometry.kernel_version == KERNEL_VERSION == "0.2.0"
+    assert nodes["p.branch"].geometry.kernel_version == KERNEL_VERSION
     assert nodes["p.leaf"].geometry.op == "loft"
     assert cli_main(["check", str(scene_path), "--verify-geometry"]) == 0
 
@@ -339,11 +339,11 @@ output: out.mp4
     assert rc == 0, f"H2 Blender preview failed: {err}"
     assert len(sorted((tmp_path / "render").rglob("frame_000000.png"))) == 1
 
-    # Kernel version compatibility check: future 0.3.0 IR rejected loudly with X_MESH_FAILED
+    # Kernel version compatibility check: future kernel IR rejected loudly with X_MESH_FAILED
     bad_ir = json.loads(compiled.ir_json)
     for obj in bad_ir["objects"]:
         if obj["geometry"]["kind"] == "mesh_recipe":
-            obj["geometry"]["kernel_version"] = "0.3.0"
+            obj["geometry"]["kernel_version"] = "0.99.0"
             break
     rc_bad, err_bad, _, _ = run_blender_executor(
         json.dumps(bad_ir, sort_keys=True),
