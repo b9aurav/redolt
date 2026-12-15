@@ -79,13 +79,27 @@ def build_mesh_recipe(
 
     ensure_engine_geometry_on_path()
     try:
-        from engine_geometry import GeometryError, build_mesh
+        from engine_geometry import KERNEL_VERSION, GeometryError, build_mesh
     except ImportError as exc:
         raise MeshRecipeBuildError(f"failed to import engine_geometry: {exc}", src=src) from exc
 
     recipe_hash = geom.get("recipe_hash")
     if not isinstance(recipe_hash, str) or not recipe_hash:
         raise MeshRecipeBuildError("mesh_recipe missing recipe_hash", src=src)
+
+    kernel_version = str(geom.get("kernel_version", "0.1.0"))
+    try:
+        req_ver = tuple(int(p) for p in kernel_version.split("."))
+        cur_ver = tuple(int(p) for p in KERNEL_VERSION.split("."))
+        if len(req_ver) != 3 or len(cur_ver) != 3:
+            raise ValueError("semver must have 3 components")
+    except ValueError as exc:
+        raise MeshRecipeBuildError(f"invalid mesh_recipe kernel_version {kernel_version!r}", src=src) from exc
+    if req_ver[0] != cur_ver[0] or req_ver > cur_ver:
+        raise MeshRecipeBuildError(
+            f"mesh_recipe requires kernel_version {kernel_version}, runtime has {KERNEL_VERSION}",
+            src=src,
+        )
 
     cache = mesh_cache if mesh_cache is not None else {}
     mesh_datablock = cache.get(recipe_hash)
@@ -94,7 +108,6 @@ def build_mesh_recipe(
         op = geom.get("op")
         args = geom.get("args") or {}
         modifiers = geom.get("modifiers")
-        kernel_version = geom.get("kernel_version", "0.1.0")
         try:
             if disk_cache is not None:
                 mesh_data, _ = disk_cache.get_or_build(

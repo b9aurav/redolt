@@ -12,5 +12,9 @@
   "unique_triangles_max": 500000,
   "decals_per_model_max": 16,
   "decal_image_max_px": 4096,
-  "pockets_per_extrude_max": 64
+  "pockets_per_extrude_max": 64,
+  "tube_path_points_max": 64,
+  "tube_segments_max": 64,
+  "tube_path_segments_max": 32,
+  "loft_sections_max": 32
 }

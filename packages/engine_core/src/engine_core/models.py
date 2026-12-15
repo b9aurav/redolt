@@ -25,7 +25,7 @@ _RESERVED_MODEL_KEYS = {"controls", "states"}
 _ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg"}
 _FORBIDDEN_USE_KEYS = {"size", "scale"}
 _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
-_SUPPORTED_OPS_G1 = {"rounded_box", "cylinder", "cone", "revolve", "extrude"}
+_SUPPORTED_KERNEL_OPS = {"rounded_box", "cylinder", "cone", "revolve", "extrude", "tube", "loft"}
 _DECAL_FACINGS = ("+z", "-z", "+x", "-x", "+y", "-y")
 _DECAL_LIFT_M = 0.00005
 _VALID_ORIENTS = ("+x", "-x", "+y", "-y", "+z", "-z")
@@ -403,6 +403,25 @@ def _eval_2d_points(raw_pts: Any, params: dict[str, Any], max_points: int, label
     return out
 
 
+def _eval_3d_points(raw_pts: Any, params: dict[str, Any], max_points: int, label: str) -> list[list[float]]:
+    if not isinstance(raw_pts, list):
+        raise ModelError("E_PATH", f"{label} must be a list of [x, y, z] points")
+    if len(raw_pts) > max_points:
+        raise ModelError("E_LIMIT", f"{label} has {len(raw_pts)} points, exceeding limit {max_points}")
+    out: list[list[float]] = []
+    for idx, pt in enumerate(raw_pts):
+        if not isinstance(pt, list) or len(pt) != 3:
+            raise ModelError("E_SCHEMA", f"{label}[{idx}] must be a 3-element list [x, y, z]")
+        out.append(
+            [
+                _clean_float(eval_number_expr(pt[0], params)),
+                _clean_float(eval_number_expr(pt[1], params)),
+                _clean_float(eval_number_expr(pt[2], params)),
+            ]
+        )
+    return out
+
+
 def _eval_cap_bevel(pspec: dict[str, Any], params: dict[str, Any], limits: dict[str, int]) -> dict[str, Any] | None:
     cb = pspec.get("cap_bevel")
     if cb is None:
@@ -576,6 +595,81 @@ def _eval_part_args(
             else:
                 args["scale_end"] = _clean_float(eval_number_expr(se_raw, params))
         return args
+
+    if op == "tube":
+        if "path" not in pspec:
+            raise ModelError("E_PATH", "tube requires 'path'")
+        path = _eval_3d_points(
+            pspec["path"],
+            params,
+            limits.get("tube_path_points_max", 64),
+            "tube.path",
+        )
+        if len(path) < 2:
+            raise ModelError("E_PATH", "tube path must contain at least 2 points")
+
+        has_r = pspec.get("radius") is not None
+        has_rs = pspec.get("radii") is not None
+        if has_r == has_rs:
+            raise ModelError("E_SCHEMA", "tube requires exactly one of 'radius' or 'radii'")
+
+        segs = eval_int_expr(pspec.get("segments", 16), params)
+        max_segs = limits.get("tube_segments_max", 64)
+        if not (limits["segments_min"] <= segs <= max_segs):
+            raise ModelError("E_LIMIT", f"tube segments {segs} outside [{limits['segments_min']}, {max_segs}]")
+
+        p_segs = eval_int_expr(pspec.get("path_segments", 8), params)
+        max_p_segs = limits.get("tube_path_segments_max", 32)
+        if not (1 <= p_segs <= max_p_segs):
+            raise ModelError("E_LIMIT", f"tube path_segments {p_segs} outside [1, {max_p_segs}]")
+
+        raw_cap = pspec.get("cap", "flat")
+        if not isinstance(raw_cap, str):
+            raise ModelError("E_SCHEMA", "tube cap must be 'flat' or 'round'")
+        cap = resolve_typed_value(raw_cap, "enum", params, ptypes)
+        if cap not in ("flat", "round"):
+            raise ModelError("E_SCHEMA", f"tube cap must be 'flat' or 'round', got {cap!r}")
+
+        args = {
+            "path": path,
+            "segments": segs,
+            "path_segments": p_segs,
+            "cap": cap,
+            "crease_deg": _clean_float(crease_deg),
+        }
+        if has_r:
+            args["radius"] = _clean_float(eval_number_expr(pspec["radius"], params))
+        else:
+            raw_radii = pspec["radii"]
+            if not isinstance(raw_radii, list):
+                raise ModelError("E_PATH", "tube.radii must be a list of numbers")
+            args["radii"] = [_clean_float(eval_number_expr(r, params)) for r in raw_radii]
+        return args
+
+    if op == "loft":
+        raw_sections = pspec.get("sections")
+        if not isinstance(raw_sections, list):
+            raise ModelError("E_PROFILE", "loft requires a list of sections")
+        max_sections = limits.get("loft_sections_max", 32)
+        if len(raw_sections) > max_sections:
+            raise ModelError("E_LIMIT", f"loft has {len(raw_sections)} sections, exceeding limit {max_sections}")
+        sections_out: list[dict[str, Any]] = []
+        for idx, sec in enumerate(raw_sections):
+            if not isinstance(sec, dict) or "z" not in sec or "profile" not in sec:
+                raise ModelError("E_SCHEMA", f"loft.sections[{idx}] requires 'z' and 'profile'")
+            if "fillet" in sec or "fillet_segments" in sec:
+                raise ModelError("E_SCHEMA", f"loft.sections[{idx}] does not support per-section fillet in H2")
+            z_val = _clean_float(eval_number_expr(sec["z"], params))
+            prof = _eval_2d_points(
+                sec["profile"], params, limits["profile_points_max"], f"loft.sections[{idx}].profile"
+            )
+            sections_out.append({"z": z_val, "profile": prof})
+        twist_deg = _clean_float(eval_number_expr(pspec.get("twist_deg", 0.0), params))
+        return {
+            "sections": sections_out,
+            "twist_deg": twist_deg,
+            "crease_deg": _clean_float(crease_deg),
+        }
 
     raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
 
@@ -829,7 +923,7 @@ def compile_model_instance(
                     )
                 )
                 continue
-            if op not in _SUPPORTED_OPS_G1:
+            if op not in _SUPPORTED_KERNEL_OPS:
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
 
             args = _eval_part_args(op, pspec, params, ptypes, model_crease, limits)
