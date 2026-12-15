@@ -53,7 +53,7 @@ parts:
     orient: -y
     offset: [-0.015, -0.033]
     elevation: 0.119
-    mirror: {axis: x, merge: false}
+    array: {count: 2, offset: [0.030, 0, 0]}
     material: {color: "#cfc5b6", roughness: 0.45}
 
   eyes_pupil:
@@ -64,7 +64,7 @@ parts:
     orient: -y
     offset: [-0.015, -0.035]
     elevation: 0.119
-    mirror: {axis: x, merge: false}
+    array: {count: 2, offset: [0.030, 0, 0]}
     material: {color: $eye_color, roughness: 0.06, clearcoat: 0.9}
 
   talons:
@@ -74,5 +74,5 @@ parts:
     fillet_segments: 3
     offset: [-0.016, -0.014]
     elevation: 0.0
-    mirror: {axis: x, merge: false}
+    array: {count: 2, offset: [0.032, 0, 0]}
     material: {color: $beak_color, roughness: 0.40}

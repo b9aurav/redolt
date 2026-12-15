@@ -3,12 +3,12 @@
   "audio": [],
   "camera": {
     "clip_end_m": 100.0,
-    "clip_start_m": 0.006871,
+    "clip_start_m": 0.00731,
     "lens_mm": 50.0,
     "location": [
-      0.469326,
-      -0.469326,
-      0.351345
+      0.49925,
+      -0.49925,
+      0.362684
     ],
     "look_at": [
       0.0,
@@ -229,7 +229,7 @@
       },
       "transform": {
         "location": [
-          0.023419,
+          0.0,
           0.010684,
           0.02
         ],
@@ -264,7 +264,7 @@
         },
         "bounds": {
           "max": [
-            0.019,
+            0.083,
             0.028,
             0.02
           ],
@@ -279,15 +279,24 @@
         "model": "robot",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
-          }
+          "array": {
+            "count": 2,
+            "offset": [
+              0.064,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
         },
         "op": "rounded_box",
         "part": "feet",
-        "recipe_hash": "sha256:c106d18585b5da37d6969daaeff8d638209f5bda7877079714edc98f3ae71f8d",
+        "recipe_hash": "sha256:bc042bf2ba22a5e114077ff59ac90f4fc45441e0efa4c71403124d9293c22648",
         "triangles": 1944
       },
       "id": "bot.feet",
@@ -348,7 +357,7 @@
         },
         "bounds": {
           "max": [
-            0.014,
+            0.078,
             0.014,
             0.062
           ],
@@ -363,15 +372,24 @@
         "model": "robot",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
-          }
+          "array": {
+            "count": 2,
+            "offset": [
+              0.064,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
         },
         "op": "cylinder",
         "part": "legs",
-        "recipe_hash": "sha256:4052291e50bf364b13dfa11ad29837de8e72add8894059e9f71bd81f6d57fc31",
+        "recipe_hash": "sha256:f368bc57e4859c55b7ee8130b03bb326d5277c94824675addbc963e62c02cf17",
         "triangles": 480
       },
       "id": "bot.legs",
@@ -826,12 +844,12 @@
         },
         "bounds": {
           "max": [
-            0.024,
+            0.158,
             0.017,
             0.017
           ],
           "min": [
-            -0.024,
+            0.0,
             -0.017,
             -0.017
           ]
@@ -841,16 +859,25 @@
         "model": "robot",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
+          "array": {
+            "count": 2,
+            "offset": [
+              0.134,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
+          "mirror": null,
           "orient": "+x"
         },
         "op": "cylinder",
         "part": "shoulders",
-        "recipe_hash": "sha256:c33faa9ae11a726a818efc250f8ed5c37c9a6870ebe43cf6dede64666f66808d",
+        "recipe_hash": "sha256:880b47d5ca3667ca03b01316fc005fdf917128a151610b99048561d61e7edaec",
         "triangles": 480
       },
       "id": "bot.shoulders",
@@ -875,7 +902,7 @@
       },
       "transform": {
         "location": [
-          -0.07,
+          -0.079,
           0.0,
           0.168
         ],
@@ -903,17 +930,17 @@
           "crease_deg": 28.0,
           "path": [
             [
-              0.0,
+              -0.076,
               0.0,
               0.0
             ],
             [
-              0.012,
+              -0.088,
               -0.008,
               -0.038
             ],
             [
-              0.016,
+              -0.092,
               -0.026,
               -0.072
             ]
@@ -928,12 +955,12 @@
         },
         "bounds": {
           "max": [
-            0.025838,
+            0.101838,
             0.016091,
             0.023421
           ],
           "min": [
-            -0.025838,
+            -0.101838,
             -0.059367,
             -0.081846
           ]
@@ -956,7 +983,7 @@
         },
         "op": "tube",
         "part": "arms",
-        "recipe_hash": "sha256:e75ff41b70e20425e9bee451e7767bfa6abce0dc9296432ba72facfecfa8ccd7",
+        "recipe_hash": "sha256:a220751894f9f893d603224b7412b9d8251676ba2337d51050960f4a1b85c7ef",
         "triangles": 1472
       },
       "id": "bot.arms",
@@ -982,7 +1009,7 @@
       },
       "transform": {
         "location": [
-          -0.076,
+          0.0,
           0.0,
           0.168
         ],
@@ -1297,7 +1324,7 @@
         },
         "bounds": {
           "max": [
-            0.006,
+            0.036,
             0.0,
             0.006
           ],
@@ -1312,16 +1339,25 @@
         "model": "robot",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
+          "array": {
+            "count": 2,
+            "offset": [
+              0.03,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
+          "mirror": null,
           "orient": "-y"
         },
         "op": "cylinder",
         "part": "eyes",
-        "recipe_hash": "sha256:7c98098aa55e413ea81fb6cee2b369181fc2127ae9bd1953239119325ffa9c26",
+        "recipe_hash": "sha256:11fd89e17e7b0cf8e41c37c2315fb017c7b14b71eddb1c5fbba39fc4c0eb0a19",
         "triangles": 160
       },
       "id": "bot.eyes",

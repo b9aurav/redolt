@@ -61,29 +61,29 @@ parts:
   leaf_upper:
     op: loft
     sections:
-      - {z: 0.000, profile: [[0, -0.002], [0.011, 0.008], [0, 0.036], [-0.011, 0.008]]}
-      - {z: 0.003, profile: [[0, 0.002], [0.008, 0.010], [0, 0.030], [-0.008, 0.010]]}
-    rotate_deg: [24, -12, 32]
-    offset: [0.030, 0.012]
-    elevation: "$pot_height * 0.88 + 0.132"
+      - {z: 0.000, profile: [[0, -0.002], [0.016, 0.012], [0, 0.048], [-0.016, 0.012]]}
+      - {z: 0.004, profile: [[0, 0.002], [0.012, 0.014], [0, 0.040], [-0.012, 0.014]]}
+    rotate_deg: [-28, -14, -20]
+    offset: [0.032, 0.014]
+    elevation: "$pot_height * 0.88 + 0.139"
     material: {color: $leaf_color, roughness: 0.40, subsurface: 0.25, roughness_variation: 0.08}
 
   leaf_mid:
     op: loft
     sections:
-      - {z: 0.000, profile: [[0, -0.002], [0.013, 0.010], [0, 0.044], [-0.013, 0.010]]}
-      - {z: 0.004, profile: [[0, 0.003], [0.009, 0.012], [0, 0.036], [-0.009, 0.012]]}
-    rotate_deg: [-28, 10, -45]
-    offset: [-0.028, -0.010]
-    elevation: "$pot_height * 0.88 + 0.078"
+      - {z: 0.000, profile: [[0, -0.002], [0.018, 0.014], [0, 0.056], [-0.018, 0.014]]}
+      - {z: 0.004, profile: [[0, 0.003], [0.013, 0.016], [0, 0.046], [-0.013, 0.016]]}
+    rotate_deg: [-32, 12, -135]
+    offset: [-0.030, -0.012]
+    elevation: "$pot_height * 0.88 + 0.081"
     material: {color: $leaf_color, roughness: 0.42, subsurface: 0.25, roughness_variation: 0.08}
 
   leaf_lower:
     op: loft
     sections:
-      - {z: 0.000, profile: [[0, -0.002], [0.012, 0.009], [0, 0.038], [-0.012, 0.009]]}
-      - {z: 0.003, profile: [[0, 0.002], [0.008, 0.011], [0, 0.031], [-0.008, 0.011]]}
-    rotate_deg: [18, 22, 125]
-    offset: [-0.006, 0.014]
-    elevation: "$pot_height * 0.88 + 0.055"
+      - {z: 0.000, profile: [[0, -0.002], [0.016, 0.012], [0, 0.048], [-0.016, 0.012]]}
+      - {z: 0.003, profile: [[0, 0.002], [0.012, 0.014], [0, 0.040], [-0.012, 0.014]]}
+    rotate_deg: [-26, 18, 45]
+    offset: [0.014, 0.007]
+    elevation: "$pot_height * 0.88 + 0.068"
     material: {color: "#4a8c54", roughness: 0.38, subsurface: 0.25}

@@ -535,7 +535,7 @@
         },
         "bounds": {
           "max": [
-            0.011,
+            0.041,
             0.0,
             0.011
           ],
@@ -550,16 +550,25 @@
         "model": "owl",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
+          "array": {
+            "count": 2,
+            "offset": [
+              0.03,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
+          "mirror": null,
           "orient": "-y"
         },
         "op": "cylinder",
         "part": "eyes_ring",
-        "recipe_hash": "sha256:37995b5835d17af8b660eba10a9bc2d55e8ccc5c1473f9d23f946326fcb65d35",
+        "recipe_hash": "sha256:37e550f3f4d4862e5ca0c3782488f773a78d95a40ee1bd2259d9d3295b66036a",
         "triangles": 128
       },
       "id": "owl_fig.eyes_ring",
@@ -615,7 +624,7 @@
         },
         "bounds": {
           "max": [
-            0.0065,
+            0.0365,
             0.0,
             0.0065
           ],
@@ -630,16 +639,25 @@
         "model": "owl",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
+          "array": {
+            "count": 2,
+            "offset": [
+              0.03,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
+          "mirror": null,
           "orient": "-y"
         },
         "op": "cylinder",
         "part": "eyes_pupil",
-        "recipe_hash": "sha256:67408facd9e3b763dfa84f2522574ba045eea705c83f3e6616e6594c8dc564c5",
+        "recipe_hash": "sha256:e020bbc8fd48df4e1b44a7b4bf750e95496e8fbd9b873af1b10464399fbd0226",
         "triangles": 128
       },
       "id": "owl_fig.eyes_pupil",
@@ -700,7 +718,7 @@
         },
         "bounds": {
           "max": [
-            0.008,
+            0.04,
             0.009,
             0.008
           ],
@@ -715,15 +733,24 @@
         "model": "owl",
         "model_version": "1.0.0",
         "modifiers": {
-          "array": null,
-          "mirror": {
-            "axis": "x",
-            "merge": false
-          }
+          "array": {
+            "count": 2,
+            "offset": [
+              0.032,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
         },
         "op": "rounded_box",
         "part": "talons",
-        "recipe_hash": "sha256:1bdd911259a071b7ced7434c2712c64df2716e1d0dca3095ea1987eda0182a3e",
+        "recipe_hash": "sha256:40f10ce8986ec9975ecf21f706bac1fcc02a0f3b3831f280019b2cbe06ae7cdf",
         "triangles": 1176
       },
       "id": "owl_fig.talons",
@@ -1229,16 +1256,16 @@
                   -0.002
                 ],
                 [
-                  0.011,
-                  0.008
+                  0.016,
+                  0.012
                 ],
                 [
                   0.0,
-                  0.036
+                  0.048
                 ],
                 [
-                  -0.011,
-                  0.008
+                  -0.016,
+                  0.012
                 ]
               ],
               "z": 0.0
@@ -1250,33 +1277,33 @@
                   0.002
                 ],
                 [
-                  0.008,
-                  0.01
+                  0.012,
+                  0.014
                 ],
                 [
                   0.0,
-                  0.03
+                  0.04
                 ],
                 [
-                  -0.008,
-                  0.01
+                  -0.012,
+                  0.014
                 ]
               ],
-              "z": 0.003
+              "z": 0.004
             }
           ],
           "twist_deg": 0.0
         },
         "bounds": {
           "max": [
-            0.0104,
-            0.031979,
-            0.01929
+            0.034207,
+            0.045328,
+            0.008209
           ],
           "min": [
-            -0.029134,
-            -0.008498,
-            -0.003083
+            -0.015567,
+            -0.006891,
+            -0.025736
           ]
         },
         "kernel_version": "0.3.0",
@@ -1287,14 +1314,14 @@
           "array": null,
           "mirror": null,
           "rotate_deg": [
-            24.0,
-            -12.0,
-            32.0
+            -28.0,
+            -14.0,
+            -20.0
           ]
         },
         "op": "loft",
         "part": "leaf_upper",
-        "recipe_hash": "sha256:f0410eaa5690d852eef0468d4d4c20e772529f1fbecb236d9e45a0c30ed9dcc0",
+        "recipe_hash": "sha256:c77790da8a23fc60702717f6a53bd6829bf7516c9904825aa5b0ef5de82ad1e2",
         "triangles": 12
       },
       "id": "plant.leaf_upper",
@@ -1325,9 +1352,9 @@
       },
       "transform": {
         "location": [
-          0.03,
-          0.012,
-          0.2244
+          0.032,
+          0.014,
+          0.2314
         ],
         "rotation_euler": [
           0.0,
@@ -1358,16 +1385,16 @@
                   -0.002
                 ],
                 [
-                  0.013,
-                  0.01
+                  0.018,
+                  0.014
                 ],
                 [
                   0.0,
-                  0.044
+                  0.056
                 ],
                 [
-                  -0.013,
-                  0.01
+                  -0.018,
+                  0.014
                 ]
               ],
               "z": 0.0
@@ -1379,16 +1406,16 @@
                   0.003
                 ],
                 [
-                  0.009,
-                  0.012
+                  0.013,
+                  0.016
                 ],
                 [
                   0.0,
-                  0.036
+                  0.046
                 ],
                 [
-                  -0.009,
-                  0.012
+                  -0.013,
+                  0.016
                 ]
               ],
               "z": 0.004
@@ -1398,14 +1425,14 @@
         },
         "bounds": {
           "max": [
-            0.035749,
-            0.039954,
-            0.00666
+            0.051394,
+            0.013493,
+            0.008097
           ],
           "min": [
-            -0.010186,
-            -0.010417,
-            -0.0226
+            -0.013805,
+            -0.043666,
+            -0.032769
           ]
         },
         "kernel_version": "0.3.0",
@@ -1416,14 +1443,14 @@
           "array": null,
           "mirror": null,
           "rotate_deg": [
-            -28.0,
-            10.0,
-            -45.0
+            -32.0,
+            12.0,
+            -135.0
           ]
         },
         "op": "loft",
         "part": "leaf_mid",
-        "recipe_hash": "sha256:998598085ce2d689fd5ad50f0c64563e21febb0da525ce7ea6fbfacbf498b443",
+        "recipe_hash": "sha256:2c64ad4be4c6cd70187fe6efd05d1406cad78979de7f05c190a70e258bb4a98b",
         "triangles": 12
       },
       "id": "plant.leaf_mid",
@@ -1454,9 +1481,9 @@
       },
       "transform": {
         "location": [
-          -0.028,
-          -0.01,
-          0.1704
+          -0.03,
+          -0.012,
+          0.1734
         ],
         "rotation_euler": [
           0.0,
@@ -1487,16 +1514,16 @@
                   -0.002
                 ],
                 [
-                  0.012,
-                  0.009
+                  0.016,
+                  0.012
                 ],
                 [
                   0.0,
-                  0.038
+                  0.048
                 ],
                 [
-                  -0.012,
-                  0.009
+                  -0.016,
+                  0.012
                 ]
               ],
               "z": 0.0
@@ -1508,16 +1535,16 @@
                   0.002
                 ],
                 [
-                  0.008,
-                  0.011
+                  0.012,
+                  0.014
                 ],
                 [
                   0.0,
-                  0.031
+                  0.04
                 ],
                 [
-                  -0.008,
-                  0.011
+                  -0.012,
+                  0.014
                 ]
               ],
               "z": 0.003
@@ -1527,14 +1554,14 @@
         },
         "bounds": {
           "max": [
-            0.008219,
-            0.011423,
-            0.018028
+            0.012223,
+            0.038187,
+            0.008343
           ],
           "min": [
-            -0.038509,
-            -0.02624,
-            -0.005068
+            -0.046205,
+            -0.011839,
+            -0.024956
           ]
         },
         "kernel_version": "0.3.0",
@@ -1545,14 +1572,14 @@
           "array": null,
           "mirror": null,
           "rotate_deg": [
+            -26.0,
             18.0,
-            22.0,
-            125.0
+            45.0
           ]
         },
         "op": "loft",
         "part": "leaf_lower",
-        "recipe_hash": "sha256:8243333e5a19792ce0b31af3547e355c84bb0b49bf41f84ce1d7d2b4406edeae",
+        "recipe_hash": "sha256:ec466d1d9d3e75b4a16afccd8c4b431896a67a9ef6d2b0302ff02382729541f0",
         "triangles": 12
       },
       "id": "plant.leaf_lower",
@@ -1578,9 +1605,9 @@
       },
       "transform": {
         "location": [
-          -0.006,
           0.014,
-          0.1474
+          0.007,
+          0.1604
         ],
         "rotation_euler": [
           0.0,
