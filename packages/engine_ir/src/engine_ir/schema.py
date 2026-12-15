@@ -58,6 +58,14 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
                 for opt_mod in ("orient", "rotate_deg"):
                     if mods.get(opt_mod) is None:
                         mods.pop(opt_mod, None)
+        if isinstance(geom, dict) and geom.get("kind") == "boolean":
+            for op_dict in [geom.get("source"), *(geom.get("cutters") or [])]:
+                if isinstance(op_dict, dict):
+                    mods = op_dict.get("modifiers")
+                    if isinstance(mods, dict):
+                        for opt_mod in ("orient", "rotate_deg", "mirror", "array"):
+                            if mods.get(opt_mod) is None:
+                                mods.pop(opt_mod, None)
         if isinstance(geom, dict) and geom.get("kind") == "asset":
             for opt_asset_key in ("shape_keys", "material_overrides"):
                 if geom.get(opt_asset_key) is None:

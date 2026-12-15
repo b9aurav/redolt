@@ -19,6 +19,7 @@
     "mesh_recipe",
     "decal",
     "shape_keys",
+    "boolean",
     "text",
     "audio"
   ],
@@ -29,7 +30,8 @@
     "camera",
     "text",
     "mesh_recipe",
-    "decal"
+    "decal",
+    "boolean"
   ],
   "primitive_shapes": [
     "box",

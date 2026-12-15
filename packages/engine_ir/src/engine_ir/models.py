@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from .mesh_recipe import MeshRecipeGeometry
+from .mesh_recipe import MeshRecipeBounds, MeshRecipeGeometry, MeshRecipeModifiers
 
 
 ID_PATTERN = r"^[a-z][a-z0-9_.]*$"
@@ -226,6 +226,35 @@ class DecalGeometry(StrictIRModel):
         return round_ir_float(v)
 
 
+class BooleanOperandIR(StrictIRModel):
+    op: str = Field(..., min_length=1)
+    args: dict[str, Any]
+    modifiers: MeshRecipeModifiers = Field(default_factory=MeshRecipeModifiers)
+    offset: tuple[float, float] = (0.0, 0.0)
+    elevation: float = 0.0
+    bounds: MeshRecipeBounds
+
+    @field_validator("offset")
+    @classmethod
+    def _round_op_offset(cls, v: tuple[float, float]) -> tuple[float, float]:
+        return (round_ir_float(v[0]), round_ir_float(v[1]))
+
+    @field_validator("elevation")
+    @classmethod
+    def _round_op_elev(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
+class BooleanGeometry(StrictIRModel):
+    kind: Literal["boolean"] = "boolean"
+    op: Literal["difference"] = "difference"
+    source: BooleanOperandIR
+    cutters: list[BooleanOperandIR] = Field(..., min_length=1)
+    kernel_version: str = Field(..., pattern=SEMVER_PATTERN)
+    recipe_hash: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$")
+    bounds: MeshRecipeBounds
+
+
 GeometryIR = Annotated[
     Union[
         GroupGeometry,
@@ -235,6 +264,7 @@ GeometryIR = Annotated[
         TextGeometry,
         MeshRecipeGeometry,
         DecalGeometry,
+        BooleanGeometry,
     ],
     Field(discriminator="kind"),
 ]
@@ -421,7 +451,7 @@ class ObjectNodeIR(StrictIRModel):
             raise ValueError(f"{self.geometry.kind} node '{self.id}' must have material=null")
         if self.geometry.kind == "primitive" and self.material is None:
             raise ValueError(f"primitive node '{self.id}' requires non-null material")
-        if self.geometry.kind in ("mesh_recipe", "decal") and self.shading is not None:
+        if self.geometry.kind in ("mesh_recipe", "decal", "boolean") and self.shading is not None:
             raise ValueError(f"{self.geometry.kind} node '{self.id}' must have shading=null")
         if self.anchors is not None and self.geometry.kind != "group":
             raise ValueError(f"node '{self.id}': custom anchors are only valid on group nodes")
