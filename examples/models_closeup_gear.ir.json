@@ -168,7 +168,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.1.0",
+        "kernel_version": "0.2.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -178,7 +178,7 @@
         },
         "op": "rounded_box",
         "part": "plinth",
-        "recipe_hash": "sha256:e7ae21d5c42a951031c4d2f6d2df8481e98908019b3e9681ec16c26d60fd12f0",
+        "recipe_hash": "sha256:c1dc8d84fa236fe3a4936bf06ede8f50354236126e6760d1c9d1764adee803c0",
         "triangles": 972
       },
       "id": "plinth.plinth",
@@ -248,7 +248,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.1.0",
+        "kernel_version": "0.2.0",
         "kind": "mesh_recipe",
         "model": "pedestal",
         "model_version": "1.0.0",
@@ -258,7 +258,7 @@
         },
         "op": "cylinder",
         "part": "cap_disc",
-        "recipe_hash": "sha256:a6ac358b049447c4390d59047d4c773d751cf798d01f163af0ea8bf183e28cb3",
+        "recipe_hash": "sha256:5007997fe61479105a510397c812bce73481f100cdaa3b19f0d1ccd0fe0343ff",
         "triangles": 768
       },
       "id": "plinth.cap_disc",
@@ -448,7 +448,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.1.0",
+        "kernel_version": "0.2.0",
         "kind": "mesh_recipe",
         "model": "gear",
         "model_version": "1.0.0",
@@ -458,7 +458,7 @@
         },
         "op": "extrude",
         "part": "body",
-        "recipe_hash": "sha256:98b6da209e4ead10608143bdceaa94cbc9faf54dc2d76cf0e01951c9148b7759",
+        "recipe_hash": "sha256:e4e0a0a89f1f2e1d8a910fdda532aba1de4b77e18ff8eccdbd04cc1d03a83df1",
         "triangles": 64
       },
       "id": "hero.body",
@@ -542,7 +542,7 @@
             0.0
           ]
         },
-        "kernel_version": "0.1.0",
+        "kernel_version": "0.2.0",
         "kind": "mesh_recipe",
         "model": "gear",
         "model_version": "1.0.0",
@@ -564,7 +564,7 @@
         },
         "op": "extrude",
         "part": "teeth_ring",
-        "recipe_hash": "sha256:bd95f2c7a98b07a822dde6b7f8ef5d2b668c077cf17cb6ed53987e0e4d993e53",
+        "recipe_hash": "sha256:4cae18af3826de28ef0606630f4516168bd5bf98c646ae68c3eaa25a14b34ea6",
         "triangles": 192
       },
       "id": "hero.teeth_ring",
