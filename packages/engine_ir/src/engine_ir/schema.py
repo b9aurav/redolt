@@ -51,6 +51,13 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
             obj.pop("anchors", None)
         if obj.get("track_to") is None:
             obj.pop("track_to", None)
+        geom = obj.get("geometry")
+        if isinstance(geom, dict) and geom.get("kind") == "mesh_recipe":
+            mods = geom.get("modifiers")
+            if isinstance(mods, dict):
+                for opt_mod in ("orient", "rotate_deg"):
+                    if mods.get(opt_mod) is None:
+                        mods.pop(opt_mod, None)
         mat = obj.get("material")
         if isinstance(mat, dict):
             for opt_key in (

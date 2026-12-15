@@ -11,5 +11,6 @@
   "model_file_max_bytes": 262144,
   "unique_triangles_max": 500000,
   "decals_per_model_max": 16,
-  "decal_image_max_px": 4096
+  "decal_image_max_px": 4096,
+  "pockets_per_extrude_max": 64
 }

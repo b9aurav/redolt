@@ -28,6 +28,8 @@ _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
 _SUPPORTED_OPS_G1 = {"rounded_box", "cylinder", "cone", "revolve", "extrude"}
 _DECAL_FACINGS = ("+z", "-z", "+x", "-x", "+y", "-y")
 _DECAL_LIFT_M = 0.00005
+_VALID_ORIENTS = ("+x", "-x", "+y", "-y", "+z", "-z")
+_VALID_ROLLS = (0, 90, 180, 270)
 
 
 class ModelError(ValueError):
@@ -401,10 +403,26 @@ def _eval_2d_points(raw_pts: Any, params: dict[str, Any], max_points: int, label
     return out
 
 
+def _eval_cap_bevel(pspec: dict[str, Any], params: dict[str, Any], limits: dict[str, int]) -> dict[str, Any] | None:
+    cb = pspec.get("cap_bevel")
+    if cb is None:
+        return None
+    if not isinstance(cb, dict) or "width" not in cb:
+        raise ModelError("E_SCHEMA", "cap_bevel requires {width, segments?}")
+    cb_seg = eval_int_expr(cb.get("segments", 1), params)
+    if not (limits["fillet_segments_min"] <= cb_seg <= limits["fillet_segments_max"]):
+        raise ModelError("E_LIMIT", f"cap_bevel.segments {cb_seg} out of limits")
+    return {
+        "width": _clean_float(eval_number_expr(cb["width"], params)),
+        "segments": cb_seg,
+    }
+
+
 def _eval_part_args(
     op: str,
     pspec: dict[str, Any],
     params: dict[str, Any],
+    ptypes: dict[str, str],
     model_crease: float,
     limits: dict[str, int],
 ) -> dict[str, Any]:
@@ -440,15 +458,9 @@ def _eval_part_args(
             "segments": segs,
             "crease_deg": _clean_float(crease_deg),
         }
-        if "cap_bevel" in pspec and pspec["cap_bevel"] is not None:
-            cb = pspec["cap_bevel"]
-            cb_seg = eval_int_expr(cb.get("segments", 1), params)
-            if not (limits["fillet_segments_min"] <= cb_seg <= limits["fillet_segments_max"]):
-                raise ModelError("E_LIMIT", f"cap_bevel.segments {cb_seg} out of limits")
-            args["cap_bevel"] = {
-                "width": _clean_float(eval_number_expr(cb["width"], params)),
-                "segments": cb_seg,
-            }
+        cap_bevel = _eval_cap_bevel(pspec, params, limits)
+        if cap_bevel is not None:
+            args["cap_bevel"] = cap_bevel
         return args
 
     if op == "cone":
@@ -465,15 +477,9 @@ def _eval_part_args(
             "segments": segs,
             "crease_deg": _clean_float(crease_deg),
         }
-        if "cap_bevel" in pspec and pspec["cap_bevel"] is not None:
-            cb = pspec["cap_bevel"]
-            cb_seg = eval_int_expr(cb.get("segments", 1), params)
-            if not (limits["fillet_segments_min"] <= cb_seg <= limits["fillet_segments_max"]):
-                raise ModelError("E_LIMIT", f"cap_bevel.segments {cb_seg} out of limits")
-            args["cap_bevel"] = {
-                "width": _clean_float(eval_number_expr(cb["width"], params)),
-                "segments": cb_seg,
-            }
+        cap_bevel = _eval_cap_bevel(pspec, params, limits)
+        if cap_bevel is not None:
+            args["cap_bevel"] = cap_bevel
         return args
 
     if op == "revolve":
@@ -520,6 +526,55 @@ def _eval_part_args(
         }
         if holes is not None:
             args["holes"] = holes
+        cap_bevel = _eval_cap_bevel(pspec, params, limits)
+        if cap_bevel is not None:
+            args["cap_bevel"] = cap_bevel
+        raw_pockets = pspec.get("pockets")
+        if raw_pockets is not None:
+            if not isinstance(raw_pockets, list):
+                raise ModelError("E_SCHEMA", "extrude.pockets must be a list")
+            max_pockets = limits.get("pockets_per_extrude_max", 64)
+            if len(raw_pockets) > max_pockets:
+                raise ModelError("E_LIMIT", f"extrude has {len(raw_pockets)} pockets, exceeding limit {max_pockets}")
+            pockets_out: list[dict[str, Any]] = []
+            for idx, p_raw in enumerate(raw_pockets):
+                if not isinstance(p_raw, dict) or "profile" not in p_raw or "depth" not in p_raw:
+                    raise ModelError("E_SCHEMA", f"extrude.pockets[{idx}] requires 'profile' and 'depth'")
+                p_profile = _eval_2d_points(
+                    p_raw["profile"], params, limits["profile_points_max"], f"extrude.pockets[{idx}].profile"
+                )
+                p_depth = _clean_float(eval_number_expr(p_raw["depth"], params))
+                p_fillet = _clean_float(eval_number_expr(p_raw.get("fillet", 0.0), params))
+                p_fseg = eval_int_expr(p_raw.get("fillet_segments", 6), params)
+                if not (limits["fillet_segments_min"] <= p_fseg <= limits["fillet_segments_max"]):
+                    raise ModelError("E_LIMIT", f"pocket fillet_segments {p_fseg} out of limits")
+                p_side_raw = p_raw.get("side", "top")
+                if not isinstance(p_side_raw, str):
+                    raise ModelError("E_POCKET", f"pocket[{idx}] side must be 'top' or 'bottom'")
+                p_side = resolve_typed_value(p_side_raw, "enum", params, ptypes)
+                if p_side not in ("top", "bottom"):
+                    raise ModelError("E_POCKET", f"pocket[{idx}] side must be 'top' or 'bottom', got {p_side!r}")
+                p_entry: dict[str, Any] = {
+                    "profile": p_profile,
+                    "depth": p_depth,
+                    "side": p_side,
+                }
+                if p_fillet > 0.0:
+                    p_entry["fillet"] = p_fillet
+                    p_entry["fillet_segments"] = p_fseg
+                pockets_out.append(p_entry)
+            args["pockets"] = pockets_out
+        if "scale_end" in pspec and pspec["scale_end"] is not None:
+            se_raw = pspec["scale_end"]
+            if isinstance(se_raw, list):
+                if len(se_raw) != 2:
+                    raise ModelError("E_SCHEMA", "extrude.scale_end list must have 2 elements [sx, sy]")
+                args["scale_end"] = [
+                    _clean_float(eval_number_expr(se_raw[0], params)),
+                    _clean_float(eval_number_expr(se_raw[1], params)),
+                ]
+            else:
+                args["scale_end"] = _clean_float(eval_number_expr(se_raw, params))
         return args
 
     raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
@@ -557,8 +612,36 @@ def resolve_anchor(
 def _eval_modifiers(
     pspec: dict[str, Any],
     params: dict[str, Any],
+    ptypes: dict[str, str],
     limits: dict[str, int],
 ) -> dict[str, Any]:
+    orient_raw = pspec.get("orient")
+    roll_raw = pspec.get("roll_deg")
+    orient_out: str | dict[str, Any] | None = None
+    if orient_raw is not None or roll_raw is not None:
+        if orient_raw is None:
+            orient_dir = "+z"
+        elif isinstance(orient_raw, str):
+            orient_dir = resolve_typed_value(orient_raw, "enum", params, ptypes)
+        else:
+            raise ModelError("E_ORIENT", f"orient must be a string, got {orient_raw!r}")
+        if orient_dir not in _VALID_ORIENTS:
+            raise ModelError("E_ORIENT", f"orient must be one of {_VALID_ORIENTS}, got {orient_dir!r}")
+
+        roll_val = 0
+        if roll_raw is not None:
+            roll_val = eval_int_expr(roll_raw, params)
+            if roll_val not in _VALID_ROLLS:
+                raise ModelError("E_ORIENT", f"roll_deg must be 0, 90, 180, or 270, got {roll_val!r}")
+        orient_out = orient_dir if roll_val == 0 else {"dir": orient_dir, "roll_deg": roll_val}
+
+    rot_raw = pspec.get("rotate_deg")
+    rot_out: list[float] | None = None
+    if rot_raw is not None:
+        if not isinstance(rot_raw, list) or len(rot_raw) != 3:
+            raise ModelError("E_SCHEMA", "rotate_deg must be [rx, ry, rz]")
+        rot_out = [_clean_float(eval_number_expr(x, params)) for x in rot_raw]
+
     mirror_raw = pspec.get("mirror")
     mirror_out: dict[str, Any] | None = None
     if mirror_raw is not None:
@@ -593,7 +676,12 @@ def _eval_modifiers(
             "rotate_deg": [_clean_float(eval_number_expr(x, params)) for x in raw_rot],
         }
 
-    return {"mirror": mirror_out, "array": array_out}
+    mods_out: dict[str, Any] = {"mirror": mirror_out, "array": array_out}
+    if orient_out is not None:
+        mods_out["orient"] = orient_out
+    if rot_out is not None:
+        mods_out["rotate_deg"] = rot_out
+    return mods_out
 
 
 def _decal_bounds(size: list[float], facing: str) -> tuple[list[float], list[float]]:
@@ -619,9 +707,11 @@ def _compile_decal_part(
     ptypes: dict[str, str],
 ) -> dict[str, Any]:
     """Validates and evaluates a `op: decal` model part into a Stage 1 decal payload."""
-    for forbidden in ("mirror", "array", "material"):
+    for forbidden in ("mirror", "array", "material", "rotate_deg", "roll_deg"):
         if pspec.get(forbidden) is not None:
             raise ModelError("E_SCHEMA", f"decal part '{part_name}' cannot set '{forbidden}'")
+    if "facing" in pspec and "orient" in pspec:
+        raise ModelError("E_SCHEMA", f"decal part '{part_name}' cannot combine 'facing' and 'orient'")
 
     if "image" not in pspec:
         raise ModelError("E_SCHEMA", f"decal part '{part_name}' requires 'image'")
@@ -640,12 +730,20 @@ def _compile_decal_part(
     if w <= 0.0 or h <= 0.0:
         raise ModelError("E_SCHEMA", f"decal part '{part_name}' size extents must be > 0")
 
-    raw_facing = pspec.get("facing", "+z")
-    if not isinstance(raw_facing, str):
-        raise ModelError("E_SCHEMA", f"decal part '{part_name}' facing must be a string")
-    facing = resolve_typed_value(raw_facing, "enum", params, ptypes)
-    if facing not in _DECAL_FACINGS:
-        raise ModelError("E_SCHEMA", f"decal part '{part_name}' invalid facing '{facing}'")
+    if "orient" in pspec and pspec["orient"] is not None:
+        raw_orient = pspec["orient"]
+        if not isinstance(raw_orient, str):
+            raise ModelError("E_ORIENT", f"decal part '{part_name}' orient must be a string")
+        facing = resolve_typed_value(raw_orient, "enum", params, ptypes)
+        if facing not in _VALID_ORIENTS:
+            raise ModelError("E_ORIENT", f"decal part '{part_name}' invalid orient '{facing}'")
+    else:
+        raw_facing = pspec.get("facing", "+z")
+        if not isinstance(raw_facing, str):
+            raise ModelError("E_SCHEMA", f"decal part '{part_name}' facing must be a string")
+        facing = resolve_typed_value(raw_facing, "enum", params, ptypes)
+        if facing not in _DECAL_FACINGS:
+            raise ModelError("E_SCHEMA", f"decal part '{part_name}' invalid facing '{facing}'")
 
     em_strength = _clean_float(eval_number_expr(pspec.get("emission_strength", 0.0), params))
     if em_strength < 0.0:
@@ -734,8 +832,8 @@ def compile_model_instance(
             if op not in _SUPPORTED_OPS_G1:
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
 
-            args = _eval_part_args(op, pspec, params, model_crease, limits)
-            modifiers = _eval_modifiers(pspec, params, limits)
+            args = _eval_part_args(op, pspec, params, ptypes, model_crease, limits)
+            modifiers = _eval_modifiers(pspec, params, ptypes, limits)
 
             tri_count = estimate_triangles(op, args, modifiers)
             if tri_count > limits["unique_triangles_max"]:

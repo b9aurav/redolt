@@ -15,6 +15,8 @@ class MeshRecipeBounds(BaseModel):
 class MeshRecipeModifiers(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    orient: str | dict[str, Any] | None = None
+    rotate_deg: tuple[float, float, float] | None = None
     mirror: dict[str, Any] | None = None
     array: dict[str, Any] | None = None
 
