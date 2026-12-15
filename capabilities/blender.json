@@ -3,6 +3,7 @@
   "ir_version_major": 0,
   "features": [
     "material_pbr",
+    "material_pbr2",
     "material_noise",
     "shading_bevel",
     "sky_nishita",
@@ -16,6 +17,7 @@
     "rest_scale",
     "clips",
     "mesh_recipe",
+    "decal",
     "text",
     "audio"
   ],
@@ -25,7 +27,8 @@
     "asset",
     "camera",
     "text",
-    "mesh_recipe"
+    "mesh_recipe",
+    "decal"
   ],
   "primitive_shapes": [
     "box",

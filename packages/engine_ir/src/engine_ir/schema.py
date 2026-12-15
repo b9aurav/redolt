@@ -53,7 +53,19 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
             obj.pop("track_to", None)
         mat = obj.get("material")
         if isinstance(mat, dict):
-            for opt_key in ("emission", "transmission", "ior", "roughness_variation"):
+            for opt_key in (
+                "emission",
+                "transmission",
+                "ior",
+                "roughness_variation",
+                "anisotropy",
+                "anisotropy_rotation",
+                "clearcoat",
+                "clearcoat_roughness",
+                "sheen",
+                "subsurface",
+                "bump",
+            ):
                 if mat.get(opt_key) is None:
                     mat.pop(opt_key, None)
 

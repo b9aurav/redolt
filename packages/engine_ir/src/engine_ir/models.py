@@ -47,6 +47,7 @@ EasingName = Literal[
 ]
 
 RotationOrder = Literal["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"]
+DecalFacing = Literal["+z", "-z", "+x", "-x", "+y", "-y"]
 
 
 def round_ir_float(val: float) -> float:
@@ -191,6 +192,27 @@ class TextGeometry(StrictIRModel):
         return round_ir_float(v)
 
 
+class DecalGeometry(StrictIRModel):
+    kind: Literal["decal"] = "decal"
+    asset_id: str = Field(..., pattern=ID_PATTERN)
+    size: tuple[float, float]
+    facing: DecalFacing = "+z"
+    emission_strength: float = Field(default=0.0, ge=0.0)
+    roughness: float = Field(default=0.5, ge=0.0, le=1.0)
+
+    @field_validator("size")
+    @classmethod
+    def _validate_size(cls, v: tuple[float, float]) -> tuple[float, float]:
+        if any(s <= 0.0 for s in v):
+            raise ValueError("decal size extents must be > 0")
+        return (round_ir_float(v[0]), round_ir_float(v[1]))
+
+    @field_validator("emission_strength", "roughness")
+    @classmethod
+    def _round_decal_scalars(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 GeometryIR = Annotated[
     Union[
         GroupGeometry,
@@ -199,6 +221,7 @@ GeometryIR = Annotated[
         CameraGeometry,
         TextGeometry,
         MeshRecipeGeometry,
+        DecalGeometry,
     ],
     Field(discriminator="kind"),
 ]
@@ -232,6 +255,17 @@ class RoughnessVariationIR(StrictIRModel):
         return round_ir_float(v)
 
 
+class BumpIR(StrictIRModel):
+    strength: float = Field(default=0.1, ge=0.0, le=1.0)
+    scale: float = Field(default=10.0, gt=0.0)
+    seed: int = 0
+
+    @field_validator("strength", "scale")
+    @classmethod
+    def _round_bump_vals(cls, v: float) -> float:
+        return round_ir_float(v)
+
+
 class MaterialIR(StrictIRModel):
     color: tuple[float, float, float, float]
     roughness: float = Field(default=0.5, ge=0.0, le=1.0)
@@ -240,6 +274,13 @@ class MaterialIR(StrictIRModel):
     transmission: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     ior: Optional[float] = Field(default=None, ge=1.0, le=3.0)
     roughness_variation: Optional[RoughnessVariationIR] = None
+    anisotropy: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    anisotropy_rotation: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    clearcoat_roughness: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    sheen: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    subsurface: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    bump: Optional[BumpIR] = None
 
     @field_validator("color")
     @classmethod
@@ -253,7 +294,16 @@ class MaterialIR(StrictIRModel):
     def _round_scalar(cls, v: float) -> float:
         return round_ir_float(v)
 
-    @field_validator("transmission", "ior")
+    @field_validator(
+        "transmission",
+        "ior",
+        "anisotropy",
+        "anisotropy_rotation",
+        "clearcoat",
+        "clearcoat_roughness",
+        "sheen",
+        "subsurface",
+    )
     @classmethod
     def _round_opt_scalar(cls, v: Optional[float]) -> Optional[float]:
         return round_ir_float(v) if v is not None else None
@@ -354,12 +404,12 @@ class ObjectNodeIR(StrictIRModel):
     def _validate_node_invariants(self) -> "ObjectNodeIR":
         if self.attach is not None and self.parent != self.attach.to:
             raise ValueError(f"node '{self.id}': parent must equal attach.to when attach is non-null")
-        if self.geometry.kind in ("group", "camera") and self.material is not None:
+        if self.geometry.kind in ("group", "camera", "decal") and self.material is not None:
             raise ValueError(f"{self.geometry.kind} node '{self.id}' must have material=null")
         if self.geometry.kind == "primitive" and self.material is None:
             raise ValueError(f"primitive node '{self.id}' requires non-null material")
-        if self.geometry.kind == "mesh_recipe" and self.shading is not None:
-            raise ValueError(f"mesh_recipe node '{self.id}' must have shading=null")
+        if self.geometry.kind in ("mesh_recipe", "decal") and self.shading is not None:
+            raise ValueError(f"{self.geometry.kind} node '{self.id}' must have shading=null")
         if self.anchors is not None and self.geometry.kind != "group":
             raise ValueError(f"node '{self.id}': custom anchors are only valid on group nodes")
         if self.track_to is not None and self.geometry.kind != "camera":
@@ -634,7 +684,7 @@ class SceneIR(StrictIRModel):
                 raise ValueError(f"object '{obj.id}' references unknown parent '{obj.parent}'")
             if obj.track_to is not None and obj.track_to not in seen_ids:
                 raise ValueError(f"camera '{obj.id}' references unknown track_to target '{obj.track_to}'")
-            if obj.geometry.kind == "asset" and obj.geometry.asset_id not in asset_ids:
+            if obj.geometry.kind in ("asset", "decal") and obj.geometry.asset_id not in asset_ids:
                 raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
             if obj.geometry.kind == "text" and obj.geometry.font_asset is not None:
                 if obj.geometry.font_asset not in asset_ids:
