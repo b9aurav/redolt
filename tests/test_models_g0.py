@@ -135,7 +135,7 @@ def test_model_validation_negative_codes(tmp_path: Path):
         compile_model_instance("x", base, extra_parts={"body": {"shape": "box"}})
     assert e.value.code == "E_DUPLICATE_ID"
 
-    bad_op = {**base, "parts": {"body": {"op": "loft"}}}
+    bad_op = {**base, "parts": {"body": {"op": "helix"}}}
     with pytest.raises(ModelError) as e:
         compile_model_instance("x", bad_op)
     assert e.value.code == "E_UNKNOWN_OP"
