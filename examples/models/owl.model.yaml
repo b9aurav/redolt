@@ -1,0 +1,78 @@
+# owl.model.yaml - Ceramic faceted owl figurine built with H4 sdf (crease_deg: 0)
+# and ceramic bump / roughness_variation.
+model: owl
+model_version: 1.0.0
+crease_deg: 0
+params:
+  ceramic_color: {type: color, default: "#dfd8cc"}
+  beak_color:    {type: color, default: "#d49a38"}
+  eye_color:     {type: color, default: "#1b1e24"}
+  grid_res:      {type: integer, default: 28, min: 16, max: 64}
+anchors:
+  crown: [0, 0, 0.146]
+parts:
+  body_shell:
+    op: sdf
+    grid: $grid_res
+    blend: 0.014
+    shapes:
+      # Plump ovoid torso
+      - {type: ellipsoid, pos: [0, 0, 0.056], radii: [0.044, 0.040, 0.056]}
+      # Rounded head blended seamlessly into torso
+      - {type: sphere, pos: [0, 0.002, 0.114], radius: 0.036}
+      # Left and right ear tufts
+      - {type: capsule, pos: [-0.025, 0.002, 0.144], a: [0.0, 0.0, -0.008], b: [-0.008, -0.004, 0.012], radius: 0.008}
+      - {type: capsule, pos: [0.025, 0.002, 0.144], a: [0.0, 0.0, -0.008], b: [0.008, -0.004, 0.012], radius: 0.008}
+      # Folded wing silhouettes on left and right flanks
+      - {type: ellipsoid, pos: [-0.039, 0.004, 0.062], radii: [0.014, 0.028, 0.042], rotate_deg: [0, -10, 0]}
+      - {type: ellipsoid, pos: [0.039, 0.004, 0.062], radii: [0.014, 0.028, 0.042], rotate_deg: [0, 10, 0]}
+      # Subtle tail tip
+      - {type: capsule, pos: [0, 0.034, 0.016], a: [0, -0.01, 0.015], b: [0, 0.018, -0.008], radius: 0.012}
+    material:
+      color: $ceramic_color
+      roughness: 0.42
+      roughness_variation: 0.12
+      bump: {scale: 0.018, seed: 7, strength: 0.12}
+
+  beak:
+    op: cone
+    radius: 0.008
+    top_radius: 0.001
+    height: 0.016
+    segments: 12
+    orient: -y
+    offset: [0, -0.033]
+    elevation: 0.109
+    material: {color: $beak_color, roughness: 0.35}
+
+  eyes_ring:
+    op: cylinder
+    radius: 0.011
+    height: 0.004
+    segments: 16
+    orient: -y
+    offset: [-0.015, -0.033]
+    elevation: 0.119
+    mirror: {axis: x, merge: false}
+    material: {color: "#cfc5b6", roughness: 0.45}
+
+  eyes_pupil:
+    op: cylinder
+    radius: 0.0065
+    height: 0.005
+    segments: 16
+    orient: -y
+    offset: [-0.015, -0.035]
+    elevation: 0.119
+    mirror: {axis: x, merge: false}
+    material: {color: $eye_color, roughness: 0.06, clearcoat: 0.9}
+
+  talons:
+    op: rounded_box
+    size: [0.016, 0.018, 0.008]
+    radius: 0.003
+    fillet_segments: 3
+    offset: [-0.016, -0.014]
+    elevation: 0.0
+    mirror: {axis: x, merge: false}
+    material: {color: $beak_color, roughness: 0.40}

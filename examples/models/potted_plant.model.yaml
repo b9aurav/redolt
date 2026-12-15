@@ -1,0 +1,89 @@
+# potted_plant.model.yaml - Potted plant with revolved terracotta pot, curved tube stems, and lofted leaves.
+model: potted_plant
+model_version: 1.0.0
+crease_deg: 30
+params:
+  pot_color:  {type: color, default: "#b96444"}
+  leaf_color: {type: color, default: "#3b7a47"}
+  pot_height: {type: number, default: 0.105, min: 0.06, max: 0.25}
+  pot_radius: {type: number, default: 0.056, min: 0.03, max: 0.15}
+anchors:
+  soil_top: [0, 0, "$pot_height * 0.88"]
+parts:
+  pot:
+    op: revolve
+    profile:
+      - [0, 0]
+      - ["$pot_radius * 0.72", 0]
+      - [$pot_radius, "$pot_height * 0.86"]
+      - ["$pot_radius * 1.06", "$pot_height * 0.86"]
+      - ["$pot_radius * 1.06", $pot_height]
+      - ["$pot_radius * 0.88", $pot_height]
+      - ["$pot_radius * 0.86", "$pot_height * 0.88"]
+      - [0, "$pot_height * 0.88"]
+    fillet: 0.0012
+    fillet_segments: 4
+    segments: 36
+    material:
+      color: $pot_color
+      roughness: 0.68
+      roughness_variation: 0.15
+      bump: {scale: 0.015, seed: 4, strength: 0.14}
+
+  soil:
+    op: cylinder
+    radius: "$pot_radius * 0.85"
+    height: 0.014
+    segments: 24
+    elevation: "$pot_height * 0.80"
+    material: {color: "#36271d", roughness: 0.90, roughness_variation: 0.12}
+
+  stem_main:
+    op: tube
+    path: [[0, 0, 0], [0.008, 0.005, 0.042], [0.022, 0.010, 0.095], [0.032, 0.014, 0.140]]
+    radii: [0.005, 0.004, 0.003, 0.002]
+    segments: 12
+    path_segments: 8
+    cap: round
+    elevation: "$pot_height * 0.88"
+    material: {color: "#3f6939", roughness: 0.55}
+
+  stem_side:
+    op: tube
+    path: [[0, 0, 0], [-0.014, -0.006, 0.038], [-0.030, -0.012, 0.082]]
+    radii: [0.0045, 0.0035, 0.002]
+    segments: 12
+    path_segments: 8
+    cap: round
+    elevation: "$pot_height * 0.88"
+    material: {color: "#3f6939", roughness: 0.55}
+
+  leaf_upper:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0, -0.002], [0.011, 0.008], [0, 0.036], [-0.011, 0.008]]}
+      - {z: 0.003, profile: [[0, 0.002], [0.008, 0.010], [0, 0.030], [-0.008, 0.010]]}
+    rotate_deg: [24, -12, 32]
+    offset: [0.030, 0.012]
+    elevation: "$pot_height * 0.88 + 0.132"
+    material: {color: $leaf_color, roughness: 0.40, subsurface: 0.25, roughness_variation: 0.08}
+
+  leaf_mid:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0, -0.002], [0.013, 0.010], [0, 0.044], [-0.013, 0.010]]}
+      - {z: 0.004, profile: [[0, 0.003], [0.009, 0.012], [0, 0.036], [-0.009, 0.012]]}
+    rotate_deg: [-28, 10, -45]
+    offset: [-0.028, -0.010]
+    elevation: "$pot_height * 0.88 + 0.078"
+    material: {color: $leaf_color, roughness: 0.42, subsurface: 0.25, roughness_variation: 0.08}
+
+  leaf_lower:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0, -0.002], [0.012, 0.009], [0, 0.038], [-0.012, 0.009]]}
+      - {z: 0.003, profile: [[0, 0.002], [0.008, 0.011], [0, 0.031], [-0.008, 0.011]]}
+    rotate_deg: [18, 22, 125]
+    offset: [-0.006, 0.014]
+    elevation: "$pot_height * 0.88 + 0.055"
+    material: {color: "#4a8c54", roughness: 0.38, subsurface: 0.25}

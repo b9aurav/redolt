@@ -1,0 +1,165 @@
+# robot.model.yaml - Stylized tabletop robot using H1 cap_bevel, orient, pockets, rotate_deg,
+# H2 tube antennas, and H0 material_pbr2 clearcoat + anodized metal.
+model: robot
+model_version: 1.0.0
+crease_deg: 28
+params:
+  shell_color:  {type: color, default: "#d9dfe8"}
+  accent_color: {type: color, default: "#2d5f9e"}
+  visor_glow:   {type: color, default: "#36d6ff"}
+  arm_tilt:     {type: number, default: 18.0, min: -45.0, max: 60.0}
+anchors:
+  head_top: [0, 0, 0.275]
+  chest_front: [0, -0.048, 0.145]
+parts:
+  feet:
+    op: rounded_box
+    size: [0.038, 0.056, 0.020]
+    radius: 0.006
+    fillet_segments: 4
+    offset: [-0.032, -0.004]
+    elevation: 0.0
+    mirror: {axis: x, merge: false}
+    material: {color: $accent_color, metallic: 0.75, roughness: 0.28, clearcoat: 0.4}
+
+  legs:
+    op: cylinder
+    radius: 0.014
+    height: 0.062
+    segments: 20
+    cap_bevel: {width: 0.002, segments: 2}
+    offset: [-0.032, 0.0]
+    elevation: 0.018
+    mirror: {axis: x, merge: false}
+    material: {color: "#555b66", metallic: 0.85, roughness: 0.32}
+
+  pelvis:
+    op: rounded_box
+    size: [0.092, 0.064, 0.024]
+    radius: 0.007
+    fillet_segments: 4
+    elevation: 0.076
+    material: {color: $accent_color, metallic: 0.65, roughness: 0.30, roughness_variation: 0.06}
+
+  torso:
+    op: extrude
+    profile: [[-0.055, -0.038], [0.055, -0.038], [0.055, 0.038], [-0.055, 0.038]]
+    depth: 0.092
+    fillet: 0.016
+    fillet_segments: 6
+    cap_bevel: {width: 0.005, segments: 3}
+    elevation: 0.096
+    material: {color: $shell_color, metallic: 0.15, roughness: 0.22, clearcoat: 0.85, clearcoat_roughness: 0.06}
+
+  chest_plate:
+    op: extrude
+    profile: [[-0.034, -0.024], [0.034, -0.024], [0.034, 0.024], [-0.034, 0.024]]
+    depth: 0.008
+    fillet: 0.006
+    fillet_segments: 5
+    cap_bevel: {width: 0.0015, segments: 2}
+    pockets:
+      - profile: [[-0.022, -0.012], [0.022, -0.012], [0.022, 0.012], [-0.022, 0.012]]
+        depth: 0.004
+        fillet: 0.004
+        fillet_segments: 4
+    orient: -y
+    offset: [0, -0.036]
+    elevation: 0.145
+    material: {color: $accent_color, metallic: 0.72, roughness: 0.28}
+
+  chest_core:
+    op: cylinder
+    radius: 0.010
+    height: 0.005
+    segments: 24
+    orient: -y
+    offset: [0, -0.038]
+    elevation: 0.145
+    material: {color: $visor_glow, roughness: 0.12, emission: {color: $visor_glow, strength: 2.5}}
+
+  shoulders:
+    op: cylinder
+    radius: 0.017
+    height: 0.024
+    segments: 20
+    cap_bevel: {width: 0.003, segments: 2}
+    orient: +x
+    offset: [-0.070, 0.0]
+    elevation: 0.168
+    mirror: {axis: x, merge: false}
+    material: {color: "#555b66", metallic: 0.85, roughness: 0.30}
+
+  arms:
+    op: tube
+    path: [[0, 0, 0], [0.012, -0.008, -0.038], [0.016, -0.026, -0.072]]
+    radii: [0.013, 0.011, 0.010]
+    segments: 16
+    path_segments: 8
+    cap: round
+    rotate_deg: ["-$arm_tilt", 0, 0]
+    offset: [-0.076, 0.0]
+    elevation: 0.168
+    mirror: {axis: x, merge: false}
+    material: {color: $shell_color, metallic: 0.20, roughness: 0.24, clearcoat: 0.8}
+
+  neck:
+    op: cylinder
+    radius: 0.018
+    height: 0.018
+    segments: 24
+    elevation: 0.184
+    material: {color: "#434852", metallic: 0.85, roughness: 0.34}
+
+  head:
+    op: rounded_box
+    size: [0.104, 0.076, 0.068]
+    radius: 0.016
+    fillet_segments: 6
+    elevation: 0.198
+    material: {color: $shell_color, metallic: 0.15, roughness: 0.20, clearcoat: 0.9, clearcoat_roughness: 0.05}
+
+  visor:
+    op: extrude
+    profile: [[-0.038, -0.016], [0.038, -0.016], [0.038, 0.016], [-0.038, 0.016]]
+    depth: 0.008
+    fillet: 0.008
+    fillet_segments: 6
+    cap_bevel: {width: 0.0012, segments: 3}
+    pockets:
+      - profile: [[-0.031, -0.010], [0.031, -0.010], [0.031, 0.010], [-0.031, 0.010]]
+        depth: 0.004
+        fillet: 0.005
+        fillet_segments: 4
+    orient: -y
+    offset: [0, -0.034]
+    elevation: 0.234
+    material: {color: "#151922", roughness: 0.08, clearcoat: 1.0}
+
+  eyes:
+    op: cylinder
+    radius: 0.006
+    height: 0.003
+    segments: 20
+    orient: -y
+    offset: [-0.015, -0.037]
+    elevation: 0.234
+    mirror: {axis: x, merge: false}
+    material: {color: $visor_glow, roughness: 0.1, emission: {color: $visor_glow, strength: 3.5}}
+
+  antenna_stem:
+    op: tube
+    path: [[0, 0, 0], [0.004, 0.0, 0.016], [0.0, 0.0, 0.034]]
+    radii: [0.004, 0.003, 0.0025]
+    segments: 12
+    path_segments: 6
+    cap: round
+    elevation: 0.264
+    material: {color: "#606673", metallic: 0.9, roughness: 0.25}
+
+  antenna_bulb:
+    op: revolve
+    profile: [[0, 0], [0.006, 0.002], [0.006, 0.008], [0, 0.011]]
+    segments: 20
+    elevation: 0.296
+    material: {color: $visor_glow, roughness: 0.15, emission: {color: $visor_glow, strength: 2.0}}

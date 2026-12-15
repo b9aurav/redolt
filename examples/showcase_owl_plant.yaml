@@ -1,0 +1,22 @@
+# Showcase 3: Ceramic faceted owl next to a potted plant (sdf, revolve, tube, loft, bump, subsurface).
+import: [models/owl.model.yaml, models/potted_plant.model.yaml]
+video: {length: 2s, fps: 24, size: 640x480, quality: medium, seed: 3}
+objects:
+  shelf:
+    parts:
+      plank:
+        shape: box
+        size: [0.46, 0.24, 0.02]
+        material: matte_stone
+        color: "#6b4d34"
+        roughness: 0.50
+    position: center
+  owl_fig:
+    use: owl
+    position: [-0.085, 0, 0.02]
+  plant:
+    use: potted_plant
+    position: [0.095, 0.01, 0.02]
+scene: {background: "#1c1f26", light: studio}
+camera: {view: three_quarter, shot: medium, look_at: shelf}
+output: showcase_owl_plant.mp4

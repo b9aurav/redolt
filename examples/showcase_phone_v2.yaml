@@ -1,0 +1,20 @@
+# Showcase 1: Phone v2 with beveled frame, recessed USB-C pocket, speaker pockets, and wallpaper decal.
+import: [models/iphone_v2.model.yaml]
+video: {length: 2s, fps: 24, size: 640x480, quality: medium, seed: 1}
+objects:
+  plinth:
+    parts:
+      base:
+        shape: cylinder
+        size: [0.16, 0.16, 0.02]
+        segments: 48
+        material: matte_stone
+        color: "#2b2f38"
+        roughness: 0.65
+    position: center
+  phone:
+    use: iphone_v2
+    on_top_of: plinth
+scene: {background: "#12151c", light: studio}
+camera: {view: three_quarter, shot: close, look_at: phone}
+output: showcase_phone_v2.mp4

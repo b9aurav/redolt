@@ -1,0 +1,1634 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "clip_end_m": 100.0,
+    "clip_start_m": 0.00996,
+    "lens_mm": 50.0,
+    "location": [
+      0.68026,
+      -0.68026,
+      0.267776
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.01
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.011612,
+      0.013702,
+      0.019382,
+      1.0
+    ],
+    "floor": null
+  },
+  "features": [
+    "camera_clip",
+    "material_noise",
+    "material_pbr2",
+    "mesh_recipe",
+    "shading_bevel"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.98,
+        0.95
+      ],
+      "energy": 3.0,
+      "preset": "studio",
+      "rotation_euler": [
+        0.837758,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 1.1,
+      "preset": "studio",
+      "rotation_euler": [
+        1.082104,
+        0.0,
+        -0.959931
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "energy": 1.8,
+      "preset": "studio",
+      "rotation_euler": [
+        -0.959931,
+        0.0,
+        2.530727
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "shelf",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 5,
+        "yaml_path": "objects.shelf"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.46,
+          0.24,
+          0.02
+        ]
+      },
+      "id": "shelf.plank",
+      "material": {
+        "color": [
+          0.147027,
+          0.074214,
+          0.03434,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.5,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 1508518376
+        }
+      },
+      "parent": "shelf",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.002
+        },
+        "smooth": false
+      },
+      "src": {
+        "column": 7,
+        "file": "showcase_owl_plant.yaml",
+        "line": 7,
+        "yaml_path": "objects.shelf.parts.plank"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.01
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "anchors": {
+        "crown": [
+          0.0,
+          0.0,
+          0.146
+        ]
+      },
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "owl_fig",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig"
+      },
+      "transform": {
+        "location": [
+          -0.085,
+          0.0,
+          0.02
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "blend": 0.014,
+          "crease_deg": 0.0,
+          "grid": 28,
+          "shapes": [
+            {
+              "pos": [
+                0.0,
+                0.0,
+                0.056
+              ],
+              "radii": [
+                0.044,
+                0.04,
+                0.056
+              ],
+              "type": "ellipsoid"
+            },
+            {
+              "pos": [
+                0.0,
+                0.002,
+                0.114
+              ],
+              "radius": 0.036,
+              "type": "sphere"
+            },
+            {
+              "a": [
+                0.0,
+                0.0,
+                -0.008
+              ],
+              "b": [
+                -0.008,
+                -0.004,
+                0.012
+              ],
+              "pos": [
+                -0.025,
+                0.002,
+                0.144
+              ],
+              "radius": 0.008,
+              "type": "capsule"
+            },
+            {
+              "a": [
+                0.0,
+                0.0,
+                -0.008
+              ],
+              "b": [
+                0.008,
+                -0.004,
+                0.012
+              ],
+              "pos": [
+                0.025,
+                0.002,
+                0.144
+              ],
+              "radius": 0.008,
+              "type": "capsule"
+            },
+            {
+              "pos": [
+                -0.039,
+                0.004,
+                0.062
+              ],
+              "radii": [
+                0.014,
+                0.028,
+                0.042
+              ],
+              "rotate_deg": [
+                0.0,
+                -10.0,
+                0.0
+              ],
+              "type": "ellipsoid"
+            },
+            {
+              "pos": [
+                0.039,
+                0.004,
+                0.062
+              ],
+              "radii": [
+                0.014,
+                0.028,
+                0.042
+              ],
+              "rotate_deg": [
+                0.0,
+                10.0,
+                0.0
+              ],
+              "type": "ellipsoid"
+            },
+            {
+              "a": [
+                0.0,
+                -0.01,
+                0.015
+              ],
+              "b": [
+                0.0,
+                0.018,
+                -0.008
+              ],
+              "pos": [
+                0.0,
+                0.034,
+                0.016
+              ],
+              "radius": 0.012,
+              "type": "capsule"
+            }
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.054614,
+            0.063772,
+            0.163698
+          ],
+          "min": [
+            -0.054614,
+            -0.039996,
+            -0.003866
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "owl",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "sdf",
+        "part": "body_shell",
+        "recipe_hash": "sha256:588c1d63a770037a43b57e1e13488bf2aa3a613266bb3543368812e0f29ecf20",
+        "triangles": 8328
+      },
+      "id": "owl_fig.body_shell",
+      "material": {
+        "bump": {
+          "scale": 0.018,
+          "seed": 7,
+          "strength": 0.12
+        },
+        "color": [
+          0.73791,
+          0.686685,
+          0.603827,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.42,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 5.0,
+          "seed": 1700989402
+        }
+      },
+      "parent": "owl_fig",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig.parts.body_shell"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 0.0,
+          "height": 0.016,
+          "radius": 0.008,
+          "segments": 12,
+          "top_radius": 0.001
+        },
+        "bounds": {
+          "max": [
+            0.008,
+            0.0,
+            0.008
+          ],
+          "min": [
+            -0.008,
+            -0.016,
+            -0.008
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "owl",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-y"
+        },
+        "op": "cone",
+        "part": "beak",
+        "recipe_hash": "sha256:965fe713e70ab34ed0404a01626c83e44aa1c3193b4a3b2ab48a261acf1deaab",
+        "triangles": 48
+      },
+      "id": "owl_fig.beak",
+      "material": {
+        "color": [
+          0.658375,
+          0.323143,
+          0.039546,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.35
+      },
+      "parent": "owl_fig",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig.parts.beak"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.033,
+          0.109
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 0.0,
+          "height": 0.004,
+          "radius": 0.011,
+          "segments": 16
+        },
+        "bounds": {
+          "max": [
+            0.011,
+            0.0,
+            0.011
+          ],
+          "min": [
+            -0.011,
+            -0.004,
+            -0.011
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "owl",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": {
+            "axis": "x",
+            "merge": false
+          },
+          "orient": "-y"
+        },
+        "op": "cylinder",
+        "part": "eyes_ring",
+        "recipe_hash": "sha256:37995b5835d17af8b660eba10a9bc2d55e8ccc5c1473f9d23f946326fcb65d35",
+        "triangles": 128
+      },
+      "id": "owl_fig.eyes_ring",
+      "material": {
+        "color": [
+          0.62396,
+          0.55834,
+          0.467784,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.45
+      },
+      "parent": "owl_fig",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig.parts.eyes_ring"
+      },
+      "transform": {
+        "location": [
+          -0.015,
+          -0.033,
+          0.119
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 0.0,
+          "height": 0.005,
+          "radius": 0.0065,
+          "segments": 16
+        },
+        "bounds": {
+          "max": [
+            0.0065,
+            0.0,
+            0.0065
+          ],
+          "min": [
+            -0.0065,
+            -0.005,
+            -0.0065
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "owl",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": {
+            "axis": "x",
+            "merge": false
+          },
+          "orient": "-y"
+        },
+        "op": "cylinder",
+        "part": "eyes_pupil",
+        "recipe_hash": "sha256:67408facd9e3b763dfa84f2522574ba045eea705c83f3e6616e6594c8dc564c5",
+        "triangles": 128
+      },
+      "id": "owl_fig.eyes_pupil",
+      "material": {
+        "clearcoat": 0.9,
+        "color": [
+          0.01096,
+          0.012983,
+          0.017642,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.06
+      },
+      "parent": "owl_fig",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig.parts.eyes_pupil"
+      },
+      "transform": {
+        "location": [
+          -0.015,
+          -0.035,
+          0.119
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 0.0,
+          "fillet_segments": 3,
+          "radius": 0.003,
+          "size": [
+            0.016,
+            0.018,
+            0.008
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.008,
+            0.009,
+            0.008
+          ],
+          "min": [
+            -0.008,
+            -0.009,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "owl",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": {
+            "axis": "x",
+            "merge": false
+          }
+        },
+        "op": "rounded_box",
+        "part": "talons",
+        "recipe_hash": "sha256:1bdd911259a071b7ced7434c2712c64df2716e1d0dca3095ea1987eda0182a3e",
+        "triangles": 1176
+      },
+      "id": "owl_fig.talons",
+      "material": {
+        "color": [
+          0.658375,
+          0.323143,
+          0.039546,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.4
+      },
+      "parent": "owl_fig",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 14,
+        "yaml_path": "objects.owl_fig.parts.talons"
+      },
+      "transform": {
+        "location": [
+          -0.016,
+          -0.014,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "anchors": {
+        "soil_top": [
+          0.0,
+          0.0,
+          0.0924
+        ]
+      },
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "plant",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant"
+      },
+      "transform": {
+        "location": [
+          0.095,
+          0.01,
+          0.02
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0012,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.04032,
+              0.0
+            ],
+            [
+              0.056,
+              0.0903
+            ],
+            [
+              0.05936,
+              0.0903
+            ],
+            [
+              0.05936,
+              0.105
+            ],
+            [
+              0.04928,
+              0.105
+            ],
+            [
+              0.04816,
+              0.0924
+            ],
+            [
+              0.0,
+              0.0924
+            ]
+          ],
+          "segments": 36
+        },
+        "bounds": {
+          "max": [
+            0.05936,
+            0.05936,
+            0.105
+          ],
+          "min": [
+            -0.05936,
+            -0.05936,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "pot",
+        "recipe_hash": "sha256:8b48c41e9611c6e7fa7e5438d2c933997ea9e813c1b83fd67e08ce2236773621",
+        "triangles": 2160
+      },
+      "id": "plant.pot",
+      "material": {
+        "bump": {
+          "scale": 0.015,
+          "seed": 4,
+          "strength": 0.14
+        },
+        "color": [
+          0.48515,
+          0.127438,
+          0.057805,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.68,
+        "roughness_variation": {
+          "amount": 0.15,
+          "scale": 5.0,
+          "seed": 2127447265
+        }
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.pot"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.014,
+          "radius": 0.0476,
+          "segments": 24
+        },
+        "bounds": {
+          "max": [
+            0.0476,
+            0.0476,
+            0.014
+          ],
+          "min": [
+            -0.0476,
+            -0.0476,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "soil",
+        "recipe_hash": "sha256:ab37954681967861e921661645b0c8950d788cfd57d1c743301ac321c98c993d",
+        "triangles": 96
+      },
+      "id": "plant.soil",
+      "material": {
+        "color": [
+          0.036889,
+          0.020289,
+          0.012286,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.9,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 5.0,
+          "seed": 4102035131
+        }
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.soil"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.084
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap": "round",
+          "crease_deg": 30.0,
+          "path": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.008,
+              0.005,
+              0.042
+            ],
+            [
+              0.022,
+              0.01,
+              0.095
+            ],
+            [
+              0.032,
+              0.014,
+              0.14
+            ]
+          ],
+          "path_segments": 8,
+          "radii": [
+            0.005,
+            0.004,
+            0.003,
+            0.002
+          ],
+          "segments": 12
+        },
+        "bounds": {
+          "max": [
+            0.033966,
+            0.015991,
+            0.141971
+          ],
+          "min": [
+            -0.004907,
+            -0.004961,
+            -0.004924
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "tube",
+        "part": "stem_main",
+        "recipe_hash": "sha256:b6fce8bc05afa0965ad040c807846418878617d1da9dcbc5ed2bfe8496f74f61",
+        "triangles": 744
+      },
+      "id": "plant.stem_main",
+      "material": {
+        "color": [
+          0.049707,
+          0.141263,
+          0.040915,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.55
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.stem_main"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0924
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap": "round",
+          "crease_deg": 30.0,
+          "path": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              -0.014,
+              -0.006,
+              0.038
+            ],
+            [
+              -0.03,
+              -0.012,
+              0.082
+            ]
+          ],
+          "path_segments": 8,
+          "radii": [
+            0.0045,
+            0.0035,
+            0.002
+          ],
+          "segments": 12
+        },
+        "bounds": {
+          "max": [
+            0.004481,
+            0.004405,
+            0.083999
+          ],
+          "min": [
+            -0.03199,
+            -0.013964,
+            -0.0045
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "tube",
+        "part": "stem_side",
+        "recipe_hash": "sha256:06ed3694d019bb6662c3ddcf462c94b563a34932cfebbdaff99d6036ec86f4dd",
+        "triangles": 552
+      },
+      "id": "plant.stem_side",
+      "material": {
+        "color": [
+          0.049707,
+          0.141263,
+          0.040915,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.55
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.stem_side"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0924
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "sections": [
+            {
+              "profile": [
+                [
+                  0.0,
+                  -0.002
+                ],
+                [
+                  0.011,
+                  0.008
+                ],
+                [
+                  0.0,
+                  0.036
+                ],
+                [
+                  -0.011,
+                  0.008
+                ]
+              ],
+              "z": 0.0
+            },
+            {
+              "profile": [
+                [
+                  0.0,
+                  0.002
+                ],
+                [
+                  0.008,
+                  0.01
+                ],
+                [
+                  0.0,
+                  0.03
+                ],
+                [
+                  -0.008,
+                  0.01
+                ]
+              ],
+              "z": 0.003
+            }
+          ],
+          "twist_deg": 0.0
+        },
+        "bounds": {
+          "max": [
+            0.0104,
+            0.031979,
+            0.01929
+          ],
+          "min": [
+            -0.029134,
+            -0.008498,
+            -0.003083
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "rotate_deg": [
+            24.0,
+            -12.0,
+            32.0
+          ]
+        },
+        "op": "loft",
+        "part": "leaf_upper",
+        "recipe_hash": "sha256:f0410eaa5690d852eef0468d4d4c20e772529f1fbecb236d9e45a0c30ed9dcc0",
+        "triangles": 12
+      },
+      "id": "plant.leaf_upper",
+      "material": {
+        "color": [
+          0.043735,
+          0.194618,
+          0.06301,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.4,
+        "roughness_variation": {
+          "amount": 0.08,
+          "scale": 5.0,
+          "seed": 3594258535
+        },
+        "subsurface": 0.25
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.leaf_upper"
+      },
+      "transform": {
+        "location": [
+          0.03,
+          0.012,
+          0.2244
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "sections": [
+            {
+              "profile": [
+                [
+                  0.0,
+                  -0.002
+                ],
+                [
+                  0.013,
+                  0.01
+                ],
+                [
+                  0.0,
+                  0.044
+                ],
+                [
+                  -0.013,
+                  0.01
+                ]
+              ],
+              "z": 0.0
+            },
+            {
+              "profile": [
+                [
+                  0.0,
+                  0.003
+                ],
+                [
+                  0.009,
+                  0.012
+                ],
+                [
+                  0.0,
+                  0.036
+                ],
+                [
+                  -0.009,
+                  0.012
+                ]
+              ],
+              "z": 0.004
+            }
+          ],
+          "twist_deg": 0.0
+        },
+        "bounds": {
+          "max": [
+            0.035749,
+            0.039954,
+            0.00666
+          ],
+          "min": [
+            -0.010186,
+            -0.010417,
+            -0.0226
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "rotate_deg": [
+            -28.0,
+            10.0,
+            -45.0
+          ]
+        },
+        "op": "loft",
+        "part": "leaf_mid",
+        "recipe_hash": "sha256:998598085ce2d689fd5ad50f0c64563e21febb0da525ce7ea6fbfacbf498b443",
+        "triangles": 12
+      },
+      "id": "plant.leaf_mid",
+      "material": {
+        "color": [
+          0.043735,
+          0.194618,
+          0.06301,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.42,
+        "roughness_variation": {
+          "amount": 0.08,
+          "scale": 5.0,
+          "seed": 661014653
+        },
+        "subsurface": 0.25
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.leaf_mid"
+      },
+      "transform": {
+        "location": [
+          -0.028,
+          -0.01,
+          0.1704
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "sections": [
+            {
+              "profile": [
+                [
+                  0.0,
+                  -0.002
+                ],
+                [
+                  0.012,
+                  0.009
+                ],
+                [
+                  0.0,
+                  0.038
+                ],
+                [
+                  -0.012,
+                  0.009
+                ]
+              ],
+              "z": 0.0
+            },
+            {
+              "profile": [
+                [
+                  0.0,
+                  0.002
+                ],
+                [
+                  0.008,
+                  0.011
+                ],
+                [
+                  0.0,
+                  0.031
+                ],
+                [
+                  -0.008,
+                  0.011
+                ]
+              ],
+              "z": 0.003
+            }
+          ],
+          "twist_deg": 0.0
+        },
+        "bounds": {
+          "max": [
+            0.008219,
+            0.011423,
+            0.018028
+          ],
+          "min": [
+            -0.038509,
+            -0.02624,
+            -0.005068
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "potted_plant",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "rotate_deg": [
+            18.0,
+            22.0,
+            125.0
+          ]
+        },
+        "op": "loft",
+        "part": "leaf_lower",
+        "recipe_hash": "sha256:8243333e5a19792ce0b31af3547e355c84bb0b49bf41f84ce1d7d2b4406edeae",
+        "triangles": 12
+      },
+      "id": "plant.leaf_lower",
+      "material": {
+        "color": [
+          0.068478,
+          0.262251,
+          0.088656,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.38,
+        "subsurface": 0.25
+      },
+      "parent": "plant",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_owl_plant.yaml",
+        "line": 17,
+        "yaml_path": "objects.plant.parts.leaf_lower"
+      },
+      "transform": {
+        "location": [
+          -0.006,
+          0.014,
+          0.1474
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 480,
+      "samples": 64,
+      "width": 640
+    },
+    "format": "mp4",
+    "frame_end": 48,
+    "frame_start": 0,
+    "path": "showcase_owl_plant.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 240,
+      "samples": 16,
+      "width": 320
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 3,
+  "source": {
+    "entry": "showcase_owl_plant.yaml",
+    "sha256": "7a7361d444274f2e101a05e75b82c686596544da0666946e81f068c4b8f32fc9"
+  },
+  "tracks": [],
+  "video": {
+    "fps": 24,
+    "frame_end": 48,
+    "frame_start": 0,
+    "height": 480,
+    "width": 640
+  }
+}
