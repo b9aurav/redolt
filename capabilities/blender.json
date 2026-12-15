@@ -12,8 +12,10 @@
     "camera_nodes",
     "camera_cuts",
     "dof",
+    "camera_clip",
     "rest_scale",
     "clips",
+    "mesh_recipe",
     "text",
     "audio"
   ],
@@ -22,7 +24,8 @@
     "primitive",
     "asset",
     "camera",
-    "text"
+    "text",
+    "mesh_recipe"
   ],
   "primitive_shapes": [
     "box",

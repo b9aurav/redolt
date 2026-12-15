@@ -276,6 +276,57 @@ output: out.mp4
     assert out_auto.ir.camera.look_at == pytest.approx(ref_look2, abs=1e-6)
 
 
+def test_h0_camera_clip_and_subpixel_warning() -> None:
+    cfg = """
+video: {length: 2s, fps: 24, size: 640x480, quality: low}
+objects:
+  device:
+    parts:
+      body: {shape: box, size: 1.0}
+      indicator: {shape: box, size: 0.0001, elevation: 0.5}
+output: out.mp4
+"""
+    out = compile_text(cfg)
+
+    assert out.ir.camera is not None
+    assert out.ir.camera.clip_start_m is not None
+    assert out.ir.camera.clip_end_m is not None
+    assert "camera_clip" in out.ir.features
+    warning = next(w for w in out.warnings if w.code == "W_SUBPIXEL_FEATURE")
+    assert warning.src.yaml_path == "objects.device.parts.indicator"
+
+
+def test_emit_expands_single_and_multi_light_presets() -> None:
+    from engine_core.emit import expand_light_preset
+
+    single = {
+        "type": "SUN",
+        "color": [1.0, 0.9, 0.8],
+        "energy": 2.0,
+        "rotation_euler_deg": [90.0, 0.0, -45.0],
+    }
+    expanded_single = expand_light_preset("test", single)
+    assert len(expanded_single) == 1
+    assert expanded_single[0]["rotation_euler"] == pytest.approx(
+        [math.pi / 2.0, 0.0, -math.pi / 4.0], abs=1e-6
+    )
+
+    rig = {
+        "lights": [
+            single,
+            {
+                "type": "AREA",
+                "color": [0.5, 0.6, 0.7],
+                "energy": 3.0,
+                "rotation_euler_deg": [0.0, 45.0, 0.0],
+            },
+        ]
+    }
+    expanded_rig = expand_light_preset("studio", rig)
+    assert len(expanded_rig) == 2
+    assert all(light["preset"] == "studio" for light in expanded_rig)
+
+
 # ---------------------------------------------------------------------------
 # Headless Blender verification: ball sits exactly on table top & top camera up=+Y
 # ---------------------------------------------------------------------------

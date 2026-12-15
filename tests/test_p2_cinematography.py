@@ -56,7 +56,7 @@ output: out.mp4
     ir = compiled.ir
     assert ir.ir_version == "0.2.0"
     assert ir.camera is None
-    assert set(ir.features) == {"camera_cuts", "camera_nodes", "dof"}
+    assert set(ir.features) == {"camera_clip", "camera_cuts", "camera_nodes", "dof"}
 
     nodes = {n.id: n for n in ir.objects}
     assert "main" in nodes and "main.target" in nodes

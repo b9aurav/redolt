@@ -20,6 +20,7 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "camera_nodes",
     "camera_cuts",
     "dof",
+    "camera_clip",
     "rest_scale",
     "clips",
     "text",
@@ -33,7 +34,7 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "asset",
     "camera",
     "text",
-    "mesh_recipe"
+    "mesh_recipe",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -84,6 +85,10 @@ def build_camera_object(node: dict[str, Any], **_kwargs: Any):
     cam_data = bpy.data.cameras.new(name=f"{node['id']}_cam")
     cam_data.lens = float(geom["lens_mm"])
     cam_data.sensor_width = float(geom["sensor_width_mm"])
+    if geom.get("clip_start_m") is not None:
+        cam_data.clip_start = float(geom["clip_start_m"])
+    if geom.get("clip_end_m") is not None:
+        cam_data.clip_end = float(geom["clip_end_m"])
     return bpy.data.objects.new(node["id"], cam_data)
 
 

@@ -2,6 +2,8 @@
   "assets": [],
   "audio": [],
   "camera": {
+    "clip_end_m": 121.82766,
+    "clip_start_m": 0.060914,
     "lens_mm": 50.0,
     "location": [
       0.0,
@@ -32,7 +34,10 @@
     ],
     "floor": null
   },
-  "ir_version": "0.1.0",
+  "features": [
+    "camera_clip"
+  ],
+  "ir_version": "0.2.0",
   "lights": [
     {
       "color": [

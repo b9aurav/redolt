@@ -49,7 +49,14 @@ def test_stage2_registry_covers_ir_schema_and_capabilities() -> None:
     schema = get_ir_json_schema()
     defs = schema.get("$defs", {})
     geom_kinds = set()
-    for g_def_name in ("GroupGeometry", "PrimitiveGeometry", "AssetGeometry", "CameraGeometry", "TextGeometry"):
+    for g_def_name in (
+        "GroupGeometry",
+        "PrimitiveGeometry",
+        "AssetGeometry",
+        "CameraGeometry",
+        "TextGeometry",
+        "MeshRecipeGeometry",
+    ):
         kind_schema = defs[g_def_name]["properties"]["kind"]
         if "enum" in kind_schema:
             geom_kinds.update(kind_schema["enum"])

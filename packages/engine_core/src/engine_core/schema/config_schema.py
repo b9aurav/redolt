@@ -11,6 +11,7 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    PrivateAttr,
     Tag,
     ValidationError,
     field_validator,
@@ -125,6 +126,8 @@ class NormalizeConfig(StrictConfigModel):
 
 
 class PartConfig(StrictConfigModel):
+    _recipe: Optional[dict[str, Any]] = PrivateAttr(default=None)
+
     shape: Optional[ShapeName] = None
     asset: Optional[str] = None
     text: Optional[str] = None
@@ -147,6 +150,16 @@ class PartConfig(StrictConfigModel):
     offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
     segments: Optional[StrictInt] = Field(default=None, ge=1)
     attach_to: Optional[str] = None
+
+    @property
+    def recipe(self) -> dict[str, Any] | None:
+        return self._recipe
+
+    @classmethod
+    def from_recipe(cls, recipe: dict[str, Any], **kwargs: Any) -> "PartConfig":
+        part = cls.model_construct(**kwargs)
+        part._recipe = recipe
+        return part
 
     @field_validator("size")
     @classmethod
@@ -198,7 +211,9 @@ class ControlConfig(StrictConfigModel):
 
 
 class ObjectConfig(StrictConfigModel):
-    parts: dict[Identifier, PartConfig] = Field(..., min_length=1)
+    use: Optional[str] = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    parts: dict[Identifier, PartConfig] = Field(default_factory=dict)
     position: Optional[Union[PositionWord, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
     on_top_of: Optional[str] = None
     attach_to: Optional[str] = None
@@ -207,7 +222,13 @@ class ObjectConfig(StrictConfigModel):
     states: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _check_placement(self) -> "ObjectConfig":
+    def _check_placement_and_model_use(self) -> "ObjectConfig":
+        if self.use is None and len(self.parts) == 0:
+            raise ValueError("object requires non-empty 'parts' unless 'use' is specified")
+        if self.use is not None and not self.use.strip():
+            raise ValueError("object 'use' must be a non-empty model name")
+        if self.use is None and self.params:
+            raise ValueError("'params' is only valid together with 'use'")
         placement_modes = sum(
             1 for cond in (self.position is not None, self.on_top_of is not None, self.attach_to is not None) if cond
         )

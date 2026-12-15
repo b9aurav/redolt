@@ -417,6 +417,10 @@ def build_camera(scene: Any, cam_spec: dict[str, Any]) -> Any:
     cam_data = bpy.data.cameras.new("engine_camera")
     cam_data.lens = float(cam_spec["lens_mm"])
     cam_data.sensor_width = float(cam_spec["sensor_width_mm"])
+    if cam_spec.get("clip_start_m") is not None:
+        cam_data.clip_start = float(cam_spec["clip_start_m"])
+    if cam_spec.get("clip_end_m") is not None:
+        cam_data.clip_end = float(cam_spec["clip_end_m"])
 
     cam_obj = bpy.data.objects.new("engine_camera", cam_data)
     scene.collection.objects.link(cam_obj)

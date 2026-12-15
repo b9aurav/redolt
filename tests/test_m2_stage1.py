@@ -70,7 +70,8 @@ def test_ball_bounce_matches_section_6_spec() -> None:
     compiled = compile_file(EXAMPLES_DIR / "ball_bounce.yaml", project_root=EXAMPLES_DIR)
     ir = json.loads(compiled.ir_json)
 
-    assert set(ir.keys()) == set(SECTION_6_EXAMPLE_IR.keys())
+    assert set(ir.keys()) == set(SECTION_6_EXAMPLE_IR.keys()) | {"features"}
+    assert "camera_clip" in ir["features"]
     assert [o["id"] for o in ir["objects"]] == [o["id"] for o in SECTION_6_EXAMPLE_IR["objects"]]
     for a_obj, e_obj in zip(ir["objects"], SECTION_6_EXAMPLE_IR["objects"]):
         assert a_obj["parent"] == e_obj["parent"]
@@ -84,6 +85,8 @@ def test_ball_bounce_matches_section_6_spec() -> None:
     assert ir["tracks"][0]["keys"] == SECTION_6_EXAMPLE_IR["tracks"][0]["keys"]
     assert ir["camera"]["location"] == pytest.approx(SECTION_6_EXAMPLE_IR["camera"]["location"], abs=1e-3)
     assert ir["camera"]["look_at"] == pytest.approx(SECTION_6_EXAMPLE_IR["camera"]["look_at"], abs=1e-6)
+    assert ir["camera"]["clip_start_m"] > 0.0
+    assert ir["camera"]["clip_end_m"] > ir["camera"]["clip_start_m"]
     assert ir["lights"][0]["rotation_euler"] == pytest.approx(
         SECTION_6_EXAMPLE_IR["lights"][0]["rotation_euler"], abs=1e-6
     )
@@ -421,7 +424,11 @@ def test_unsupported_by_target_raises_error(monkeypatch: pytest.MonkeyPatch) -> 
             "story: [{object: ball, do: lift, time: 0-1s}]\n"
             "output: out.mp4\n"
         )
-    assert [d.code for d in exc_info.value.items] == ["E_UNSUPPORTED_BY_TARGET", "E_UNSUPPORTED_BY_TARGET"]
+    assert [d.code for d in exc_info.value.items] == [
+        "E_UNSUPPORTED_BY_TARGET",
+        "E_UNSUPPORTED_BY_TARGET",
+        "E_UNSUPPORTED_BY_TARGET",
+    ]
 
 
 # ---------------------------------------------------------------------------

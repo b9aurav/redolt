@@ -47,6 +47,8 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
     for obj in data.get("objects", []):
         if obj.get("shading") is None:
             obj.pop("shading", None)
+        if obj.get("anchors") is None:
+            obj.pop("anchors", None)
         if obj.get("track_to") is None:
             obj.pop("track_to", None)
         mat = obj.get("material")

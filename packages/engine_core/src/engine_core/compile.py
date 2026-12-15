@@ -146,8 +146,8 @@ def _expand_model_objects(
         recipe_parts: dict[str, PartConfig] = {}
         for cp in inst.parts:
             mat_kwargs = _material_to_part_kwargs(cp.material)
-            recipe_parts[cp.part_name] = PartConfig(
-                recipe=cp.geometry,
+            recipe_parts[cp.part_name] = PartConfig.from_recipe(
+                cp.geometry,
                 elevation=cp.elevation,
                 offset=cp.offset,
                 **mat_kwargs,
@@ -250,7 +250,7 @@ def compile_parsed(
 
     # Emit W_RIGID_ON_DEFORM warning if a node is rigidly attached to a part with a bend track
     bent_nodes = {t.target_object for t in tracks if t.channel == "deform.bend.angle"}
-    warnings: list[Stage1Diagnostic] = list(expansion.warnings)
+    warnings: list[Stage1Diagnostic] = [*layout.warnings, *expansion.warnings]
     for node in layout.nodes:
         if node.attach is not None and node.attach.get("to") in bent_nodes:
             warnings.append(

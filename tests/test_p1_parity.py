@@ -18,6 +18,7 @@ QUALITY_TARGETS_DIR = REPO_ROOT / "docs" / "quality_targets"
 
 P1_QUALITY_TARGETS: dict[str, set[str]] = {
     "pbr_showcase": {
+        "camera_clip",
         "camera_cuts",
         "camera_nodes",
         "color_management",
@@ -28,6 +29,7 @@ P1_QUALITY_TARGETS: dict[str, set[str]] = {
         "shading_bevel",
     },
     "zen_courtyard": {
+        "camera_clip",
         "color_management",
         "material_noise",
         "material_pbr",
@@ -36,6 +38,7 @@ P1_QUALITY_TARGETS: dict[str, set[str]] = {
         "sky_nishita",
     },
     "rocket_launch": {
+        "camera_clip",
         "color_management",
         "material_noise",
         "material_pbr",

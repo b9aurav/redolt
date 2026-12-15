@@ -48,7 +48,12 @@ output: out.mp4
 """
     compiled = compile_text(cfg)
     assert compiled.ir.ir_version == "0.2.0"
-    assert set(compiled.ir.features) == {"material_noise", "material_pbr", "shading_bevel"}
+    assert set(compiled.ir.features) == {
+        "camera_clip",
+        "material_noise",
+        "material_pbr",
+        "shading_bevel",
+    }
 
     nodes = {n.id: n for n in compiled.ir.objects}
 
@@ -125,6 +130,7 @@ output: out.mp4
     compiled_hdri = compile_file(cfg_hdri, project_root=tmp_path)
     assert compiled_hdri.ir.ir_version == "0.2.0"
     assert set(compiled_hdri.ir.features) == {
+        "camera_clip",
         "color_management",
         "post_glare",
         "shading_bevel",

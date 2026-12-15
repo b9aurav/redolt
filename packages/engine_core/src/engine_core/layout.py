@@ -139,6 +139,41 @@ class CameraSpecResolved:
     dof: dict[str, Any] | None
     is_top_view: bool
     src: SourceLocation
+    framing_distance_m: float
+    clip_start_m: float
+    clip_end_m: float
+
+
+def compute_camera_clip(distance_m: float) -> tuple[float, float]:
+    """Scales near/far clip planes to the camera framing distance."""
+    clip_start = round(max(0.0005, 0.01 * distance_m), 6)
+    clip_end = round(max(100.0, 20.0 * distance_m), 6)
+    return clip_start, clip_end
+
+
+def check_subpixel_features(
+    part_bounds: list[tuple[str, tuple[float, float, float], SourceLocation]],
+    distance_m: float,
+    h_fov_rad: float,
+    width_px: int,
+) -> list[Stage1Diagnostic]:
+    """Warns when a part's every dimension is smaller than one pixel."""
+    if distance_m <= 0.0 or width_px <= 0:
+        return []
+    pixel_footprint = 2.0 * distance_m * math.tan(h_fov_rad / 2.0) / float(width_px)
+    warnings: list[Stage1Diagnostic] = []
+    for node_id, (sx, sy, sz), src in part_bounds:
+        max_dim = max(sx, sy, sz)
+        if max_dim < pixel_footprint:
+            warnings.append(
+                Stage1Diagnostic(
+                    "W_SUBPIXEL_FEATURE",
+                    f"part '{node_id}' max extent ({max_dim:.5f} m) is smaller than "
+                    f"one pixel ({pixel_footprint:.5f} m) at framing distance {distance_m:.3f} m",
+                    src,
+                )
+            )
+    return warnings
 
 
 def compute_pre_subdivide(segments_on_axis: int, src: SourceLocation) -> dict[str, Any] | None:
@@ -184,6 +219,7 @@ class LayoutResult:
     camera: dict[str, Any] | None
     cameras: dict[str, CameraSpecResolved] = field(default_factory=dict)
     default_camera_id: str = "main"
+    warnings: list[Stage1Diagnostic] = field(default_factory=list)
 
 
 def _part_size_vec(part: PartConfig) -> tuple[float, float, float]:
@@ -686,6 +722,7 @@ def _frame_single_camera(
     v_fov = 2.0 * math.atan(math.tan(h_fov / 2.0) / aspect)
     f_fov = min(h_fov, v_fov)
     dist = shot_factor * radius / math.sin(f_fov / 2.0)
+    clip_start_m, clip_end_m = compute_camera_clip(dist)
 
     is_top = cam_cfg.view == "top"
     if is_top:
@@ -719,6 +756,9 @@ def _frame_single_camera(
         dof=dof_ir,
         is_top_view=is_top,
         src=cam_src,
+        framing_distance_m=dist,
+        clip_start_m=clip_start_m,
+        clip_end_m=clip_end_m,
     )
 
 
@@ -907,6 +947,15 @@ def compute_layout(
         )
 
     default_cam_id = next(iter(resolved_cameras.keys()))
+    main_spec = resolved_cameras[default_cam_id]
+    h_fov = 2.0 * math.atan(main_spec.sensor_width_mm / (2.0 * main_spec.lens_mm))
+    part_node_by_id = {node.id: node for nodes in obj_parts.values() for node in nodes}
+    part_bounds = [
+        (f"{obj_name}.{part_name}", box.size, part_node_by_id[f"{obj_name}.{part_name}"].src)
+        for obj_name, part_boxes in obj_part_boxes.items()
+        for part_name, box in part_boxes.items()
+    ]
+    layout_warnings = check_subpixel_features(part_bounds, main_spec.framing_distance_m, h_fov, width)
     if resolved.uses_camera_nodes:
         for cam_id, cspec in resolved_cameras.items():
             if cspec.is_top_view:
@@ -920,6 +969,8 @@ def compute_layout(
                         "kind": "camera",
                         "lens_mm": cspec.lens_mm,
                         "sensor_width_mm": cspec.sensor_width_mm,
+                        "clip_start_m": cspec.clip_start_m,
+                        "clip_end_m": cspec.clip_end_m,
                         "dof": cspec.dof,
                     },
                     track_to=None,
@@ -955,6 +1006,8 @@ def compute_layout(
                         "kind": "camera",
                         "lens_mm": cspec.lens_mm,
                         "sensor_width_mm": cspec.sensor_width_mm,
+                        "clip_start_m": cspec.clip_start_m,
+                        "clip_end_m": cspec.clip_end_m,
                         "dof": cspec.dof,
                     },
                     track_to=target_id,
@@ -971,12 +1024,13 @@ def compute_layout(
                 node_scales[cam_id] = (1.0, 1.0, 1.0)
         legacy_camera_ir = None
     else:
-        main_spec = resolved_cameras[default_cam_id]
         legacy_camera_ir = {
             "location": main_spec.location,
             "look_at": main_spec.look_at,
             "lens_mm": main_spec.lens_mm,
             "sensor_width_mm": main_spec.sensor_width_mm,
+            "clip_start_m": main_spec.clip_start_m,
+            "clip_end_m": main_spec.clip_end_m,
         }
 
     return LayoutResult(
@@ -987,4 +1041,5 @@ def compute_layout(
         camera=legacy_camera_ir,
         cameras=resolved_cameras,
         default_camera_id=default_cam_id,
+        warnings=layout_warnings,
     )

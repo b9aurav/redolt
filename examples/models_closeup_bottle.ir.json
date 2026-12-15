@@ -1,0 +1,539 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "clip_end_m": 100.0,
+    "clip_start_m": 0.004253,
+    "lens_mm": 50.0,
+    "location": [
+      0.290458,
+      -0.290458,
+      0.530065
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.42
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.004391,
+      0.005182,
+      0.006995,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.01033,
+        0.01096,
+        0.012983,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "features": [
+    "camera_clip",
+    "material_pbr",
+    "mesh_recipe"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "energy": 3.2,
+      "preset": "studio",
+      "rotation_euler": [
+        0.785398,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "anchors": {
+        "top_surface": [
+          0.0,
+          0.0,
+          0.29
+        ]
+      },
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "plinth",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 3,
+        "yaml_path": "objects.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.015,
+          "size": [
+            0.35,
+            0.35,
+            0.25
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.175,
+            0.175,
+            0.25
+          ],
+          "min": [
+            -0.175,
+            -0.175,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "pedestal",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "plinth",
+        "recipe_hash": "sha256:e7ae21d5c42a951031c4d2f6d2df8481e98908019b3e9681ec16c26d60fd12f0",
+        "triangles": 972
+      },
+      "id": "plinth.plinth",
+      "material": {
+        "color": [
+          0.042311,
+          0.042311,
+          0.046665,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.85
+      },
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 3,
+        "yaml_path": "objects.plinth.parts.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 3,
+            "width": 0.006
+          },
+          "crease_deg": 30.0,
+          "height": 0.04,
+          "radius": 0.147,
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.147,
+            0.147,
+            0.04
+          ],
+          "min": [
+            -0.147,
+            -0.147,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "pedestal",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "cap_disc",
+        "recipe_hash": "sha256:a6ac358b049447c4390d59047d4c773d751cf798d01f163af0ea8bf183e28cb3",
+        "triangles": 768
+      },
+      "id": "plinth.cap_disc",
+      "material": {
+        "color": [
+          0.013702,
+          0.013702,
+          0.015996,
+          1.0
+        ],
+        "metallic": 0.8,
+        "roughness": 0.35
+      },
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 3,
+        "yaml_path": "objects.plinth.parts.cap_disc"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.25
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "anchors": {
+        "mouth": [
+          0.0,
+          0.0,
+          0.24
+        ]
+      },
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "plinth"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "hero",
+      "material": null,
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 7,
+        "yaml_path": "objects.hero"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.29
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.004,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.038,
+              0.0
+            ],
+            [
+              0.038,
+              0.144
+            ],
+            [
+              0.0133,
+              0.192
+            ],
+            [
+              0.0133,
+              0.24
+            ],
+            [
+              0.0,
+              0.24
+            ]
+          ],
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.038,
+            0.038,
+            0.24
+          ],
+          "min": [
+            -0.038,
+            -0.038,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "bottle",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "body",
+        "recipe_hash": "sha256:e30e94b73a167c7f9a6b9e4d83f0247dfe4f472ab4ebf3ac7cadfa53454ad30d",
+        "triangles": 2688
+      },
+      "id": "hero.body",
+      "material": {
+        "color": [
+          0.346704,
+          0.651406,
+          0.571125,
+          1.0
+        ],
+        "ior": 1.5,
+        "metallic": 0.0,
+        "roughness": 0.05,
+        "transmission": 1.0
+      },
+      "parent": "hero",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 7,
+        "yaml_path": "objects.hero.parts.body"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.02,
+          "radius": 0.01463,
+          "segments": 32
+        },
+        "bounds": {
+          "max": [
+            0.01463,
+            0.01463,
+            0.02
+          ],
+          "min": [
+            -0.01463,
+            -0.01463,
+            0.0
+          ]
+        },
+        "kernel_version": "0.1.0",
+        "kind": "mesh_recipe",
+        "model": "bottle",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "cap",
+        "recipe_hash": "sha256:f464b45d12d3d1a071ad362b2c4e541b694969c6bb8dd7e5cdc2358e23010aeb",
+        "triangles": 128
+      },
+      "id": "hero.cap",
+      "material": {
+        "color": [
+          0.024158,
+          0.024158,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.4
+      },
+      "parent": "hero",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "models_closeup_bottle.yaml",
+        "line": 7,
+        "yaml_path": "objects.hero.parts.cap"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.24
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 720,
+      "samples": 128,
+      "width": 1280
+    },
+    "format": "mp4",
+    "frame_end": 24,
+    "frame_start": 0,
+    "path": "models_closeup_bottle.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 360,
+      "samples": 16,
+      "width": 640
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 42,
+  "source": {
+    "entry": "models_closeup_bottle.yaml",
+    "sha256": "d32e4108af9dac0bdea973bf6a82f703f6adce5d42557d8094ea7cd74f0554cd"
+  },
+  "tracks": [],
+  "video": {
+    "fps": 24,
+    "frame_end": 24,
+    "frame_start": 0,
+    "height": 720,
+    "width": 1280
+  }
+}

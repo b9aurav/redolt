@@ -161,12 +161,20 @@ class CameraGeometry(StrictIRModel):
     kind: Literal["camera"] = "camera"
     lens_mm: float = Field(..., gt=0.0)
     sensor_width_mm: float = Field(..., gt=0.0)
+    clip_start_m: Optional[float] = Field(default=None, gt=0.0)
+    clip_end_m: Optional[float] = Field(default=None, gt=0.0)
     dof: Optional[CameraDofIR] = None
 
-    @field_validator("lens_mm", "sensor_width_mm")
+    @field_validator("lens_mm", "sensor_width_mm", "clip_start_m", "clip_end_m")
     @classmethod
-    def _round_cam_geom_scalars(cls, v: float) -> float:
-        return round_ir_float(v)
+    def _round_cam_geom_scalars(cls, v: Optional[float]) -> Optional[float]:
+        return round_ir_float(v) if v is not None else None
+
+    @model_validator(mode="after")
+    def _check_clip_range(self) -> "CameraGeometry":
+        if self.clip_start_m is not None and self.clip_end_m is not None and self.clip_end_m <= self.clip_start_m:
+            raise ValueError("camera clip_end_m must be > clip_start_m")
+        return self
 
 
 class TextGeometry(StrictIRModel):
@@ -416,16 +424,24 @@ class CameraIR(StrictIRModel):
     look_at: tuple[float, float, float]
     lens_mm: float = Field(..., gt=0.0)
     sensor_width_mm: float = Field(..., gt=0.0)
+    clip_start_m: Optional[float] = Field(default=None, gt=0.0)
+    clip_end_m: Optional[float] = Field(default=None, gt=0.0)
 
     @field_validator("location", "look_at")
     @classmethod
     def _round_cam_vecs(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
         return _round_vec3(v)
 
-    @field_validator("lens_mm", "sensor_width_mm")
+    @field_validator("lens_mm", "sensor_width_mm", "clip_start_m", "clip_end_m")
     @classmethod
-    def _round_cam_scalars(cls, v: float) -> float:
-        return round_ir_float(v)
+    def _round_cam_scalars(cls, v: Optional[float]) -> Optional[float]:
+        return round_ir_float(v) if v is not None else None
+
+    @model_validator(mode="after")
+    def _check_clip_range(self) -> "CameraIR":
+        if self.clip_start_m is not None and self.clip_end_m is not None and self.clip_end_m <= self.clip_start_m:
+            raise ValueError("camera clip_end_m must be > clip_start_m")
+        return self
 
 
 class LightIR(StrictIRModel):

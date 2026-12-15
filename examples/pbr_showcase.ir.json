@@ -33,6 +33,7 @@
     }
   },
   "features": [
+    "camera_clip",
     "camera_cuts",
     "camera_nodes",
     "color_management",
@@ -583,6 +584,8 @@
         "bend": null
       },
       "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.017448,
         "dof": {
           "focus_on": "hero_assembly",
           "fstop": 2.8

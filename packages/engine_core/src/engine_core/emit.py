@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from engine_ir import SceneIR, dumps_canonical_ir, validate_ir_dict
@@ -23,6 +24,28 @@ from .schema.config_schema import (
     lookup_source_loc,
 )
 from .timeline import CompiledCut, CompiledTrack
+
+
+def expand_light_preset(preset_name: str, preset_data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Normalizes single-light or multi-light presets into IR light dictionaries."""
+    raw_lights = preset_data["lights"] if "lights" in preset_data else [preset_data]
+    lights: list[dict[str, Any]] = []
+    for item in raw_lights:
+        rot_deg = item["rotation_euler_deg"]
+        lights.append(
+            {
+                "preset": preset_name,
+                "type": item["type"],
+                "color": list(item["color"]),
+                "energy": float(item["energy"]),
+                "rotation_euler": [
+                    round(math.radians(rot_deg[0]), 6),
+                    round(math.radians(rot_deg[1]), 6),
+                    round(math.radians(rot_deg[2]), 6),
+                ],
+            }
+        )
+    return lights
 
 
 def emit_ir(
@@ -102,12 +125,19 @@ def emit_ir(
             features_set.add("camera_nodes")
             if node.geometry.get("dof") is not None:
                 features_set.add("dof")
+            if node.geometry.get("clip_start_m") is not None or node.geometry.get("clip_end_m") is not None:
+                features_set.add("camera_clip")
         if node.geometry["kind"] == "asset" and node.scale != (1.0, 1.0, 1.0):
             features_set.add("rest_scale")
         if node.geometry["kind"] == "text":
             features_set.add("text")
         if node.geometry["kind"] == "mesh_recipe":
             features_set.add("mesh_recipe")
+
+    if layout.camera is not None and (
+        layout.camera.get("clip_start_m") is not None or layout.camera.get("clip_end_m") is not None
+    ):
+        features_set.add("camera_clip")
 
     if cuts is not None:
         features_set.add("camera_cuts")
@@ -213,14 +243,7 @@ def emit_ir(
 
     preset_name = model.scene.light
     lp = get_light_presets()[preset_name]
-    rx, ry, rz = lp["rotation_euler_deg"]
-    light_ir = {
-        "preset": preset_name,
-        "type": lp["type"],
-        "color": tuple(float(c) for c in lp["color"]),
-        "energy": float(lp["energy"]),
-        "rotation_euler": (deg_to_rad(rx), deg_to_rad(ry), deg_to_rad(rz)),
-    }
+    light_ir = expand_light_preset(preset_name, lp)
 
     floor_ir: dict[str, Any] | None = None
     if model.scene.floor is not None:
@@ -308,7 +331,7 @@ def emit_ir(
         "clips": clips_ir,
         "camera": layout.camera,
         "cuts": [{"frame": c.frame, "camera": c.camera} for c in cuts] if cuts is not None else None,
-        "lights": [light_ir],
+        "lights": light_ir,
         "environment": {
             "floor": floor_ir,
             "background": bg_rgba,

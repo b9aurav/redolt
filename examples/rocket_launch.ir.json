@@ -2,6 +2,8 @@
   "assets": [],
   "audio": [],
   "camera": {
+    "clip_end_m": 187.337529,
+    "clip_start_m": 0.093669,
     "lens_mm": 50.0,
     "location": [
       0.0,
@@ -48,6 +50,7 @@
     }
   },
   "features": [
+    "camera_clip",
     "color_management",
     "material_noise",
     "material_pbr",

@@ -33,6 +33,7 @@
     }
   },
   "features": [
+    "camera_clip",
     "camera_cuts",
     "camera_nodes",
     "color_management",
@@ -373,6 +374,8 @@
         "bend": null
       },
       "geometry": {
+        "clip_end_m": 176.171938,
+        "clip_start_m": 0.088086,
         "dof": null,
         "kind": "camera",
         "lens_mm": 50.0,
