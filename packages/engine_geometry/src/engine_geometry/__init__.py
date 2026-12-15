@@ -8,7 +8,7 @@ from .cone import build_cone
 from .cylinder import build_cylinder
 from .estimate import estimate_triangles
 from .extrude import build_extrude
-from .modifiers import apply_array, apply_mirror, apply_modifiers
+from .modifiers import apply_array, apply_mirror, apply_modifiers, apply_orient, apply_rotate_deg
 from .revolve import build_revolve
 from .rounded_box import build_rounded_box
 from .types import Bounds, GeometryError, MeshData
@@ -59,6 +59,9 @@ def build_mesh(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> 
             float(args.get("fillet", 0.0)),
             int(args.get("fillet_segments", 6)),
             crease_deg,
+            cap_bevel=args.get("cap_bevel"),
+            pockets=args.get("pockets"),
+            scale_end=args.get("scale_end"),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")
@@ -75,6 +78,8 @@ __all__ = [
     "apply_array",
     "apply_mirror",
     "apply_modifiers",
+    "apply_orient",
+    "apply_rotate_deg",
     "build_mesh",
     "compute_bounds",
     "estimate_triangles",

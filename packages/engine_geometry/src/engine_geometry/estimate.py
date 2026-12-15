@@ -46,6 +46,9 @@ def estimate_triangles(op: str, args: dict, modifiers: dict[str, Any] | None = N
             args.get("holes"),
             float(args.get("fillet", 0.0)),
             int(args.get("fillet_segments", 6)),
+            cap_bevel=args.get("cap_bevel"),
+            pockets=args.get("pockets"),
+            scale_end=args.get("scale_end"),
         )
     else:
         raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")

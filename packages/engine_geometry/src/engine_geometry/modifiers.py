@@ -7,6 +7,88 @@ from .normals import compute_corner_normals
 from .types import Bounds, GeometryError, MeshData, Tri, Vec3, clean_vec3
 
 _AXIS_IDX = {"x": 0, "y": 1, "z": 2}
+_VALID_ORIENTS = ("+x", "-x", "+y", "-y", "+z", "-z")
+_VALID_ROLLS = (0, 90, 180, 270)
+
+
+def _orient_vec3(v: Vec3, orient: str, roll_deg: int = 0) -> Vec3:
+    """Applies exact roll about local +Z then axis-permutation `orient` (det = +1)."""
+    x, y, z = v
+    if roll_deg == 0:
+        pass
+    elif roll_deg == 90:
+        x, y = -y, x
+    elif roll_deg == 180:
+        x, y = -x, -y
+    elif roll_deg == 270:
+        x, y = y, -x
+    else:
+        raise GeometryError("E_ORIENT", f"roll_deg must be 0, 90, 180, or 270, got {roll_deg!r}")
+
+    if orient == "+z":
+        return (x, y, z)
+    if orient == "-z":
+        return (x, -y, -z)
+    if orient == "+x":
+        return (z, y, -x)
+    if orient == "-x":
+        return (-z, y, x)
+    if orient == "+y":
+        return (x, z, -y)
+    if orient == "-y":
+        return (x, -z, y)
+    raise GeometryError("E_ORIENT", f"orient must be one of {_VALID_ORIENTS}, got {orient!r}")
+
+
+def _parse_orient_spec(spec: Any) -> tuple[str, int]:
+    if isinstance(spec, str):
+        orient, roll = spec, 0
+    elif isinstance(spec, dict):
+        orient = spec.get("dir", "+z")
+        raw_roll = spec.get("roll_deg", 0)
+        if isinstance(raw_roll, bool) or not isinstance(raw_roll, (int, float)) or float(raw_roll) != int(raw_roll):
+            raise GeometryError("E_ORIENT", f"roll_deg must be 0, 90, 180, or 270, got {raw_roll!r}")
+        roll = int(raw_roll)
+    else:
+        raise GeometryError("E_ORIENT", f"invalid orient spec: {spec!r}")
+    if orient not in _VALID_ORIENTS:
+        raise GeometryError("E_ORIENT", f"orient must be one of {_VALID_ORIENTS}, got {orient!r}")
+    if roll not in _VALID_ROLLS:
+        raise GeometryError("E_ORIENT", f"roll_deg must be 0, 90, 180, or 270, got {roll!r}")
+    return orient, roll
+
+
+def apply_orient(
+    mesh: MeshData,
+    orient: str,
+    roll_deg: int = 0,
+    crease_deg: float = 30.0,
+) -> MeshData:
+    """Applies exact axis-permutation orientation (roll_deg about Z first, then orient)."""
+    del crease_deg  # Rigid proper rotation preserves normals and winding
+    o_dir, roll = _parse_orient_spec({"dir": orient, "roll_deg": roll_deg})
+    if o_dir == "+z" and roll == 0:
+        return mesh
+    verts = tuple(clean_vec3(_orient_vec3(v, o_dir, roll)) for v in mesh.vertices)
+    normals = tuple(clean_vec3(_orient_vec3(n, o_dir, roll)) for n in mesh.corner_normals)
+    return MeshData(vertices=verts, faces=mesh.faces, corner_normals=normals)
+
+
+def apply_rotate_deg(
+    mesh: MeshData,
+    rotate_deg: tuple[float, float, float],
+    crease_deg: float = 30.0,
+) -> MeshData:
+    """Applies baked XYZ Euler rotation (in degrees) about the part origin."""
+    del crease_deg
+    rx = math.radians(float(rotate_deg[0]))
+    ry = math.radians(float(rotate_deg[1]))
+    rz = math.radians(float(rotate_deg[2]))
+    if rx == 0.0 and ry == 0.0 and rz == 0.0:
+        return mesh
+    verts = tuple(clean_vec3(_rotate_xyz(v, rx, ry, rz)) for v in mesh.vertices)
+    normals = tuple(clean_vec3(_rotate_xyz(n, rx, ry, rz)) for n in mesh.corner_normals)
+    return MeshData(vertices=verts, faces=mesh.faces, corner_normals=normals)
 
 
 def _rotate_xyz(v: Vec3, rx: float, ry: float, rz: float) -> Vec3:
@@ -135,11 +217,24 @@ def apply_modifiers(
     modifiers: dict[str, Any] | None,
     crease_deg: float = 30.0,
 ) -> MeshData:
-    """Apply fixed-order modifiers: mirror -> array."""
+    """Apply fixed-order modifiers: orient -> rotate_deg -> mirror -> array."""
     if not modifiers:
         return mesh
 
     out = mesh
+    orient_spec = modifiers.get("orient")
+    if orient_spec is not None:
+        o_dir, roll = _parse_orient_spec(orient_spec)
+        out = apply_orient(out, o_dir, roll_deg=roll, crease_deg=crease_deg)
+
+    rot_spec = modifiers.get("rotate_deg")
+    if rot_spec is not None:
+        out = apply_rotate_deg(
+            out,
+            (float(rot_spec[0]), float(rot_spec[1]), float(rot_spec[2])),
+            crease_deg=crease_deg,
+        )
+
     mirror = modifiers.get("mirror")
     if mirror is not None:
         out = apply_mirror(
@@ -164,12 +259,35 @@ def apply_modifiers(
 
 
 def bounds_with_modifiers(base: Bounds, modifiers: dict[str, Any] | None) -> Bounds:
-    """Compute bounds after mirror -> array (conservative AABB for rotated arrays)."""
+    """Compute bounds after orient -> rotate_deg -> mirror -> array."""
     if not modifiers:
         return base
 
     bmin = list(base.min)
     bmax = list(base.max)
+
+    orient_spec = modifiers.get("orient")
+    if orient_spec is not None:
+        o_dir, roll = _parse_orient_spec(orient_spec)
+        p0 = _orient_vec3((bmin[0], bmin[1], bmin[2]), o_dir, roll)
+        p1 = _orient_vec3((bmax[0], bmax[1], bmax[2]), o_dir, roll)
+        bmin = [min(p0[0], p1[0]), min(p0[1], p1[1]), min(p0[2], p1[2])]
+        bmax = [max(p0[0], p1[0]), max(p0[1], p1[1]), max(p0[2], p1[2])]
+
+    rot_spec = modifiers.get("rotate_deg")
+    if rot_spec is not None:
+        rx = math.radians(float(rot_spec[0]))
+        ry = math.radians(float(rot_spec[1]))
+        rz = math.radians(float(rot_spec[2]))
+        if rx != 0.0 or ry != 0.0 or rz != 0.0:
+            corners = [
+                _rotate_xyz((x, y, z), rx, ry, rz)
+                for x in (bmin[0], bmax[0])
+                for y in (bmin[1], bmax[1])
+                for z in (bmin[2], bmax[2])
+            ]
+            bmin = [min(c[0] for c in corners), min(c[1] for c in corners), min(c[2] for c in corners)]
+            bmax = [max(c[0] for c in corners), max(c[1] for c in corners), max(c[2] for c in corners)]
 
     mirror = modifiers.get("mirror")
     if mirror is not None:
