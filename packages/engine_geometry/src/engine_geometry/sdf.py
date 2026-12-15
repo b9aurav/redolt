@@ -440,10 +440,12 @@ def build_sdf(
             return existing
         denom = vb - va
         t = 0.5 if abs(denom) <= 1e-18 else (-va / denom)
-        if t < 0.0:
-            t = 0.0
-        elif t > 1.0:
-            t = 1.0
+        # Keep edge crossings separated from grid corners after 1e-6 coordinate rounding
+        # so adjacent tetrahedron faces remain strictly non-degenerate.
+        if t < 0.002:
+            t = 0.002
+        elif t > 0.998:
+            t = 0.998
         pt = clean_vec3(
             (
                 pa[0] + t * (pb[0] - pa[0]),
