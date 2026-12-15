@@ -1,9 +1,9 @@
 # ARCHITECTURE.md — Config-to-Animation Engine (working title: `ENGINE`)
 
-Status: design v0.7. Written for AI coding agents. Read it fully before writing code.
+Status: design v0.8.1. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 describe the engine as designed for IR `0.1.0` and are reported implemented (milestones M0 to M7, section 19). Sections 20 to 28 are marked **[planned]**: they describe the next versions (IR `0.2.0` and later). **Do not implement a [planned] section until its phase is started in section 15.1.** Owner decisions recorded in v0.3: Blender 5.0+ only (CI on 5.2 LTS and 5.3), four visual quality targets, camera work before text and titles.
-v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7) and Sections 20 to 28 (P0–P5, G0–G3) are reported implemented (section 19). Only Section 29 (phases H0 to H6) is currently **[planned]**. **Do not implement a [planned] section until its phase is started in section 29.12.**
+v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
 ## 0. Rules for the implementing agent
 
@@ -411,7 +411,7 @@ File: `<asset>.assetinfo.json`, generated once by `engine_blender/tools/inspect_
   "segments": {"x": 24, "y": 60, "z": 18},
   "triangles": 54210,
   "clips": [{"name": "walk", "frames": 48, "fps": 24, "root_motion": false}],
-  "shape_keys": ["smile"], "bones": ["door.L"], "materials": ["paint"]
+  "shape_keys": [{"name": "smile", "min": 0.0, "max": 1.0}], "bones": ["door.L"], "materials": ["paint"]
 }
 ```
 
@@ -419,6 +419,7 @@ File: `<asset>.assetinfo.json`, generated once by `engine_blender/tools/inspect_
 - **Import rules (identical in `inspect_asset.py` and Stage 2):** ignore every imported object that is not a mesh or an empty (cameras, lights and armatures are skipped in v1). The bounding box is the combined world-space AABB over **all** imported meshes. Stage 2 parents all imported meshes under **one root Empty** per asset part, and positions that Empty using the IR `location` (section 7.1).
 - `segments.<axis>` = number of distinct vertex rows along that axis over all meshes (merge tolerance 1e-4 m).
 - `triangles` = triangle count of all imported meshes after triangulation. `clips` = the animations found in the file, each with `name`, `frames`, `fps` and `root_motion` (true when the root's travel over the clip exceeds a small provisional threshold). **Both are optional**: sidecars written before v0.6 omit them and stay valid (no triangle warning, no playable clips).
+- `shape_keys` accepts either objects `{"name", "min", "max"}` or legacy strings `"<name>"` (treated by Stage 1 as `min: 0.0, max: 1.0`), so sidecars written before v0.8 stay valid.
 - Primitives need no sidecar; Stage 1 computes them analytically, and Stage 2 must build them with exactly the same extents (golden test).
 - Missing sidecar for an imported asset: `E_ASSETINFO_MISSING` with the command to generate it.
 - Sidecar `sha256` must match the asset file, otherwise `E_ASSETINFO_STALE`.
@@ -579,7 +580,7 @@ The former "Milestone 8" (Three.js adapter and public release) is now phase P5. 
 
 ### 15.2 Geometry phases [planned]
 
-The model-file phases G0 to G3 (section 28.14) start after P5, behind an owner gate.
+The model-file phases G0 to G3 (section 28.14) are reported complete. The next phases H0 to H6 are in section 29.12.
 
 ## 16. Common mistakes checklist (verify before every commit)
 
@@ -684,7 +685,7 @@ Source: the owner's status report. This file does not re-verify it. An agent tha
 
 | Area | Reported state |
 |---|---|
-| Milestones | M0 to M7 complete; the former M8 (Three.js + release) is paused and is now P5 |
+| Milestones | M0 to M7 reported complete, and P0 to P5 and G0 to G3 reported complete by the owner (December 2026); the next phases are H0 to H6 (section 29) |
 | CLI | `engine check`, `engine preview` (EEVEE), `engine render` (Cycles) with `--out` and `--frames` |
 | Geometry and layout | Primitives and multi-part objects via `elevation`; explicit coordinates, stage words, `on_top_of` + `side` |
 | Assets | `.glb` import with `.assetinfo.json` sidecars (bbox, anchors, SHA-256 staleness check) and the path sandbox |
@@ -703,7 +704,7 @@ Known limitations (each is assigned to a phase): all materials share fixed value
 ### 20.1 IR versioning and `features`
 
 - `ir_version` is semver. While the major version is 0: new optional fields and features bump the **minor** version; fixes that do not change the schema bump the patch. Changing the meaning of anything in section 4 is **not allowed** before 1.0.0.
-- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `mesh_recipe`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
+- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `mesh_recipe`, `camera_clip`, `material_pbr2`, `decal`, `shape_keys`, `boolean`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
 - Stage 2 has a list of supported features. If the IR names a feature it does not support, it fails with `X_IR_FEATURE` (never ignore it). It also fails with `X_IR_VERSION` when the major version differs.
 - `engine migrate-ir <file>` upgrades an old IR. Migration functions live in `engine_ir` (no `bpy`). The first one converts a `0.1` static `camera` block into a `0.2` camera node, its target and one cut at frame 0.
 - `capabilities/<target>.json` lists the supported features per target; Stage 1 checks `features` against it (`E_UNSUPPORTED_BY_TARGET`).
@@ -925,7 +926,7 @@ objects:
 
 ### 28.6 Operations (v1)
 
-Each part has one base `op`, then optional `mirror`, then optional `array`. This order is fixed. Every result is **one or more closed manifold shells with outward normals**: an `array`, or a `mirror` without `merge`, makes several disjoint shells, and each one must be closed.
+Each part has one base `op`, then optional baked transforms (`orient`, then `rotate_deg`, added in H1), then optional `mirror`, then optional `array`. This order is fixed: `op -> orient -> rotate_deg -> mirror -> array`. Every kernel op result is **one or more closed manifold shells with outward normals**: an `array`, or a `mirror` without `merge`, makes several disjoint shells, and each one must be closed.
 
 | op | Arguments | Notes |
 |---|---|---|
@@ -935,7 +936,7 @@ Each part has one base `op`, then optional `mirror`, then optional `array`. This
 | `revolve` | `profile [[r, z], ...]`, `segments`, optional `fillet`, `fillet_segments` | full 360 degrees only; first and last point must lie on the axis (`r = 0`); every `z >= 0` |
 | `extrude` | `profile [[x, y], ...]`, optional `holes [[...], ...]`, `depth`, optional `fillet`, `fillet_segments` | outer polygon with optional holes; no booleans needed; `x` and `y` are used as written |
 
-**Bevel scope (decided).** v1 has no general 3D edge bevel. Rounding comes from `radius` on `rounded_box`, `fillet` on 2D profiles, and `cap_bevel` on cylinders and cones. `cap_bevel` on `extrude` is deferred, because offsetting a concave outline is not reliable. Blender's own Bevel modifier (section 22) is **not** applied to recipe parts: a part built from a model rejects node-level `bevel` and `smooth` keys (`E_SCHEMA`).
+**Bevel scope (decided).** v1 has no general 3D edge bevel. Rounding comes from `radius` on `rounded_box`, `fillet` on 2D profiles, and `cap_bevel` on cylinders and cones. `cap_bevel` on `extrude` is deferred, because offsetting a concave outline is not reliable (convex outlines get it in phase H1, section 29.4). Blender's own Bevel modifier (section 22) is **not** applied to recipe parts: a part built from a model rejects node-level `bevel` and `smooth` keys (`E_SCHEMA`).
 
 **Topology rules**
 - **Fillets** replace a corner with an arc of exactly `fillet_segments` segments (default 6, range 1 to 16). The radius is limited to half the shorter adjacent segment; a larger request is `E_PROFILE` with the allowed maximum in the hint. Corners on the revolve axis are never filleted.
@@ -1011,3 +1012,141 @@ These start after P5. **Gate (owner decision):** start G0 only if the showcase s
 ### 28.15 Decisions recorded (owner)
 
 Kernel license: **MIT** (independent of the still-open license question for `engine_core` and `engine_ir`). Curve sampling: **fixed** segments per fillet (default 6, range 1 to 16), no adaptive sampling. Booleans: **deferred**, not in the kernel. Model resolution: relative imports, then `project_root/models/`, with `builtin:` for the built-in library. Cache key: recipe hash and kernel version only.
+
+## 29. Next phases H0 to H6: curved forms, recesses, materials and asset controls [planned]
+
+Source: the smartphone demo (section 28 in use), and three target looks supplied by the owner: a low-poly owl with a potted plant, a stylized hard-surface robot, and a realistic parametric human. G0 to G3 (section 28) are reported complete.
+
+### 29.1 Goals and limits
+
+- **Goal:** make the kernel and materials good enough for **hard-surface products and stylized characters** from YAML, and make **imported realistic assets** controllable from YAML. Do not build realistic people or animals in the kernel.
+- **Rules that stay:** the kernel stays standard-library only; the IR carries explicit numbers; every operation is deterministic, bounded and testable; Stage 2 adds no validation logic; new IR features go behind `features` flags.
+- **Gate (owner decision):** start each phase only after the previous one's exit criteria pass, and re-check the order against the gap table (29.2) before H3 and H4.
+
+### 29.2 Gap analysis of the three targets
+
+| Target | Needs | Supported today | Missing | Phase |
+|---|---|---|---|---|
+| Owl and plant | faceted low-poly look | `crease_deg: 0`, low `segments` | | |
+| | front-facing eyes and beak, tilted leaves | | `orient`, `rotate_deg` | H1 |
+| | tapered leaves and pot shapes | | extrude taper, then `loft` | H1, H2 |
+| | curved branches | | `tube` | H2 |
+| | soft organic body (optional) | revolve with few segments | `sdf` | H4 |
+| | clay surface | | bump and roughness noise | H0 |
+| Robot | sideways joints, visor, headphones | | `orient` | H1 |
+| | panel recesses and the visor well | | blind `pockets` | H1 |
+| | edge highlights on armor and feet | | `cap_bevel` | H1 |
+| | wear, scratches, decals | | bump noise, `decal` | H0 |
+| | articulated limbs and hands | boxes, arrays, rotate controls | | |
+| Phone, version 2 | ports that face the right way, real recesses | dark boxes | `orient`, `pockets` | H1 |
+| | screen UI, labels | | `decal` | H0 |
+| | brushed metal, glass | basic PBR | anisotropy, clearcoat | H0 |
+| | good default lighting | | look defaults | H0 |
+| Realistic human | body, face, skin | `.glb` import | shape-key controls, skin materials | H3 |
+
+### 29.3 H0: look quality and infrastructure (IR 0.2 features)
+
+1. **Look defaults.** The `studio` light preset gets a key, a fill and a rim light plus a soft environment. Updating `studio` intentionally shifts existing `light: studio` golden images; H0 regenerates and commits those golden frames after human review. Acceptance: the phone demo with default parameters passes the mean-luminance check of section 21 on quality target 1.
+2. **Camera clip planes.** The camera gains optional `clip_start_m` and `clip_end_m` (feature `camera_clip`). Stage 1 sets `clip_start = max(0.0005, 0.01 * d)` and `clip_end = max(100, 20 * d)`, where `d` is the framing distance of 7.4 (provisional constants). An absent field keeps today's behavior. Reason: Blender's default near clip is 0.1 m, which is as large as a phone.
+3. **Sub-pixel warning.** Stage 1 warns `W_SUBPIXEL_FEATURE` when a part's every dimension is smaller than one pixel at the framing distance (pixel footprint = `2 * d * tan(h / 2) / width_px`). It is informational.
+4. **More material fields** (feature `material_pbr2`): `anisotropy`, `anisotropy_rotation`, `clearcoat`, `clearcoat_roughness`, `sheen`, `subsurface`, and `bump: {strength, scale, seed}` (seeded procedural noise, as `roughness_variation` in section 22). Presets added (provisional values): `brushed_titanium`, `anodized_aluminum`, `rubber`, `clay`, `painted_metal`.
+5. **Decals** (feature `decal`): image assets (`.png`, `.jpg`) join the `assets` table (path in the sandbox, SHA-256, maximum 4096 by 4096). Stage 1 reads PNG/JPEG dimensions from file headers using the standard library only (no Pillow requirement); missing files raise `E_ASSET_MISSING` and oversized images raise `E_LIMIT`. A model part may be `op: decal` with `image`, `size [w, h]`, optional `facing: +z|-z|+x|-x|+y|-y` (default `+z`; superseded or combined cleanly with `orient` in H1), optional `emission_strength`, `roughness`. Unlike kernel ops, `op: decal` compiles to its own IR geometry kind `{"kind": "decal", "asset_id", "size", "facing", "emission_strength", "roughness"}` (not `mesh_recipe`) and is exempt from `--verify-geometry` manifold checks. Stage 2 builds a plane with an image texture and alpha, placed at the part's local `z = 0`, oriented along `facing`, and lifted `0.00005` m along `facing` to avoid z-fighting; failure is `X_DECAL_FAILED`. Decals are for screen UI, labels and panel lines; no UV unwrapping is needed.
+
+### 29.4 H1: orientation, recesses and edges
+
+1. **`orient`** (exact, no floating-point error): `orient: +x|-x|+y|-y|+z|-z` points the part's local +z axis along that direction. Optional `roll_deg: 0|90|180|270` rotates about the part's local z **first**. The mappings are axis permutations with sign changes, all proper rotations (determinant +1):
+   `+z`: (x, y, z) -> (x, y, z); `-z`: (x, -y, -z); `+x`: (z, y, -x); `-x`: (-z, y, x); `+y`: (x, z, -y); `-y`: (x, -z, y).
+   Winding is preserved. The kernel applies it to the vertices, so **the IR still has no rest rotation** and bounds stay exact. The placement point `(offset.x, offset.y, elevation)` stays the part's origin; "bottom at `z = 0`" now means the local `z = 0` plane. An invalid value is `E_ORIENT`.
+2. **`rotate_deg [rx, ry, rz]`** (baked, any angle, order XYZ about the part origin, applied after `orient`). The kernel rotates the vertices; the IR stays free of rest rotation. Bounds are conservative.
+3. **Blind `pockets`** on `extrude`: `pockets: [{profile, depth, fillet, fillet_segments, side}]` (`side: top|bottom`, default `top`). A pocket is a recess with side walls and a floor, built directly (no boolean). Each pocket profile must lie strictly inside the outer outline (or strictly inside the **inset** outer polygon when `cap_bevel` is used), must not overlap holes or other pockets on the same side, and must satisfy `depth < extrude_depth - 0.0001` m (`E_POCKET`). Opposite-side pockets (`top` and `bottom`) may overlap in XY only if `depth_top + depth_bottom < extrude_depth - 0.0001` m (`E_POCKET`). With `orient` this covers recessed ports, vents and panel wells on any face.
+4. **`cap_bevel` on `extrude`**, **convex outlines only** (every interior angle at most 180 degrees, checked after fillets; otherwise `E_PROFILE`): `cap_bevel: {width, segments}` rounds the outer edge of both caps by offsetting each edge inward. `width` must be at most half the depth and at most half the inradius, and any holes or pockets must lie strictly inside the inset cap polygon (`E_PROFILE` / `E_POCKET`). Pockets and holes are not beveled. This lifts the deferral in 28.6 for convex shapes.
+5. **Taper:** `extrude` accepts `scale_end: s | [sx, sy]`, scaling the far cap about the profile centroid. Not allowed together with `holes` or `pockets` in H1 (`E_PROFILE`).
+
+### 29.5 H2: curves
+
+1. **`tube`**: a round tube along a path, for branches, cables, handles and pipes. Arguments: `path` (list of 3D points, 2 to 64), `radius` (`> 0`) or `radii` (all `> 0`, `len(radii) == len(path)`), `segments` (3 to 64), `path_segments` (1 to 32; Catmull-Rom samples per path span, fixed), `cap: flat|round` (round uses 4 fixed rings). Frames use rotation-minimizing transport computed with a fixed algorithm, so the result is deterministic. Rejected with `E_PATH`: fewer than 2 points, repeated consecutive points, non-positive radius, `len(radii) != len(path)`, or a radius larger than the local bend radius evaluated on the discrete sampled polyline.
+2. **`loft`**: sections `[{z, profile}, ...]` (2 to 32 sections). Section `z` values must be strictly increasing with `z[0] >= 0`. All profiles must have the **same number of points and the same winding**; matching points are joined. Per-section `fillet` is not supported in H2 (`E_SCHEMA`). Optional `twist_deg`. Caps use the triangulation of 28.6. Any section mismatch or invalid `z` order is `E_PROFILE`. Use it for leaves, wings, shells and tapered bodies.
+
+### 29.6 H3: asset controls (imported realistic assets)
+
+- The sidecar lists `shape_keys: [{name, min, max}]` (section 9, optional field).
+- Scene key `shape: {smile: 0.6}` sets static values on an asset part; a control of type `shape` (value is the absolute key value) and a new IR channel `shape_key.<name>` allow animation. Feature: `shape_keys`. **Stage 1 validates** key names (`E_UNKNOWN_SHAPE_KEY`) and `min`/`max` ranges (`E_SHAPE_KEY_RANGE`) against the sidecar. Stage 2 applies the IR values directly and raises `X_SHAPE_KEY_NOT_FOUND` only if the imported `.glb` lacks a key listed in the IR.
+- `material_override` on an asset part maps a sidecar material slot name to a preset or explicit material fields (a way to recolor imported assets). Stage 1 validates slot names against the sidecar's `materials` list (`E_UNKNOWN_MATERIAL_SLOT`); Stage 2 raises `X_MATERIAL_SLOT_NOT_FOUND` if the imported file disagrees.
+- Skin, cloth and hair look-dev uses the H0 material fields (`subsurface`, `sheen`). The engine does **not** generate humans or animals; the workflow is described in 27.5.
+- Later, if needed: playback of baked caches (Alembic or USD) for cloth and hair simulated elsewhere.
+
+### 29.7 H4: stylized organic forms with `sdf` (optional)
+
+`sdf`: a list of shapes (`sphere`, `ellipsoid`, `capsule`, `rounded_box`, each with position and baked rotation) combined with smooth union radius `blend`, optionally smooth subtraction shapes, meshed on a fixed grid with a deterministic algorithm (marching tetrahedra). Limits: grid at most 96 per axis, shapes at most 64, 500000 triangles. A low grid with `crease_deg: 0` gives the faceted look of the owl. It cannot make features smaller than a grid cell (use pockets for those). Build only if the owl-type forms cannot be made well enough with `revolve`, `loft` and `tube`.
+Default grid resolution is 32 per axis (cap 96); implementations must cull grid cells against per-shape AABBs (expanded by `blend`) so pure-Python builds stay within the H6 timing budget.
+
+### 29.8 H5: boolean difference (gated)
+
+Only if pockets and `orient` prove insufficient. A Stage 2 operation `cut: {from: <part>, with: [<parts>]}` using Blender's exact solver, behind the feature flag `boolean`. Cutter parts are not rendered. It is **not** in the pure kernel. Its cache key includes the Blender version; verification checks bounds, a volume decrease and manifoldness with tolerance, not vertex hashes. Failure is `X_BOOLEAN_FAILED`.
+
+### 29.9 H6: showcase and hardening
+
+Three reference builds, each in YAML only: the phone version 2, the robot, the owl with the plant. Then the agent test of 28.12 extended to these models, a timing budget for the pure-Python kernel (provisional: each model builds in under 5 seconds on a laptop, with the cache warm for repeats), and the `llms.txt` chapters for the new operations.
+
+### 29.10 IR, limits and error codes
+
+- **Features** added to 20.1: `camera_clip`, `material_pbr2`, `decal`, `shape_keys`, `boolean`. New model operations (`tube`, `loft`, `sdf`) need a kernel version bump and a `mesh_recipe` kernel-version check.
+- **Limits** (provisional, `model_limits`): tube path points 64; loft sections 32; sdf grid 96 and 64 shapes; pockets per extrude 64; decals per model 16; image 4096 by 4096.
+- **Codes**, each added to section 10 with a trigger test when its phase starts.
+  - Stage 1: `E_ORIENT`, `E_POCKET`, `E_PATH`, `E_SDF`, `E_UNKNOWN_SHAPE_KEY`, `E_SHAPE_KEY_RANGE`, `E_UNKNOWN_MATERIAL_SLOT`; warnings `W_SUBPIXEL_FEATURE`.
+  - Stage 2: `X_BOOLEAN_FAILED`, `X_DECAL_FAILED`, `X_SHAPE_KEY_NOT_FOUND`, `X_MATERIAL_SLOT_NOT_FOUND`.
+
+### 29.11 Tests and acceptance per phase
+
+- **H0:** luminance check on the demo; a camera-clip test on a 0.15 m object at 0.3 m; material field tests in EEVEE and Cycles; a decal render with transparency.
+- **H1:** `orient` maps all six directions and four rolls exactly (vertex-level); pockets keep shells closed and manifold; `cap_bevel` rejects a concave outline; a golden test with `cap_bevel` and `fillet` on a rounded rectangle.
+- **H2:** tube and loft produce closed manifold shells; deterministic hashes; error tests for each rejection.
+- **H3:** shape-key values reach Blender; animation of a key; override of a material slot.
+- **H4:** grid limits; determinism; a faceted-owl reference render.
+- **H5:** boolean verification by volume and manifold check on both supported Blender versions.
+- **H6:** reference renders reviewed by the owner against the target images; timing budget; agent pass rate.
+
+### 29.12 Phases
+
+| Phase | Build | Exit criteria |
+|---|---|---|
+| H0 | Look defaults, camera clip planes, sub-pixel warning, material fields, decals | The phone demo looks right with defaults; decal and new material tests pass in both render modes |
+| H1 | `orient`, `rotate_deg`, pockets, convex `cap_bevel`, extrude taper | Phone version 2 has oriented ports, real recesses and beveled edges; all six orientations pass exactly |
+| H2 | `tube`, `loft` | The plant's branches and leaves build from YAML; shells are closed and deterministic |
+| H3 | Shape keys, material overrides on assets | A sidecar-listed key is set and animated from the scene file |
+| H4 | `sdf` (optional) | The owl body builds within the timing budget |
+| H5 | Boolean difference (gated) | Only built if the owner confirms pockets and `orient` are not enough |
+| H6 | Reference builds, agent test, timing, `llms.txt` | Owner approves the three reference renders |
+
+### 29.13 Risks and decisions for the owner
+
+- **Risks:** pure-Python kernel speed on dense meshes (the cache and the limits are the defenses); too many operations (add only what a reference build needs); sdf and booleans are the most speculative; some looks come from lighting and texture, not geometry.
+- **Decisions needed before H0:** the default view transform and the new `studio` light values; whether the timing budget is acceptable; whether `sdf` stays optional.
+
+Example of the new syntax (illustrative; not implemented until its phase):
+
+```yaml
+parts:
+  visor:
+    op: extrude
+    profile: [[-0.018, -0.008], [0.018, -0.008], [0.018, 0.008], [-0.018, 0.008]]
+    depth: 0.004
+    fillet: 0.006
+    cap_bevel: {width: 0.0008, segments: 3}
+    orient: -y                      # the part's z axis points toward -y (the front of the robot)
+    pockets:
+      - {profile: [[-0.015, -0.005], [0.015, -0.005], [0.015, 0.005], [-0.015, 0.005]], depth: 0.001, fillet: 0.004}
+  branch:
+    op: tube
+    path: [[0, 0, 0], [0.01, 0.005, 0.04], [0.03, 0.01, 0.07]]
+    radii: [0.006, 0.004, 0.002]
+    segments: 12
+    path_segments: 8
+    cap: round
+  leaf:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0, -0.002], [0.010, 0], [0, 0.030], [-0.010, 0]]}
+      - {z: 0.003, profile: [[0, -0.001], [0.006, 0], [0, 0.022], [-0.006, 0]]}
+    rotate_deg: [20, 0, 35]
+```
