@@ -1,0 +1,25 @@
+[
+  {
+    "id": "bottle_revolve",
+    "description": "A 24cm tall glass bottle with a tapered neck and dark cylindrical cap, exposing a 'mouth' anchor.",
+    "expected_ops": [
+      "revolve",
+      "cylinder"
+    ]
+  },
+  {
+    "id": "device_enclosure",
+    "description": "A handheld device chassis (rounded_box) with an extruded metallic faceplate containing two rectangular cutouts.",
+    "expected_ops": [
+      "rounded_box",
+      "extrude"
+    ]
+  },
+  {
+    "id": "spur_gear",
+    "description": "A 16-tooth metallic spur gear with a central bore hole and radial array teeth.",
+    "expected_ops": [
+      "extrude"
+    ]
+  }
+]
