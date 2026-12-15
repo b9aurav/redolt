@@ -502,6 +502,77 @@ def _eval_part_args(
     raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
 
 
+
+def resolve_anchor(
+    anchor_name: str,
+    bbox_min: tuple[float, float, float],
+    bbox_max: tuple[float, float, float],
+    custom_anchors: dict[str, list[float] | tuple[float, float, float]] | None = None,
+) -> tuple[float, float, float]:
+    """Resolve an anchor name: standard bbox anchors (Section 7.1) first, then custom anchors."""
+    cx = (bbox_min[0] + bbox_max[0]) / 2.0
+    cy = (bbox_min[1] + bbox_max[1]) / 2.0
+    cz = (bbox_min[2] + bbox_max[2]) / 2.0
+    standard = {
+        "top": (cx, cy, bbox_max[2]),
+        "bottom": (cx, cy, bbox_min[2]),
+        "left_edge": (bbox_min[0], cy, cz),
+        "right_edge": (bbox_max[0], cy, cz),
+        "front_edge": (cx, bbox_min[1], cz),
+        "back_edge": (cx, bbox_max[1], cz),
+        "center": (cx, cy, cz),
+    }
+    if anchor_name in standard:
+        v = standard[anchor_name]
+        return (_clean_float(v[0]), _clean_float(v[1]), _clean_float(v[2]))
+    if custom_anchors and anchor_name in custom_anchors:
+        c = custom_anchors[anchor_name]
+        return (_clean_float(c[0]), _clean_float(c[1]), _clean_float(c[2]))
+    raise ModelError("E_UNKNOWN_ANCHOR", f"unknown anchor '{anchor_name}'")
+
+
+def _eval_modifiers(
+    pspec: dict[str, Any],
+    params: dict[str, Any],
+    limits: dict[str, int],
+) -> dict[str, Any]:
+    mirror_raw = pspec.get("mirror")
+    mirror_out: dict[str, Any] | None = None
+    if mirror_raw is not None:
+        if not isinstance(mirror_raw, dict) or "axis" not in mirror_raw:
+            raise ModelError("E_SCHEMA", "mirror modifier requires {axis: x|y|z, merge?: bool}")
+        axis = str(mirror_raw["axis"])
+        if axis not in ("x", "y", "z"):
+            raise ModelError("E_SCHEMA", f"mirror.axis must be x, y, or z, got {axis!r}")
+        merge = bool(mirror_raw.get("merge", True))
+        mirror_out = {"axis": axis, "merge": merge}
+
+    array_raw = pspec.get("array")
+    array_out: dict[str, Any] | None = None
+    if array_raw is not None:
+        if not isinstance(array_raw, dict) or "count" not in array_raw:
+            raise ModelError("E_SCHEMA", "array modifier requires {count, offset?, rotate_deg?}")
+        count = eval_int_expr(array_raw["count"], params)
+        if count < 1 or count > limits["array_count_max"]:
+            raise ModelError(
+                "E_LIMIT",
+                f"array.count {count} outside [1, {limits['array_count_max']}]",
+            )
+        raw_off = array_raw.get("offset", [0.0, 0.0, 0.0])
+        raw_rot = array_raw.get("rotate_deg", [0.0, 0.0, 0.0])
+        if not isinstance(raw_off, list) or len(raw_off) != 3:
+            raise ModelError("E_SCHEMA", "array.offset must be [dx, dy, dz]")
+        if not isinstance(raw_rot, list) or len(raw_rot) != 3:
+            raise ModelError("E_SCHEMA", "array.rotate_deg must be [rx, ry, rz]")
+        array_out = {
+            "count": count,
+            "offset": [_clean_float(eval_number_expr(x, params)) for x in raw_off],
+            "rotate_deg": [_clean_float(eval_number_expr(x, params)) for x in raw_rot],
+        }
+
+    return {"mirror": mirror_out, "array": array_out}
+
+
 def compile_model_instance(
     object_name: str,
     model_spec: dict[str, Any],
@@ -542,18 +613,18 @@ def compile_model_instance(
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
 
             args = _eval_part_args(op, pspec, params, model_crease, limits)
-            modifiers = {"mirror": None, "array": None}
+            modifiers = _eval_modifiers(pspec, params, limits)
 
-            tri_count = estimate_triangles(op, args)
+            tri_count = estimate_triangles(op, args, modifiers)
             if tri_count > limits["unique_triangles_max"]:
                 raise ModelError(
                     "E_LIMIT",
                     f"part '{part_name}' estimates {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
                 )
-            bounds = compute_bounds(op, args)
+            bounds = compute_bounds(op, args, modifiers)
 
             if verify_geometry:
-                mesh = build_mesh(op, args)
+                mesh = build_mesh(op, args, modifiers)
                 verify_mesh(mesh)
 
             elevation = _clean_float(eval_number_expr(pspec.get("elevation", 0.0), params))
@@ -613,7 +684,7 @@ def verify_model_geometry(instance: CompiledModelInstance) -> None:
     try:
         for part in instance.parts:
             g = part.geometry
-            mesh = build_mesh(g["op"], g["args"])
+            mesh = build_mesh(g["op"], g["args"], g.get("modifiers"))
             verify_mesh(mesh)
     except GeometryError as exc:
         raise ModelError(exc.code, exc.message, hint=exc.hint) from exc

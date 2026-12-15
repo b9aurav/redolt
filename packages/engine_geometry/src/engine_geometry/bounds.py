@@ -1,44 +1,50 @@
 from __future__ import annotations
 
+from typing import Any
+
 from .cone import bounds_cone
 from .cylinder import bounds_cylinder
 from .extrude import bounds_extrude
+from .modifiers import bounds_with_modifiers
 from .revolve import bounds_revolve
 from .rounded_box import bounds_rounded_box
 from .types import Bounds, GeometryError
 
 
-def compute_bounds(op: str, args: dict) -> Bounds:
+def compute_bounds(op: str, args: dict, modifiers: dict[str, Any] | None = None) -> Bounds:
     if op == "rounded_box":
-        return bounds_rounded_box(tuple(args["size"]))
-    if op == "cylinder":
-        return bounds_cylinder(
+        base = bounds_rounded_box(tuple(args["size"]))
+    elif op == "cylinder":
+        base = bounds_cylinder(
             float(args["radius"]),
             float(args["height"]),
             int(args.get("segments", 32)),
             args.get("cap_bevel"),
         )
-    if op == "cone":
-        return bounds_cone(
+    elif op == "cone":
+        base = bounds_cone(
             float(args["radius"]),
             float(args["height"]),
             float(args.get("top_radius", 0.0)),
             int(args.get("segments", 32)),
             args.get("cap_bevel"),
         )
-    if op == "revolve":
-        return bounds_revolve(
+    elif op == "revolve":
+        base = bounds_revolve(
             args["profile"],
             int(args.get("segments", 32)),
             float(args.get("fillet", 0.0)),
             int(args.get("fillet_segments", 6)),
         )
-    if op == "extrude":
-        return bounds_extrude(
+    elif op == "extrude":
+        base = bounds_extrude(
             args["profile"],
             float(args["depth"]),
             args.get("holes"),
             float(args.get("fillet", 0.0)),
             int(args.get("fillet_segments", 6)),
         )
-    raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")
+    else:
+        raise GeometryError("E_UNKNOWN_OP", f"unknown op '{op}'")
+
+    return bounds_with_modifiers(base, modifiers)

@@ -1,0 +1,48 @@
+model: gear
+model_version: 1.0.0
+crease_deg: 30
+params:
+  teeth:       {type: integer, default: 16, min: 6, max: 64}
+  pitch_r:     {type: number, default: 0.08, min: 0.02, max: 0.5}
+  thickness:   {type: number, default: 0.018, min: 0.004, max: 0.1}
+  bore_r:      {type: number, default: 0.02, min: 0.005, max: 0.2}
+  metal_color: {type: color, default: "#b5bcc4"}
+anchors:
+  shaft_top: [0, 0, $thickness]
+  shaft_center: [0, 0, "$thickness * 0.5"]
+parts:
+  body:
+    op: extrude
+    profile:
+      - ["-$pitch_r * 0.88", "-$pitch_r * 0.36"]
+      - ["-$pitch_r * 0.36", "-$pitch_r * 0.88"]
+      - ["$pitch_r * 0.36",  "-$pitch_r * 0.88"]
+      - ["$pitch_r * 0.88",  "-$pitch_r * 0.36"]
+      - ["$pitch_r * 0.88",  "$pitch_r * 0.36"]
+      - ["$pitch_r * 0.36",  "$pitch_r * 0.88"]
+      - ["-$pitch_r * 0.36", "$pitch_r * 0.88"]
+      - ["-$pitch_r * 0.88", "$pitch_r * 0.36"]
+    holes:
+      - - ["-$bore_r", "-$bore_r * 0.42"]
+        - ["-$bore_r * 0.42", "-$bore_r"]
+        - ["$bore_r * 0.42",  "-$bore_r"]
+        - ["$bore_r",         "-$bore_r * 0.42"]
+        - ["$bore_r",         "$bore_r * 0.42"]
+        - ["$bore_r * 0.42",  "$bore_r"]
+        - ["-$bore_r * 0.42", "$bore_r"]
+        - ["-$bore_r",        "$bore_r * 0.42"]
+    depth: $thickness
+    material: {color: $metal_color, roughness: 0.25, metallic: 0.92}
+  teeth_ring:
+    op: extrude
+    profile:
+      - ["$pitch_r * 0.84", "-$pitch_r * 0.08"]
+      - ["$pitch_r * 1.08", "-$pitch_r * 0.05"]
+      - ["$pitch_r * 1.08", "$pitch_r * 0.05"]
+      - ["$pitch_r * 0.84", "$pitch_r * 0.08"]
+    depth: $thickness
+    array:
+      count: $teeth
+      offset: [0, 0, 0]
+      rotate_deg: [0, 0, "360 / $teeth"]
+    material: {color: $metal_color, roughness: 0.25, metallic: 0.92}

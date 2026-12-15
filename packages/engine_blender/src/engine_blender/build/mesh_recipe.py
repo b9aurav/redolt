@@ -53,6 +53,7 @@ def build_mesh_recipe(
     node: dict[str, Any],
     mesh_cache: dict[str, Any] | None = None,
     bpy_module: Any = None,
+    disk_cache: Any = None,
 ) -> Any:
     """Build (or reuse by recipe_hash) a Blender object for an IR mesh_recipe node.
 
@@ -88,8 +89,17 @@ def build_mesh_recipe(
     if mesh_datablock is None:
         op = geom.get("op")
         args = geom.get("args") or {}
+        modifiers = geom.get("modifiers")
+        kernel_version = geom.get("kernel_version", "0.1.0")
         try:
-            mesh_data = build_mesh(op, args)
+            if disk_cache is not None:
+                mesh_data, _ = disk_cache.get_or_build(
+                    recipe_hash,
+                    kernel_version,
+                    lambda: build_mesh(op, args, modifiers),
+                )
+            else:
+                mesh_data = build_mesh(op, args, modifiers)
         except GeometryError as exc:
             raise MeshRecipeBuildError(f"kernel error ({exc.code}): {exc.message}", src=src) from exc
         except Exception as exc:
