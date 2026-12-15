@@ -56,6 +56,7 @@ def test_stage2_registry_covers_ir_schema_and_capabilities() -> None:
         "CameraGeometry",
         "TextGeometry",
         "MeshRecipeGeometry",
+        "DecalGeometry",
     ):
         kind_schema = defs[g_def_name]["properties"]["kind"]
         if "enum" in kind_schema:

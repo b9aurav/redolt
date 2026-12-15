@@ -364,7 +364,8 @@ print("M6_JSON=" + json.dumps({{
     assert data["prop_z"] == pytest.approx([0.5, 1.5], abs=1e-4)
     # Extra camera/light inside .glb and .blend were skipped!
     assert data["cameras"] == ["engine_camera"]
-    assert len(data["lights"]) == 1
+    assert len(data["lights"]) == 3
+    assert all("extra_light" not in name and "_studio" in name for name in data["lights"])
 
     # Smoke render 1 frame via worker.py with --root
     w_res = subprocess.run(
