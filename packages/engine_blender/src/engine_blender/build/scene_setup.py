@@ -202,7 +202,7 @@ def build_objects(
         mat_spec = node.get("material")
         if mat_spec is not None and obj.data is not None and hasattr(obj.data, "materials"):
             mat = create_material(f"{node['id']}_mat", mat_spec)
-            if kind == "mesh_recipe" and not greybox:
+            if kind in ("mesh_recipe", "boolean") and not greybox:
                 # Preserve per-object materials when multiple objects share a cached mesh datablock
                 if len(obj.data.materials) == 0:
                     obj.data.materials.append(mat)

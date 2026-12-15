@@ -23,7 +23,7 @@ from .expr import ExprError, eval_int_expr, eval_number_expr, resolve_typed_valu
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 _RESERVED_MODEL_KEYS = {"controls", "states"}
-_ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg"}
+_ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg", "cut"}
 _FORBIDDEN_USE_KEYS = {"size", "scale"}
 _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
 _SUPPORTED_KERNEL_OPS = {"rounded_box", "cylinder", "cone", "revolve", "extrude", "tube", "loft", "sdf"}
@@ -221,6 +221,44 @@ def resolve_model_name(
     return load_model_file(rel, project_root=project_root)
 
 
+def _parse_cut_entry(raw_cut: Any, parts: dict[str, Any], owner_label: str) -> tuple[str, list[str]]:
+    if not isinstance(raw_cut, dict) or set(raw_cut.keys()) != {"from", "with"}:
+        raise ModelError(
+            "E_SCHEMA",
+            f"{owner_label} 'cut' must be a mapping with keys 'from' and 'with'",
+        )
+    src_part = raw_cut.get("from")
+    if not isinstance(src_part, str) or not _NAME_RE.match(src_part):
+        raise ModelError("E_SCHEMA", f"{owner_label} cut 'from' must be a valid part name")
+    if src_part not in parts:
+        raise ModelError("E_UNKNOWN_PART", f"{owner_label} cut references unknown source part '{src_part}'")
+
+    with_raw = raw_cut.get("with")
+    if not isinstance(with_raw, list) or len(with_raw) == 0:
+        raise ModelError("E_SCHEMA", f"{owner_label} cut 'with' must be a non-empty list of part names")
+    cutters: list[str] = []
+    seen_cutters: set[str] = set()
+    for cpart in with_raw:
+        if not isinstance(cpart, str) or not _NAME_RE.match(cpart):
+            raise ModelError("E_SCHEMA", f"{owner_label} cut 'with' entry must be a valid part name")
+        if cpart not in parts:
+            raise ModelError("E_UNKNOWN_PART", f"{owner_label} cut references unknown cutter part '{cpart}'")
+        if cpart == src_part:
+            raise ModelError("E_SCHEMA", f"{owner_label} cut cannot subtract '{src_part}' from itself")
+        if cpart in seen_cutters:
+            raise ModelError("E_SCHEMA", f"{owner_label} cut lists duplicate cutter '{cpart}'")
+        seen_cutters.add(cpart)
+        cutters.append(cpart)
+
+    for operand_name in [src_part, *cutters]:
+        op_spec = parts[operand_name]
+        if "cut" in op_spec:
+            raise ModelError("E_SCHEMA", f"{owner_label} cut operand '{operand_name}' cannot itself be a cut part")
+        if op_spec.get("op") == "decal":
+            raise ModelError("E_SCHEMA", f"{owner_label} cut operand '{operand_name}' cannot be a decal")
+    return src_part, cutters
+
+
 def validate_model_spec(spec: dict[str, Any], source_name: str = "<model>") -> None:
     """Validate model top-level keys, params definitions, anchors, and parts structure."""
     if "import" in spec:
@@ -278,14 +316,47 @@ def validate_model_spec(spec: dict[str, Any], source_name: str = "<model>") -> N
             f"model has {len(parts)} parts, exceeding limit of {limits['parts_per_model_max']}",
         )
 
+    cut_sources: set[str] = set()
+    cut_targets: set[str] = set()
+    cut_cutters: set[str] = set()
     for part_name, pspec in parts.items():
         if not isinstance(part_name, str) or not _NAME_RE.match(part_name):
             raise ModelError("E_SCHEMA", f"invalid part name '{part_name}'")
-        if not isinstance(pspec, dict) or "op" not in pspec:
-            raise ModelError("E_SCHEMA", f"part '{part_name}' must be a mapping with an 'op' key")
+        if not isinstance(pspec, dict) or ("op" not in pspec and "cut" not in pspec):
+            raise ModelError("E_SCHEMA", f"part '{part_name}' must be a mapping with an 'op' or 'cut' key")
+        if "op" in pspec and "cut" in pspec:
+            raise ModelError("E_SCHEMA", f"part '{part_name}' cannot specify both 'op' and 'cut'")
         for fk in _FORBIDDEN_PART_KEYS:
             if fk in pspec:
                 raise ModelError("E_SCHEMA", f"recipe part '{part_name}' cannot set '{fk}'")
+        if "cut" in pspec:
+            allowed_cut_keys = {"cut", "material", "elevation", "offset", "crease_deg"}
+            bad_keys = set(pspec.keys()) - allowed_cut_keys
+            if bad_keys:
+                raise ModelError("E_SCHEMA", f"cut part '{part_name}' has unsupported keys: {sorted(bad_keys)}")
+            src_part, cutters = _parse_cut_entry(pspec["cut"], parts, f"part '{part_name}'")
+            if src_part in cut_sources:
+                raise ModelError("E_SCHEMA", f"part '{src_part}' cannot be cut more than once")
+            cut_sources.add(src_part)
+            cut_targets.add(part_name)
+            cut_cutters.update(cutters)
+
+    if "cut" in spec:
+        raw_top_cuts = spec["cut"]
+        top_cut_list = raw_top_cuts if isinstance(raw_top_cuts, list) else [raw_top_cuts]
+        if len(top_cut_list) == 0:
+            raise ModelError("E_SCHEMA", "top-level 'cut' list cannot be empty")
+        for idx, raw_cut in enumerate(top_cut_list):
+            src_part, cutters = _parse_cut_entry(raw_cut, parts, f"cut[{idx}]")
+            if src_part in cut_sources:
+                raise ModelError("E_SCHEMA", f"part '{src_part}' cannot be cut more than once")
+            cut_sources.add(src_part)
+            cut_targets.add(src_part)
+            cut_cutters.update(cutters)
+
+    if cut_targets & cut_cutters:
+        overlap = sorted(cut_targets & cut_cutters)
+        raise ModelError("E_SCHEMA", f"part(s) {overlap} cannot be both a cut target and a cutter")
 
 
 def _validate_param_value(pname: str, val: Any, pdef: dict[str, Any]) -> Any:
@@ -983,9 +1054,29 @@ def compile_model_instance(
             anchors[aname] = [_clean_float(eval_number_expr(c, params)) for c in coords]
 
         compiled_parts: list[CompiledRecipePart] = []
-        total_tris = 0
+        raw_cuts: dict[str, tuple[str, list[str], dict[str, Any] | None]] = {}
+        suppressed_parts: set[str] = set()
+        if "cut" in model_spec:
+            raw_top_cuts = model_spec["cut"]
+            top_cut_list = raw_top_cuts if isinstance(raw_top_cuts, list) else [raw_top_cuts]
+            for raw_cut in top_cut_list:
+                src_part = raw_cut["from"]
+                cutters = list(raw_cut["with"])
+                raw_cuts[src_part] = (src_part, cutters, None)
+                suppressed_parts.update(cutters)
+        for part_name, pspec in model_spec["parts"].items():
+            if "cut" in pspec:
+                src_part = pspec["cut"]["from"]
+                cutters = list(pspec["cut"]["with"])
+                raw_cuts[part_name] = (src_part, cutters, pspec)
+                suppressed_parts.add(src_part)
+                suppressed_parts.update(cutters)
+
+        compiled_raw: dict[str, dict[str, Any]] = {}
         decal_count = 0
         for part_name, pspec in model_spec["parts"].items():
+            if "cut" in pspec:
+                continue
             op = pspec["op"]
             if op == "decal":
                 decal_count += 1
@@ -1003,16 +1094,17 @@ def compile_model_instance(
                     _clean_float(eval_number_expr(raw_off[0], params)),
                     _clean_float(eval_number_expr(raw_off[1], params)),
                 )
-                compiled_parts.append(
-                    CompiledRecipePart(
+                compiled_raw[part_name] = {
+                    "kind": "decal",
+                    "part": CompiledRecipePart(
                         part_name=part_name,
                         elevation=elevation,
                         offset=offset,
                         material=None,
                         geometry=decal_geom,
                         triangles=0,
-                    )
-                )
+                    ),
+                }
                 continue
             if op not in _SUPPORTED_KERNEL_OPS:
                 raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
@@ -1079,17 +1171,136 @@ def compile_model_instance(
                 "bounds": {"min": list(bounds.min), "max": list(bounds.max)},
                 "triangles": tri_count,
             }
-            compiled_parts.append(
-                CompiledRecipePart(
+            compiled_raw[part_name] = {
+                "kind": "mesh_recipe",
+                "op": op,
+                "args": args,
+                "modifiers": modifiers,
+                "bounds": bounds,
+                "elevation": elevation,
+                "offset": offset,
+                "material": material,
+                "triangles": tri_count,
+                "part": CompiledRecipePart(
                     part_name=part_name,
                     elevation=elevation,
                     offset=offset,
                     material=material,
                     geometry=geom_ir,
                     triangles=tri_count,
+                ),
+            }
+
+        total_tris = 0
+        for part_name in model_spec["parts"]:
+            if part_name in suppressed_parts:
+                continue
+            if part_name in raw_cuts:
+                src_name, cutter_names, cut_pspec = raw_cuts[part_name]
+                src_info = compiled_raw[src_name]
+                if cut_pspec is not None:
+                    out_elev = (
+                        _clean_float(eval_number_expr(cut_pspec["elevation"], params))
+                        if "elevation" in cut_pspec
+                        else src_info["elevation"]
+                    )
+                    if "offset" in cut_pspec:
+                        raw_off = cut_pspec["offset"]
+                        if not isinstance(raw_off, list) or len(raw_off) != 2:
+                            raise ModelError("E_SCHEMA", f"part '{part_name}' offset must be [x, y]")
+                        out_off = (
+                            _clean_float(eval_number_expr(raw_off[0], params)),
+                            _clean_float(eval_number_expr(raw_off[1], params)),
+                        )
+                    else:
+                        out_off = src_info["offset"]
+                    out_mat = (
+                        _resolve_material(cut_pspec["material"], params, ptypes)
+                        if "material" in cut_pspec
+                        else src_info["material"]
+                    )
+                else:
+                    out_elev = src_info["elevation"]
+                    out_off = src_info["offset"]
+                    out_mat = src_info["material"]
+
+                def _to_operand(info: dict[str, Any]) -> dict[str, Any]:
+                    rel_off = [
+                        _clean_float(info["offset"][0] - out_off[0]),
+                        _clean_float(info["offset"][1] - out_off[1]),
+                    ]
+                    rel_elev = _clean_float(info["elevation"] - out_elev)
+                    return {
+                        "op": info["op"],
+                        "args": info["args"],
+                        "modifiers": info["modifiers"],
+                        "offset": rel_off,
+                        "elevation": rel_elev,
+                        "bounds": {
+                            "min": list(info["bounds"].min),
+                            "max": list(info["bounds"].max),
+                        },
+                    }
+
+                source_ir = _to_operand(src_info)
+                cutters_ir = [_to_operand(compiled_raw[cname]) for cname in cutter_names]
+                dx = _clean_float(src_info["offset"][0] - out_off[0])
+                dy = _clean_float(src_info["offset"][1] - out_off[1])
+                dz = _clean_float(src_info["elevation"] - out_elev)
+                src_bmin = src_info["bounds"].min
+                src_bmax = src_info["bounds"].max
+                out_bounds = {
+                    "min": [
+                        _clean_float(src_bmin[0] + dx),
+                        _clean_float(src_bmin[1] + dy),
+                        _clean_float(src_bmin[2] + dz),
+                    ],
+                    "max": [
+                        _clean_float(src_bmax[0] + dx),
+                        _clean_float(src_bmax[1] + dy),
+                        _clean_float(src_bmax[2] + dz),
+                    ],
+                }
+                bool_payload = {
+                    "kind": "boolean",
+                    "op": "difference",
+                    "kernel_version": KERNEL_VERSION,
+                    "source": source_ir,
+                    "cutters": cutters_ir,
+                }
+                bool_hash = (
+                    "sha256:"
+                    + hashlib.sha256(
+                        json.dumps(bool_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                    ).hexdigest()
                 )
-            )
-            total_tris += tri_count
+                bool_tris = src_info["triangles"] + sum(compiled_raw[cname]["triangles"] for cname in cutter_names)
+                bool_geom = {
+                    "kind": "boolean",
+                    "op": "difference",
+                    "source": source_ir,
+                    "cutters": cutters_ir,
+                    "kernel_version": KERNEL_VERSION,
+                    "recipe_hash": bool_hash,
+                    "bounds": out_bounds,
+                }
+                compiled_parts.append(
+                    CompiledRecipePart(
+                        part_name=part_name,
+                        elevation=out_elev,
+                        offset=out_off,
+                        material=out_mat,
+                        geometry=bool_geom,
+                        triangles=bool_tris,
+                    )
+                )
+                total_tris += bool_tris
+                continue
+
+            entry = compiled_raw[part_name]
+            cpart = entry["part"]
+            compiled_parts.append(cpart)
+            total_tris += cpart.triangles
     except ExprError as exc:
         raise ModelError(exc.code, exc.message, hint=exc.hint) from exc
     except GeometryError as exc:
@@ -1112,6 +1323,14 @@ def verify_model_geometry(instance: CompiledModelInstance) -> None:
     try:
         for part in instance.parts:
             g = part.geometry
+            kind = g.get("kind")
+            if kind == "decal":
+                continue
+            if kind == "boolean":
+                for operand in [g["source"], *g["cutters"]]:
+                    mesh = build_mesh(operand["op"], operand["args"], operand.get("modifiers"))
+                    verify_mesh(mesh)
+                continue
             mesh = build_mesh(g["op"], g["args"], g.get("modifiers"))
             verify_mesh(mesh)
     except GeometryError as exc:

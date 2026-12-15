@@ -6,6 +6,7 @@ from typing import Any, Callable
 import re
 
 from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
+from .boolean_op import build_boolean_object
 from .errors import EngineBlenderError
 from .materials import create_material
 from .primitives import create_primitive_mesh
@@ -31,6 +32,7 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "audio",
     "mesh_recipe",
     "decal",
+    "boolean",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
@@ -41,6 +43,7 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "text",
     "mesh_recipe",
     "decal",
+    "boolean",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -348,4 +351,5 @@ GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "text": build_text_object,
     "mesh_recipe": build_mesh_recipe,
     "decal": build_decal_object,
+    "boolean": build_boolean_object,
 }

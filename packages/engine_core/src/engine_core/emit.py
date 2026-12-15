@@ -166,6 +166,8 @@ def emit_ir(
             features_set.add("mesh_recipe")
         if node.geometry["kind"] == "decal":
             features_set.add("decal")
+        if node.geometry["kind"] == "boolean":
+            features_set.add("boolean")
 
     if any(trk.channel.startswith("shape_key.") for trk in tracks):
         features_set.add("shape_keys")
