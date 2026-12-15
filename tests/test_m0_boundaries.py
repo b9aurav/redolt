@@ -68,7 +68,14 @@ def test_stage2_registry_covers_ir_schema_and_capabilities() -> None:
 
     assert set(SUPPORTED_GEOMETRY_KINDS) == geom_kinds
 
-    channel_enum = set(defs["TrackTargetIR"]["properties"]["channel"]["enum"])
+    channel_schema = defs["TrackTargetIR"]["properties"]["channel"]
+    if "enum" in channel_schema:
+        channel_enum = set(channel_schema["enum"])
+    else:
+        channel_enum = set()
+        for alt in channel_schema.get("anyOf", []):
+            if "enum" in alt:
+                channel_enum.update(alt["enum"])
     assert set(SUPPORTED_CHANNELS) == channel_enum
 
 
