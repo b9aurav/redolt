@@ -21,5 +21,46 @@
     "expected_ops": [
       "extrude"
     ]
+  },
+  {
+    "id": "phone_v2",
+    "description": "A sleek smartphone v2 with cap_bevel frame and front glass, recessed orient -y USB-C and speaker pockets, wallpaper screen decal, and rear camera rings.",
+    "expected_ops": [
+      "extrude",
+      "revolve",
+      "rounded_box",
+      "decal"
+    ]
+  },
+  {
+    "id": "stylized_robot",
+    "description": "A tabletop stylized robot with cap_bevel torso, orient -y recessed pocket visor, glowing eyes, tube arms/antenna, and mirrored legs/feet.",
+    "expected_ops": [
+      "extrude",
+      "rounded_box",
+      "cylinder",
+      "tube",
+      "revolve"
+    ]
+  },
+  {
+    "id": "owl_figurine",
+    "description": "A faceted ceramic owl figurine sculpted with sdf smooth union, crease_deg 0, cone beak, mirrored eyes, and clay bump.",
+    "expected_ops": [
+      "sdf",
+      "cone",
+      "cylinder",
+      "rounded_box"
+    ]
+  },
+  {
+    "id": "potted_plant",
+    "description": "A terracotta potted plant with a revolved pot, organic curved tube stems, and lofted subsurface-scattering leaves.",
+    "expected_ops": [
+      "revolve",
+      "cylinder",
+      "tube",
+      "loft"
+    ]
   }
 ]
