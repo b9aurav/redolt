@@ -42,6 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="Include tracks (ids, channels, keys) in layout lock write/check",
             )
+            p.add_argument(
+                "--verify-geometry",
+                action="store_true",
+                help="Build and verify manifold topology for all mesh_recipe parts",
+            )
         elif cmd_name == "compile":
             p.add_argument("-o", "--out", default=None, help="Output IR JSON path")
         elif cmd_name in ("preview", "render"):
@@ -436,13 +441,38 @@ def main(argv: list[str] | None = None) -> int:
         result = compile_file(cfg_path, project_root=project_root)
 
         if args.command == "check":
+            if args.verify_geometry:
+                from engine_geometry import GeometryError, build_mesh, verify_mesh
+
+                ir_dict = json.loads(result.ir_json)
+                diags: list[Stage1Diagnostic] = []
+                for node in ir_dict.get("objects", []):
+                    geom = node.get("geometry") or {}
+                    if geom.get("kind") != "mesh_recipe":
+                        continue
+                    try:
+                        mesh = build_mesh(geom["op"], geom["args"], geom.get("modifiers"))
+                        verify_mesh(mesh)
+                    except GeometryError as exc:
+                        src = node.get("src") or {}
+                        loc = SourceLocation(
+                            file=str(src.get("file", cfg_path)),
+                            line=int(src.get("line", 1)),
+                            column=int(src.get("column", 1)),
+                            yaml_path=str(src.get("yaml_path", node.get("id", "<node>"))),
+                        )
+                        msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+                        diags.append(Stage1Diagnostic(exc.code, msg, loc))
+                if diags:
+                    raise Stage1Error(diags)
+
             if args.write_lock is not None:
                 lock_out = Path(args.write_lock)
                 lock_payload = write_layout_lock(result.ir, lock_out, lock_tracks=bool(args.lock_tracks))
                 if not args.json:
                     print_warnings(result.warnings)
                     print_kv_block(
-                        f"Check passed & wrote layout lock",
+                        "Check passed & wrote layout lock",
                         [
                             ("config", str(cfg_path)),
                             ("lock", str(lock_out)),

@@ -43,6 +43,9 @@ def ensure_engine_geometry_on_path() -> Path | None:
 
 def _apply_custom_normals(mesh: Any, corner_normals: tuple[tuple[float, float, float], ...]) -> None:
     """Apply per-face-corner custom split normals (Blender 5.2 / 5.3 compatible)."""
+    if hasattr(mesh, "polygons"):
+        for poly in mesh.polygons:
+            poly.use_smooth = True
     if hasattr(mesh, "normals_split_custom_set"):
         mesh.normals_split_custom_set(list(corner_normals))
     else:
@@ -54,6 +57,7 @@ def build_mesh_recipe(
     mesh_cache: dict[str, Any] | None = None,
     bpy_module: Any = None,
     disk_cache: Any = None,
+    **_kwargs: Any,
 ) -> Any:
     """Build (or reuse by recipe_hash) a Blender object for an IR mesh_recipe node.
 

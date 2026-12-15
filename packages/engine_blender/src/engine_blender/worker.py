@@ -12,9 +12,12 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from engine_blender.build.errors import EngineBlenderError
+from engine_blender.build.mesh_recipe import MeshRecipeBuildError, ensure_engine_geometry_on_path
 from engine_blender.build.render import configure_render_format, emit_progress, render_scene, resolve_output_target
 from engine_blender.build.scene_setup import build_scene_from_ir, validate_ir_envelope
 from engine_blender.compat import check_blender_version
+
+ensure_engine_geometry_on_path()
 
 
 def emit_engine_error(code: str, message: str, src: dict | None = None, hint: str | None = None) -> None:
@@ -102,8 +105,8 @@ def main() -> int:
                 greybox=bool(args.greybox),
                 resume=bool(args.resume),
             )
-    except EngineBlenderError as exc:
-        emit_engine_error(exc.code, exc.message, src=exc.src, hint=exc.hint)
+    except (EngineBlenderError, MeshRecipeBuildError) as exc:
+        emit_engine_error(exc.code, exc.message, src=exc.src, hint=getattr(exc, "hint", None))
         return 3
     except Exception as exc:  # pragma: no cover - defensive runtime boundary
         emit_engine_error("X_BUILD_FAILED", f"Unexpected executor failure: {exc}")

@@ -7,6 +7,7 @@ from typing import Any, Callable
 from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
 from .primitives import create_primitive_mesh
+from .mesh_recipe import build_mesh_recipe
 
 SUPPORTED_FEATURES: tuple[str, ...] = (
     "material_pbr",
@@ -23,6 +24,7 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "clips",
     "text",
     "audio",
+    "mesh_recipe"
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
@@ -31,6 +33,7 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "asset",
     "camera",
     "text",
+    "mesh_recipe"
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -184,4 +187,5 @@ GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "asset": build_asset_object,
     "camera": build_camera_object,
     "text": build_text_object,
+    "mesh_recipe": build_mesh_recipe
 }

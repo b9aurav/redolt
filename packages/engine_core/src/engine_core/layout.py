@@ -122,6 +122,7 @@ class LayoutNode:
     track_to: str | None = None
     rotation_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
     scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    anchors: dict[str, tuple[float, float, float]] | None = None
 
 
 @dataclass(frozen=True)
@@ -378,6 +379,7 @@ def _layout_object_parts(
     default_metallic: float,
     scene_seed: int,
     enable_p1_defaults: bool,
+    custom_anchors: dict[str, tuple[float, float, float]] | None = None,
 ) -> tuple[list[LayoutNode], AABB, dict[str, AABB]]:
     """Computes local transforms, rest scales, and object-frame AABBs for all parts of one object."""
     ordered_names: list[str] = []
@@ -409,8 +411,29 @@ def _layout_object_parts(
         elev = float(part.elevation)
         part_scale_vec: tuple[float, float, float] = (1.0, 1.0, 1.0)
         part_rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
+        is_recipe = part.recipe is not None
 
-        if part.asset is not None:
+        if part.recipe is not None:
+            bmin = part.recipe["bounds"]["min"]
+            bmax = part.recipe["bounds"]["max"]
+            local_box = AABB(
+                (float(bmin[0]), float(bmin[1]), float(bmin[2])),
+                (float(bmax[0]), float(bmax[1]), float(bmax[2])),
+            )
+            geometry_ir = dict(part.recipe)
+            material_ir = _resolve_part_material(
+                part,
+                part_key,
+                part_path,
+                smap,
+                material_presets,
+                default_roughness,
+                default_metallic,
+                scene_seed,
+            )
+            shading_ir = None
+            pre_subdivide_ir = None
+        elif part.asset is not None:
             asset_id, sidecar = asset_infos[part_key]
             bmin = sidecar["bbox"]["min"]
             bmax = sidecar["bbox"]["max"]
@@ -436,12 +459,12 @@ def _layout_object_parts(
             else:
                 local_box = raw_box
 
-            geometry_ir: dict[str, Any] = {"kind": "asset", "asset_id": asset_id}
+            geometry_ir = {"kind": "asset", "asset_id": asset_id}
             has_asset_mat_override = any(
                 getattr(part, attr) is not None
                 for attr in ("material", "color", "roughness", "metallic", "emission", "transmission", "ior", "roughness_variation")
             )
-            material_ir: dict[str, Any] | None = (
+            material_ir = (
                 _resolve_part_material(
                     part,
                     part_key,
@@ -455,8 +478,8 @@ def _layout_object_parts(
                 if has_asset_mat_override
                 else None
             )
-            shading_ir: dict[str, Any] | None = None
-            pre_subdivide_ir: dict[str, Any] | None = None
+            shading_ir = None
+            pre_subdivide_ir = None
             if pname in part_bends:
                 segs_axis = int(sidecar["segments"][part_bends[pname].lower()])
                 pre_subdivide_ir = compute_pre_subdivide(segs_axis, part_loc_src)
@@ -474,7 +497,6 @@ def _layout_object_parts(
             else:
                 min_x, max_x = -est_w / 2.0, est_w / 2.0
             local_box = AABB((min_x, -est_d / 2.0, 0.0), (max_x, est_d / 2.0, est_h))
-            # Stand 3D text upright in XZ plane facing -Y (front camera)
             part_rot_euler = (math.pi / 2.0, 0.0, 0.0)
             geometry_ir = {
                 "kind": "text",
@@ -521,22 +543,46 @@ def _layout_object_parts(
         cx, cy, _cz = local_box.center
         if part.attach_to is not None:
             target_part, anchor_name = part.attach_to.split(".", 1)
-            anchor_pt = part_obj_boxes[target_part].anchor(anchor_name)
+            tbox = part_obj_boxes[target_part]
+            if anchor_name in ("top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"):
+                anchor_pt = tbox.anchor(anchor_name)
+            elif custom_anchors and anchor_name in custom_anchors:
+                anchor_pt = custom_anchors[anchor_name]
+            else:
+                raise Stage1Error(
+                    [Stage1Diagnostic("E_UNKNOWN_ANCHOR", f"Unknown anchor '{anchor_name}'", part_loc_src)]
+                )
             target_origin = part_obj_origins[target_part]
-            local_loc = (
-                anchor_pt[0] - target_origin[0] + ox - cx,
-                anchor_pt[1] - target_origin[1] + oy - cy,
-                anchor_pt[2] - target_origin[2] + elev - local_box.min_pt[2],
-            )
-            obj_origin = (
-                anchor_pt[0] + ox - cx,
-                anchor_pt[1] + oy - cy,
-                anchor_pt[2] + elev - local_box.min_pt[2],
-            )
+            if is_recipe:
+                local_loc = (
+                    anchor_pt[0] - target_origin[0] + ox,
+                    anchor_pt[1] - target_origin[1] + oy,
+                    anchor_pt[2] - target_origin[2] + elev,
+                )
+                obj_origin = (
+                    anchor_pt[0] + ox,
+                    anchor_pt[1] + oy,
+                    anchor_pt[2] + elev,
+                )
+            else:
+                local_loc = (
+                    anchor_pt[0] - target_origin[0] + ox - cx,
+                    anchor_pt[1] - target_origin[1] + oy - cy,
+                    anchor_pt[2] - target_origin[2] + elev - local_box.min_pt[2],
+                )
+                obj_origin = (
+                    anchor_pt[0] + ox - cx,
+                    anchor_pt[1] + oy - cy,
+                    anchor_pt[2] + elev - local_box.min_pt[2],
+                )
             parent_id = f"{obj_name}.{target_part}"
             attach = {"to": parent_id, "anchor": anchor_name, "mode": "rigid"}
         else:
-            local_loc = (ox - cx, oy - cy, elev - local_box.min_pt[2])
+            if is_recipe:
+                # Section 7.1 & 28.3: recipe part origin is placed at (offset.x, offset.y, elevation)
+                local_loc = (ox, oy, elev)
+            else:
+                local_loc = (ox - cx, oy - cy, elev - local_box.min_pt[2])
             obj_origin = local_loc
             parent_id = obj_name
             attach = None
@@ -558,7 +604,15 @@ def _layout_object_parts(
 
         pivot_vec: tuple[float, float, float] | None = None
         if pname in part_pivots:
-            anchor_local = local_box.anchor(part_pivots[pname])
+            p_anchor = part_pivots[pname]
+            if p_anchor in ("top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"):
+                anchor_local = local_box.anchor(p_anchor)
+            elif custom_anchors and p_anchor in custom_anchors:
+                anchor_local = custom_anchors[p_anchor]
+            else:
+                raise Stage1Error(
+                    [Stage1Diagnostic("E_UNKNOWN_ANCHOR", f"Unknown pivot anchor '{p_anchor}'", part_loc_src)]
+                )
             if anchor_local != (0.0, 0.0, 0.0):
                 pivot_vec = anchor_local
 
@@ -668,7 +722,12 @@ def _frame_single_camera(
     )
 
 
-def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutResult:
+def compute_layout(
+    resolved: ResolvedConfig,
+    width: int,
+    height: int,
+    object_custom_anchors: dict[str, dict[str, tuple[float, float, float]]] | None = None,
+) -> LayoutResult:
     """Computes rest-pose placements, rest scales, world AABBs, and camera framing."""
     model = resolved.model
     smap = resolved.source_map
@@ -680,6 +739,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
     roughness = float(def_mat["roughness"])
     metallic = float(def_mat["metallic"])
     enable_p1_defaults = _has_any_p1_features(resolved)
+    custom_anchors_map = object_custom_anchors or {}
 
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
@@ -714,6 +774,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             metallic,
             model.video.seed,
             enable_p1_defaults,
+            custom_anchors=custom_anchors_map.get(obj_name),
         )
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
@@ -762,7 +823,14 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             ref_obj, ref_part, ref_anchor = obj.attach_to.split(".")
             ref_part_box_obj = obj_part_boxes[ref_obj][ref_part]
             p_origin = root_world_origins[ref_obj]
-            anchor_in_ref_obj = ref_part_box_obj.anchor(ref_anchor)
+            if ref_anchor in ("top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"):
+                anchor_in_ref_obj = ref_part_box_obj.anchor(ref_anchor)
+            elif ref_anchor in custom_anchors_map.get(ref_obj, {}):
+                anchor_in_ref_obj = custom_anchors_map[ref_obj][ref_anchor]
+            else:
+                raise Stage1Error(
+                    [Stage1Diagnostic("E_UNKNOWN_ANCHOR", f"Unknown anchor '{ref_anchor}'", obj_src)]
+                )
             target_node_id = f"{ref_obj}.{ref_part}"
             ref_part_node = next(n for n in obj_parts[ref_obj] if n.id == target_node_id)
             cb = obj_local_boxes[oname]
@@ -803,6 +871,7 @@ def compute_layout(resolved: ResolvedConfig, width: int, height: int) -> LayoutR
             deform={},
             pre_subdivide=None,
             shading=None,
+            anchors=custom_anchors_map.get(oname),
         )
 
     flat_nodes: list[LayoutNode] = []

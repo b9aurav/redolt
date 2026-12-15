@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from .mesh_recipe import MeshRecipeGeometry
 
 
 ID_PATTERN = r"^[a-z][a-z0-9_.]*$"
+ANCHOR_NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
 SEMVER_PATTERN = r"^\d+\.\d+\.\d+$"
 
 AnchorName = Literal[
@@ -118,7 +120,7 @@ class SourceLoc(StrictIRModel):
 
 class AttachIR(StrictIRModel):
     to: str = Field(..., pattern=ID_PATTERN)
-    anchor: AnchorName
+    anchor: str = Field(..., pattern=ANCHOR_NAME_PATTERN)
     mode: Literal["rigid"] = "rigid"
 
 
@@ -182,7 +184,14 @@ class TextGeometry(StrictIRModel):
 
 
 GeometryIR = Annotated[
-    Union[GroupGeometry, PrimitiveGeometry, AssetGeometry, CameraGeometry, TextGeometry],
+    Union[
+        GroupGeometry,
+        PrimitiveGeometry,
+        AssetGeometry,
+        CameraGeometry,
+        TextGeometry,
+        MeshRecipeGeometry,
+    ],
     Field(discriminator="kind"),
 ]
 
@@ -317,11 +326,21 @@ class ObjectNodeIR(StrictIRModel):
     shading: Optional[ShadingIR] = None
     deform: DeformIR = Field(default_factory=DeformIR)
     transform: TransformIR = Field(default_factory=TransformIR)
+    anchors: Optional[dict[str, tuple[float, float, float]]] = None
 
     @field_validator("pivot")
     @classmethod
     def _round_node_pivot(cls, v: Optional[tuple[float, float, float]]) -> Optional[tuple[float, float, float]]:
         return _round_vec3(v) if v is not None else None
+
+    @field_validator("anchors")
+    @classmethod
+    def _round_node_anchors(
+        cls, v: Optional[dict[str, tuple[float, float, float]]]
+    ) -> Optional[dict[str, tuple[float, float, float]]]:
+        if v is None:
+            return None
+        return {k: _round_vec3(coords) for k, coords in v.items()}
 
     @model_validator(mode="after")
     def _validate_node_invariants(self) -> "ObjectNodeIR":
@@ -331,6 +350,10 @@ class ObjectNodeIR(StrictIRModel):
             raise ValueError(f"{self.geometry.kind} node '{self.id}' must have material=null")
         if self.geometry.kind == "primitive" and self.material is None:
             raise ValueError(f"primitive node '{self.id}' requires non-null material")
+        if self.geometry.kind == "mesh_recipe" and self.shading is not None:
+            raise ValueError(f"mesh_recipe node '{self.id}' must have shading=null")
+        if self.anchors is not None and self.geometry.kind != "group":
+            raise ValueError(f"node '{self.id}': custom anchors are only valid on group nodes")
         if self.track_to is not None and self.geometry.kind != "camera":
             raise ValueError(f"node '{self.id}': track_to is only valid on camera nodes")
         return self

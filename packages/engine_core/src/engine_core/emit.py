@@ -106,6 +106,8 @@ def emit_ir(
             features_set.add("rest_scale")
         if node.geometry["kind"] == "text":
             features_set.add("text")
+        if node.geometry["kind"] == "mesh_recipe":
+            features_set.add("mesh_recipe")
 
     if cuts is not None:
         features_set.add("camera_cuts")
@@ -246,6 +248,31 @@ def emit_ir(
             for idx, c in enumerate(clips, start=1)
         ]
 
+    objects_ir: list[dict[str, Any]] = []
+    for n in layout.nodes:
+        obj_entry: dict[str, Any] = {
+            "id": n.id,
+            "src": n.src.to_dict(),
+            "parent": n.parent,
+            "attach": n.attach,
+            "pivot": n.pivot,
+            "pre_subdivide": n.pre_subdivide,
+            "geometry": n.geometry,
+            "track_to": n.track_to,
+            "material": n.material,
+            "shading": n.shading,
+            "deform": n.deform,
+            "transform": {
+                "location": n.location,
+                "rotation_euler": n.rotation_euler,
+                "rotation_order": "XYZ",
+                "scale": n.scale,
+            },
+        }
+        if n.anchors is not None:
+            obj_entry["anchors"] = n.anchors
+        objects_ir.append(obj_entry)
+
     ir_payload: dict[str, Any] = {
         "ir_version": "0.1.0" if not features else "0.2.0",
         "features": features,
@@ -268,28 +295,7 @@ def emit_ir(
             "frame_end": frame_end,
         },
         "assets": resolved.assets,
-        "objects": [
-            {
-                "id": n.id,
-                "src": n.src.to_dict(),
-                "parent": n.parent,
-                "attach": n.attach,
-                "pivot": n.pivot,
-                "pre_subdivide": n.pre_subdivide,
-                "geometry": n.geometry,
-                "track_to": n.track_to,
-                "material": n.material,
-                "shading": n.shading,
-                "deform": n.deform,
-                "transform": {
-                    "location": n.location,
-                    "rotation_euler": n.rotation_euler,
-                    "rotation_order": "XYZ",
-                    "scale": n.scale,
-                },
-            }
-            for n in layout.nodes
-        ],
+        "objects": objects_ir,
         "tracks": [
             {
                 "id": t.id,

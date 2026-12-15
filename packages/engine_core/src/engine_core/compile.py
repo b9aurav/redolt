@@ -8,14 +8,17 @@ from typing import Any
 
 from engine_ir import SceneIR
 
+from .budgets import check_scene_triangle_budgets
 from .data import get_constants
 from .emit import emit_ir
-from .errors import Stage1Diagnostic, Stage1Error
+from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from .expand import expand_story
 from .layout import compute_layout
+from .models import ModelError, compile_model_instance, load_model_file, resolve_model_name
 from .parse import ParsedDocument, parse_config_file, parse_config_text
 from .resolve import resolve_imports, resolve_names
 from .schema import SIZE_WXH_RE, lookup_source_loc, validate_config
+from .schema.config_schema import EmissionConfig, ObjectConfig, PartConfig, RootConfigModel, RoughnessVariationConfig
 from .timeline import build_cuts, build_timeline
 
 
@@ -27,6 +30,155 @@ class CompileOutput:
     triangle_totals: dict[str, Any] = field(default_factory=dict)
 
 
+def _is_model_import(rel_path: str) -> bool:
+    low = rel_path.lower()
+    return low.endswith(".model.yaml") or low.endswith(".model.json")
+
+
+def _partition_model_imports(
+    model: RootConfigModel,
+    parsed: ParsedDocument,
+    project_root: Path,
+    entry_file: Path | None,
+) -> tuple[RootConfigModel, dict[str, dict[str, Any]]]:
+    """Extracts `.model.yaml`/`.model.json` imports before scene fragment import resolution."""
+    raw_imp = model.import_
+    if not raw_imp:
+        return model, {}
+
+    imp_list = [raw_imp] if isinstance(raw_imp, str) else list(raw_imp)
+    model_paths = [p for p in imp_list if _is_model_import(p)]
+    scene_paths = [p for p in imp_list if not _is_model_import(p)]
+    if not model_paths:
+        return model, {}
+
+    base_dir = entry_file.resolve().parent if entry_file is not None else project_root
+    imported_models: dict[str, dict[str, Any]] = {}
+    diags: list[Stage1Diagnostic] = []
+
+    for idx, mpath in enumerate(model_paths):
+        loc = lookup_source_loc(parsed.source_map, f"import[{idx}]")
+        try:
+            candidate = Path(mpath)
+            if not candidate.is_absolute():
+                # Resolve relative to importing file, then express relative to project_root for sandbox check
+                abs_target = (base_dir / candidate).resolve()
+                try:
+                    rel_to_root = abs_target.relative_to(project_root.resolve())
+                except ValueError:
+                    raise ModelError("E_PATH_ESCAPE", f"model import '{mpath}' escapes project root")
+                spec = load_model_file(rel_to_root, project_root=project_root)
+            else:
+                raise ModelError("E_PATH_ESCAPE", f"absolute model import '{mpath}' is not allowed")
+            mname = spec["model"]
+            if mname in imported_models:
+                diags.append(Stage1Diagnostic("E_DUPLICATE_ID", f"duplicate imported model '{mname}'", loc))
+            else:
+                imported_models[mname] = spec
+        except ModelError as exc:
+            msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+            diags.append(Stage1Diagnostic(exc.code, msg, loc))
+
+    if diags:
+        raise Stage1Error(diags)
+
+    next_import: Any = None
+    if scene_paths:
+        next_import = scene_paths[0] if isinstance(raw_imp, str) else scene_paths
+    return model.model_copy(update={"import_": next_import}), imported_models
+
+
+def _material_to_part_kwargs(raw_mat: Any) -> dict[str, Any]:
+    if raw_mat is None:
+        return {}
+    if isinstance(raw_mat, str):
+        return {"material": raw_mat}
+    if not isinstance(raw_mat, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k in ("material", "color", "roughness", "metallic", "transmission", "ior"):
+        if k in raw_mat and raw_mat[k] is not None:
+            out[k] = raw_mat[k]
+    if "emission" in raw_mat and raw_mat["emission"] is not None:
+        em = raw_mat["emission"]
+        out["emission"] = EmissionConfig(**em) if isinstance(em, dict) else em
+    if "roughness_variation" in raw_mat and raw_mat["roughness_variation"] is not None:
+        rv = raw_mat["roughness_variation"]
+        out["roughness_variation"] = RoughnessVariationConfig(**rv) if isinstance(rv, dict) else rv
+    return out
+
+
+def _expand_model_objects(
+    merged_model: RootConfigModel,
+    merged_smap: dict[str, SourceLocation],
+    project_root: Path,
+    imported_models: dict[str, dict[str, Any]],
+) -> tuple[RootConfigModel, dict[str, SourceLocation], dict[str, dict[str, tuple[float, float, float]]]]:
+    """Expands `use:` model instances into `mesh_recipe` PartConfigs and root custom anchors."""
+    if not any(obj.use is not None for obj in merged_model.objects.values()):
+        return merged_model, merged_smap, {}
+
+    new_objects: dict[str, ObjectConfig] = {}
+    new_smap = dict(merged_smap)
+    custom_anchors: dict[str, dict[str, tuple[float, float, float]]] = {}
+    diags: list[Stage1Diagnostic] = []
+
+    for obj_name, obj in merged_model.objects.items():
+        if obj.use is None:
+            new_objects[obj_name] = obj
+            continue
+
+        obj_loc = lookup_source_loc(merged_smap, f"objects.{obj_name}")
+        try:
+            spec = resolve_model_name(obj.use, project_root=project_root, imported_models=imported_models)
+            inst = compile_model_instance(
+                obj_name,
+                spec,
+                param_overrides=obj.params,
+                extra_parts=obj.parts,
+                verify_geometry=False,
+            )
+        except ModelError as exc:
+            msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+            diags.append(Stage1Diagnostic(exc.code, msg, obj_loc))
+            continue
+
+        recipe_parts: dict[str, PartConfig] = {}
+        for cp in inst.parts:
+            mat_kwargs = _material_to_part_kwargs(cp.material)
+            recipe_parts[cp.part_name] = PartConfig(
+                recipe=cp.geometry,
+                elevation=cp.elevation,
+                offset=cp.offset,
+                **mat_kwargs,
+            )
+            new_smap[f"objects.{obj_name}.parts.{cp.part_name}"] = SourceLocation(
+                file=obj_loc.file,
+                line=obj_loc.line,
+                column=obj_loc.column,
+                yaml_path=f"objects.{obj_name}.parts.{cp.part_name}",
+            )
+
+        merged_parts = {**recipe_parts, **obj.parts}
+        new_objects[obj_name] = obj.model_copy(
+            update={
+                "use": None,
+                "params": {},
+                "parts": merged_parts,
+            }
+        )
+        if inst.anchors:
+            custom_anchors[obj_name] = {
+                aname: (float(coords[0]), float(coords[1]), float(coords[2]))
+                for aname, coords in inst.anchors.items()
+            }
+
+    if diags:
+        raise Stage1Error(diags)
+
+    return merged_model.model_copy(update={"objects": new_objects}), new_smap, custom_anchors
+
+
 def compile_parsed(
     parsed: ParsedDocument,
     target: str = "blender",
@@ -36,31 +188,48 @@ def compile_parsed(
     """Runs Stage 1 steps 2..8 on a `ParsedDocument`."""
     root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
     model = validate_config(parsed)
-    merged_model, merged_smap, part_base_dirs = resolve_imports(
+    model_for_scene_imports, imported_models = _partition_model_imports(
         model,
         parsed,
         project_root=root_dir,
         entry_file=entry_file,
     )
-    resolved = resolve_names(
-        merged_model,
+    merged_model, merged_smap, part_base_dirs = resolve_imports(
+        model_for_scene_imports,
         parsed,
-        source_map_override=merged_smap,
+        project_root=root_dir,
+        entry_file=entry_file,
+    )
+    expanded_model, expanded_smap, object_custom_anchors = _expand_model_objects(
+        merged_model,
+        merged_smap,
+        project_root=root_dir,
+        imported_models=imported_models,
+    )
+    resolved = resolve_names(
+        expanded_model,
+        parsed,
+        source_map_override=expanded_smap,
         project_root=root_dir,
         part_base_dirs=part_base_dirs,
     )
 
-    m_size = SIZE_WXH_RE.match(merged_model.video.size)
+    m_size = SIZE_WXH_RE.match(expanded_model.video.size)
     assert m_size is not None
     width, height = int(m_size.group(1)), int(m_size.group(2))
 
-    layout = compute_layout(resolved, width=width, height=height)
+    layout = compute_layout(
+        resolved,
+        width=width,
+        height=height,
+        object_custom_anchors=object_custom_anchors,
+    )
     expansion = expand_story(resolved, layout=layout)
-    tracks = build_timeline(expansion.spans, layout, merged_model.video.fps)
+    tracks = build_timeline(expansion.spans, layout, expanded_model.video.fps)
     cuts = build_cuts(
         expansion.cuts,
         default_camera=layout.default_camera_id,
-        fps=merged_model.video.fps,
+        fps=expanded_model.video.fps,
         uses_camera_nodes=resolved.uses_camera_nodes,
     )
 
@@ -93,45 +262,41 @@ def compile_parsed(
                 )
             )
 
-    # Section 24.2: Heavy asset triangle check (optional `triangles` in sidecar)
+    # Sections 24.2 & 28.9: Triangle budget check across assets and mesh_recipe nodes
     constants = get_constants()
     warn_asset_limit = int(constants.get("triangle_warn_asset", 150000))
     warn_scene_limit = int(constants.get("triangle_warn_scene", 1000000))
-    scene_triangles = 0
-    per_part_triangles: dict[str, int] = {}
 
+    asset_tris_map: dict[str, int] = {}
+    ir_like_objects: list[dict[str, Any]] = []
+    node_src_map: dict[str, SourceLocation] = {}
     for node in layout.nodes:
-        if node.geometry["kind"] != "asset":
-            continue
-        _, sidecar = resolved.asset_infos[node.id]
-        raw_tris = sidecar.get("triangles")
-        if raw_tris is None:
-            continue
-        levels = int(node.pre_subdivide["levels"]) if node.pre_subdivide is not None else 0
-        eff_tris = int(raw_tris) * (4 ** levels)
-        per_part_triangles[node.id] = eff_tris
-        scene_triangles += eff_tris
-        if eff_tris > warn_asset_limit:
-            warnings.append(
-                Stage1Diagnostic(
-                    "W_HEAVY_ASSET",
-                    f"Asset part '{node.id}' has {eff_tris} triangles (threshold {warn_asset_limit})",
-                    node.src,
-                )
-            )
-
-    if scene_triangles > warn_scene_limit:
-        warnings.append(
-            Stage1Diagnostic(
-                "W_HEAVY_ASSET",
-                f"Scene total of {scene_triangles} asset triangles exceeds threshold {warn_scene_limit}",
-                lookup_source_loc(merged_smap, "objects"),
-            )
+        node_src_map[node.id] = node.src
+        if node.geometry["kind"] == "asset":
+            aid, sidecar = resolved.asset_infos[node.id]
+            if sidecar.get("triangles") is not None:
+                asset_tris_map[aid] = int(sidecar["triangles"])
+        ir_like_objects.append(
+            {
+                "id": node.id,
+                "geometry": node.geometry,
+                "pre_subdivide": node.pre_subdivide,
+            }
         )
 
+    budget_report = check_scene_triangle_budgets(
+        ir_like_objects,
+        asset_triangles=asset_tris_map,
+        warn_asset=warn_asset_limit,
+        warn_scene=warn_scene_limit,
+    )
+    for bw in budget_report.warnings:
+        w_src = node_src_map.get(bw.node_id, lookup_source_loc(expanded_smap, "objects")) if bw.node_id else lookup_source_loc(expanded_smap, "objects")
+        warnings.append(Stage1Diagnostic(bw.code, bw.message, w_src))
+
     triangle_totals = {
-        "scene_triangles": scene_triangles,
-        "asset_parts": per_part_triangles,
+        "scene_triangles": budget_report.total_triangles,
+        "asset_parts": budget_report.per_node,
     }
     ir_model, ir_json = emit_ir(
         resolved,

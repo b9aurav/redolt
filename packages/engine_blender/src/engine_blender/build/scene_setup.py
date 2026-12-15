@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import random
 from typing import Any
 
@@ -10,6 +11,7 @@ from ..greybox import apply_greybox_materials, build_greybox_environment, build_
 from .assets import compute_sha256, resolve_sandboxed_asset_path
 from .errors import EngineBlenderError
 from .materials import create_material, ensure_node_tree
+from .mesh_recipe import build_mesh_recipe, ensure_engine_geometry_on_path
 from .primitives import ir_frame_to_blender
 from .registry import (
     GEOMETRY_BUILDERS,
@@ -33,16 +35,19 @@ def validate_ir_envelope(ir: dict[str, Any]) -> None:
     if major != 0:
         raise EngineBlenderError("X_IR_VERSION", f"Unsupported IR major version: {major}")
 
+    allowed_features = set(SUPPORTED_FEATURES) | {"mesh_recipe"}
+    allowed_kinds = set(SUPPORTED_GEOMETRY_KINDS) | {"mesh_recipe"}
+
     features = ir.get("features", [])
     if not isinstance(features, list):
         raise EngineBlenderError("X_BUILD_FAILED", "IR 'features' field must be a list")
     for feat in features:
-        if feat not in SUPPORTED_FEATURES:
+        if feat not in allowed_features:
             raise EngineBlenderError("X_IR_FEATURE", f"Unsupported IR feature: {feat!r}")
 
     for obj in ir.get("objects", []):
         kind = (obj.get("geometry") or {}).get("kind")
-        if kind not in SUPPORTED_GEOMETRY_KINDS:
+        if kind not in allowed_kinds:
             raise EngineBlenderError("X_UNKNOWN_KIND", f"Unknown geometry kind: {kind}", src=obj.get("src"))
 
     for trk in ir.get("tracks", []):
@@ -119,15 +124,31 @@ def _order_nodes_parents_first(nodes: list[dict[str, Any]]) -> list[dict[str, An
     return ordered
 
 
+def _init_recipe_disk_cache(project_root: str | None) -> Any:
+    if not project_root:
+        return None
+    ensure_engine_geometry_on_path()
+    try:
+        from engine_geometry import MeshCache
+    except ImportError:
+        return None
+    return MeshCache(Path(project_root) / ".engine_cache" / "meshes")
+
+
 def build_objects(
     scene: Any,
     nodes: list[dict[str, Any]],
     assets_by_id: dict[str, dict[str, Any]] | None = None,
     project_root: str | None = None,
     imported_assets_out: dict[str, dict[str, Any]] | None = None,
+    greybox: bool = False,
 ) -> dict[str, Any]:
     """Creates all IR object nodes in parent-first order with transforms, shading, and materials."""
     created: dict[str, Any] = {}
+    recipe_mesh_cache: dict[str, Any] = {}
+    recipe_disk_cache: Any = None
+    disk_cache_initialized = False
+
     for node in _order_nodes_parents_first(nodes):
         kind = node["geometry"]["kind"]
         if kind == "asset":
@@ -137,6 +158,15 @@ def build_objects(
                 project_root=project_root,
                 scene=scene,
                 imported_actions_out=imported_assets_out,
+            )
+        elif kind == "mesh_recipe":
+            if not disk_cache_initialized:
+                recipe_disk_cache = _init_recipe_disk_cache(project_root)
+                disk_cache_initialized = True
+            obj = build_mesh_recipe(
+                node,
+                mesh_cache=recipe_mesh_cache,
+                disk_cache=recipe_disk_cache,
             )
         else:
             builder = GEOMETRY_BUILDERS.get(kind)
@@ -169,12 +199,22 @@ def build_objects(
         mat_spec = node.get("material")
         if mat_spec is not None and obj.data is not None and hasattr(obj.data, "materials"):
             mat = create_material(f"{node['id']}_mat", mat_spec)
-            obj.data.materials.clear()
-            obj.data.materials.append(mat)
+            if kind == "mesh_recipe" and not greybox:
+                # Preserve per-object materials when multiple objects share a cached mesh datablock
+                if len(obj.data.materials) == 0:
+                    obj.data.materials.append(mat)
+                if hasattr(obj, "material_slots") and len(obj.material_slots) > 0:
+                    obj.material_slots[0].link = "OBJECT"
+                    obj.material_slots[0].material = mat
+                else:
+                    obj.data.materials.clear()
+                    obj.data.materials.append(mat)
+            else:
+                obj.data.materials.clear()
+                obj.data.materials.append(mat)
 
         created[node["id"]] = obj
     return created
-
 
 
 def build_audio(
@@ -611,6 +651,7 @@ def build_scene_from_ir(
         assets_by_id=assets_by_id,
         project_root=project_root,
         imported_assets_out=imported_assets_by_id,
+        greybox=greybox,
     )
     pivot_empties = build_pivot_empties(target_scene, ir.get("objects", []), objects_by_id)
     bend_origins = build_deforms(target_scene, ir.get("objects", []), objects_by_id)
