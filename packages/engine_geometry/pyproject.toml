@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "engine-geometry"
+version = "0.1.0"
+description = "Pure-stdlib parametric hard-surface mesh kernel"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,9 +1,9 @@
 # ARCHITECTURE.md — Config-to-Animation Engine (working title: `ENGINE`)
 
-Status: design v0.6. Written for AI coding agents. Read it fully before writing code.
+Status: design v0.7. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 describe the engine as designed for IR `0.1.0` and are reported implemented (milestones M0 to M7, section 19). Sections 20 to 27 are marked **[planned]**: they describe the next versions (IR `0.2.0` and later). **Do not implement a [planned] section until its phase is started in section 15.1.** Owner decisions recorded in v0.3: Blender 5.0+ only (CI on 5.2 LTS and 5.3), four visual quality targets, camera work before text and titles.
-v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
+**How to read this file.** Sections 0 to 18 describe the engine as designed for IR `0.1.0` and are reported implemented (milestones M0 to M7, section 19). Sections 20 to 28 are marked **[planned]**: they describe the next versions (IR `0.2.0` and later). **Do not implement a [planned] section until its phase is started in section 15.1.** Owner decisions recorded in v0.3: Blender 5.0+ only (CI on 5.2 LTS and 5.3), four visual quality targets, camera work before text and titles.
+v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
 ## 0. Rules for the implementing agent
 
@@ -46,13 +46,13 @@ video.yaml -> [Stage 1: engine-core] -> scene_ir.json -> [Stage 2: engine-blende
 
 Boundary rules:
 - The stages communicate **only** through files and CLI subprocess calls. Neither imports the other's code.
-- Stage 2 runs inside Blender's bundled Python, which has no third-party packages. It reads the IR with `json` and does only light checks (`ir_version` major, known kinds and channels). The Pydantic models and JSON Schema in `engine_ir` are used by Stage 1 and by tests, **not** by Stage 2 at runtime. A test must check that Stage 2's registry of kinds and channels covers every kind and channel in the IR JSON Schema.
+- Stage 2 runs inside Blender's bundled Python, which has no third-party packages. It may import the standard-library-only `engine_geometry` package (section 28.2). It reads the IR with `json` and does only light checks (`ir_version` major, known kinds and channels). The Pydantic models and JSON Schema in `engine_ir` are used by Stage 1 and by tests, **not** by Stage 2 at runtime. A test must check that Stage 2's registry of kinds and channels covers every kind and channel in the IR JSON Schema.
 - Do not put Blender property paths or Blender modifier names in the IR. The IR uses this engine's vocabulary (`bend`, `location.z`). Stage 2 translates.
 - Licensing questions are decided by a lawyer, not by the agent. Do not add license headers other than the ones listed here.
 
 ## 3. Repository layout
 
-Every package uses the same layout: `packages/<pkg>/src/<pkg>/`, with its own `pyproject.toml`. Install Stage 1 and `engine_ir` with editable installs (`pip install -e packages/engine_ir packages/engine_core`). `engine_blender` is not installed into Blender; `worker.py` adds its own `src` folder to `sys.path` at start.
+Every package uses the same layout: `packages/<pkg>/src/<pkg>/`, with its own `pyproject.toml`. Install Stage 1 and `engine_ir` with editable installs (`pip install -e packages/engine_ir packages/engine_core`). `engine_blender` is not installed into Blender; `worker.py` adds its own `src` folder, and `engine_geometry`'s once section 28 exists, to `sys.path` at start.
 
 ```
 repo/
@@ -64,6 +64,7 @@ repo/
       src/engine_ir/
         models.py, schema.py     # IR Pydantic models + generated JSON Schema (no bpy)
         branding.json, branding.py   # section 18
+    engine_geometry/             # [planned, section 28] pure-stdlib mesh kernel, MIT, no bpy
     engine_core/                 # Stage 1 (no bpy)
       pyproject.toml
       src/engine_core/
@@ -157,11 +158,12 @@ output: video.mp4
 
 | Object key | Meaning |
 |---|---|
-| `parts` | Required and **non-empty** (at least one part; `minProperties: 1` in the config JSON Schema, otherwise `E_SCHEMA`). Map of part name to part. This guarantees that actions such as `color`, which fan out to every part, always have a target |
+| `parts` | Required and **non-empty** (unless `use` is given, section 28) (at least one part; `minProperties: 1` in the config JSON Schema, otherwise `E_SCHEMA`). Map of part name to part. This guarantees that actions such as `color`, which fan out to every part, always have a target |
 | `position` | Top-level objects only. A word (`center`, `left`, `right`, `front`, `back`) or `[x, y, z]` meters. Places the object **root origin** |
 | `on_top_of` | Another object's name. Places this object on it (section 7) and attaches it rigidly (section 8) |
 | `side` | With `on_top_of`: `left`, `right`, `front`, `back`, `center` (default `center`) |
 | `controls`, `states` | See 5.5 |
+| `use`, `params` | [planned, section 28] instantiate a model file |
 
 An object has either `position` or `on_top_of`. Neither: `position: center`. Both: `E_SCHEMA`.
 
@@ -343,6 +345,7 @@ All layout uses axis-aligned bounding boxes (AABB) in meters, from analytic prim
 - **Anchors** of an AABB with `min`, `max`, `c = (min + max) / 2`: `top = (c.x, c.y, max.z)`, `bottom = (c.x, c.y, min.z)`, `left_edge = (min.x, c.y, c.z)`, `right_edge = (max.x, c.y, c.z)`, `front_edge = (c.x, min.y, c.z)`, `back_edge = (c.x, max.y, c.z)`, `center = c`. Any other name: `E_UNKNOWN_ANCHOR`.
 - **Part placement** in the object frame: a primitive part's center is `(offset.x, offset.y, elevation + size.z / 2)`. An asset part is placed so that its AABB bottom-center lands at `(offset.x, offset.y, elevation)`, so its IR `location = (offset.x - bbox.cx, offset.y - bbox.cy, elevation - bbox.min.z)`. A part with `attach_to` adds the target anchor's position (in the object frame) to its own `offset`/`elevation`.
 - **Object AABB** = union of its part AABBs in the object frame.
+- **Recipe parts (section 28):** the part origin is placed at `(offset.x, offset.y, elevation)` and the geometry is used as authored, so its AABB (the IR `bounds`) is generally not centered on the origin. `elevation` is the height of the part's local `z = 0` plane.
 
 ### 7.2 Placing objects
 
@@ -489,7 +492,7 @@ blender --factory-startup -b -P packages/engine_blender/src/engine_blender/worke
 ```
 
 Rules:
-- Standard library + `bpy` only (section 2). `worker.py` adds its own `src` directory to `sys.path`.
+- Standard library + `bpy` only (section 2). `worker.py` adds its own `src` directory, and the `src` directory of `engine_geometry` once section 28 exists, to `sys.path`.
 - **Startup checks, in this order, before anything is deleted or imported:** (1) `bpy.app.version >= (5, 0, 0)`, otherwise `X_BLENDER_VERSION` with the found and required versions; (2) read the IR with `json` (unreadable or invalid JSON is `X_BUILD_FAILED`); (3) `ir_version` major matches, otherwise `X_IR_VERSION`; (4) read `features` as `ir.get("features", [])` (an absent key means no optional features, so IR and golden files written before `features` existed, including all M0 to M7 files, pass without regeneration), and every entry must be in Stage 2's supported set, otherwise `X_IR_FEATURE` naming the first unsupported feature. Only then delete the default scene objects and import assets. There are no Blender 4.x code paths (section 20.2).
 - Start from `--factory-startup` and **delete the default cube, camera and light** before building.
 - Use the data API (`bpy.data`) wherever possible. Avoid `bpy.ops` that depend on selection, active object or UI context.
@@ -574,6 +577,10 @@ The former "Milestone 8" (Three.js adapter and public release) is now phase P5. 
 | P4 Content | Text and titles, audio, optional effects (section 25) | A scene with a 3D title and a soundtrack renders to MP4 |
 | P5 Release | Three.js preview adapter with a capabilities file, agent benchmark, `llms.txt` and tool definitions, license and name locked, `ir_version` 1.0.0 (sections 26, 27) | Benchmark results are reproducible and published; a fresh clone renders an MP4 within the documented time |
 
+### 15.2 Geometry phases [planned]
+
+The model-file phases G0 to G3 (section 28.14) start after P5, behind an owner gate.
+
 ## 16. Common mistakes checklist (verify before every commit)
 
 - [ ] Stage 1 contains no `import bpy` (add a CI grep that fails the build).
@@ -606,11 +613,15 @@ The former "Milestone 8" (Three.js adapter and public release) is now phase P5. 
 - [ ] Randomness (roughness noise) is seeded from explicit IR fields, never from time or process state.
 - [ ] Sidecar fields added after the first version (`triangles`, `clips`) are optional; old sidecars stay valid.
 - [ ] Stage 1 computes all clip timing (frames, repeats, cuts); Stage 2 only places strips.
+- [ ] `engine_geometry` imports only the standard library (add a CI grep for `bpy` and third-party imports).
+- [ ] Every expression with an operator, space, comma or function call is quoted in YAML; the kernel never sees an expression.
+- [ ] Every kernel result is closed, manifold and outward-facing; caps from section 28.7 are checked before building.
+- [ ] Recipe parts get no node-level `bevel` or `smooth`; the geometry cache key excludes the Blender version.
 - [ ] Every new behavior has a test and every new error code has a negative test.
 
 ## 17. Open questions (agent must not decide these)
 
-Create `OPEN_QUESTIONS.md` with these and leave them open: project name; license of Stage 1 and `engine_ir`; plugin manifest format; audio; additional targets and their adapters; surface/armature attachment; light transitions over time; camera animation; text objects; repeated parts; hosted rendering. Also open (v0.3): the default view transform for scenes that do not set one (existing golden images use the current look); golden-image thresholds; how text layout gets its bounding box (section 25); the Three.js parity subset; license and name timing. Closed in v0.3: the supported Blender range (section 20.2), the four quality targets (section 21) and the phase order (camera before text). Also the **provisional constants** the owner will review: position words, `side` fractions, camera framing constants, named colors (`data/colors.json`), light presets (`data/light_presets.json`), quality presets, default roughness/metallic, floor size, the greybox gray and light setup, roughness-variation defaults, the `three_quarter` direction, the layout lock scope, the heavy-asset triangle thresholds, the root-motion threshold.
+Create `OPEN_QUESTIONS.md` with these and leave them open: project name; license of Stage 1 and `engine_ir`; plugin manifest format; audio; additional targets and their adapters; surface/armature attachment; light transitions over time; camera animation; text objects; repeated parts; hosted rendering. Also open (v0.3): the default view transform for scenes that do not set one (existing golden images use the current look); golden-image thresholds; how text layout gets its bounding box (section 25); the Three.js parity subset; license and name timing. Closed in v0.7: kernel license MIT, fixed fillet sampling, booleans deferred, model resolution order (section 28.15). Open in v0.7: the exact Blender call for custom split normals, the cross-platform float tolerance, the starter library contents. Closed in v0.3: the supported Blender range (section 20.2), the four quality targets (section 21) and the phase order (camera before text). Also the **provisional constants** the owner will review: position words, `side` fractions, camera framing constants, named colors (`data/colors.json`), light presets (`data/light_presets.json`), quality presets, default roughness/metallic, floor size, the greybox gray and light setup, roughness-variation defaults, the `three_quarter` direction, the layout lock scope, the heavy-asset triangle thresholds, the root-motion threshold.
 
 ## 18. Project name and branding (must be easy to change)
 
@@ -692,7 +703,7 @@ Known limitations (each is assigned to a phase): all materials share fixed value
 ### 20.1 IR versioning and `features`
 
 - `ir_version` is semver. While the major version is 0: new optional fields and features bump the **minor** version; fixes that do not change the schema bump the patch. Changing the meaning of anything in section 4 is **not allowed** before 1.0.0.
-- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
+- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `mesh_recipe`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
 - Stage 2 has a list of supported features. If the IR names a feature it does not support, it fails with `X_IR_FEATURE` (never ignore it). It also fails with `X_IR_VERSION` when the major version differs.
 - `engine migrate-ir <file>` upgrades an old IR. Migration functions live in `engine_ir` (no `bpy`). The first one converts a `0.1` static `camera` block into a `0.2` camera node, its target and one cut at frame 0.
 - `capabilities/<target>.json` lists the supported features per target; Stage 1 checks `features` against it (`E_UNSUPPORTED_BY_TARGET`).
@@ -729,7 +740,7 @@ All values the executor needs are explicit in the IR. Preset names are resolved 
 2. **Presets** (config key `material: <preset>` on a part, resolved from `data/material_presets.json`): `water`, `brushed_metal`, `glass`, `matte_stone`, `glow`. Provisional values from section 21: water roughness 0.03 and transmission with ior 1.33; brushed_metal metallic 0.92 and roughness 0.25; glass transmission 1.0 and ior 1.45; matte_stone roughness 0.88 with `roughness_variation` amount 0.2; glow emission strength set by the owner. A part may override any single field after naming a preset. Unknown preset: `E_UNKNOWN_PRESET`.
 3. **Color management.** `output.color_management: {"view_transform": "AgX", "look": "None", "exposure": 0.0}`. Feature: `color_management`. The default for scenes that do not set it is an open question (section 17), because it changes every existing image.
 4. **Environment.** `environment.sky` is one of `{"type": "color", "color"}` (current behavior), `{"type": "nishita", "sun_elevation_rad", "sun_rotation_rad", "air", "dust"}` (feature `sky_nishita`) or `{"type": "hdri", "asset_id", "rotation_rad", "strength"}` (feature `sky_hdri`; the asset is listed in `assets`, `.hdr` or `.exr`, inside the sandbox).
-5. **Shading and bevel.** A node may carry `shading: {"smooth": bool, "bevel": {"width_m", "segments", "angle_limit_rad", "clamp_overlap": true} | null}` (feature `shading_bevel`). Defaults for new scenes: smooth on sphere, cylinder and cone; bevel on box with `width_m = min(0.008, 0.1 * min(size))` and `clamp_overlap: true`, so small mechanical parts keep their shape. Part keys `smooth` and `bevel` override; `bevel: none` turns it off. Modifier order is fixed by section 8.2 (subdivision, bend, bevel).
+5. **Shading and bevel.** A node may carry `shading: {"smooth": bool, "bevel": {"width_m", "segments", "angle_limit_rad", "clamp_overlap": true} | null}` (feature `shading_bevel`). Defaults for new scenes: smooth on sphere, cylinder and cone; bevel on box with `width_m = min(0.008, 0.1 * min(size))` and `clamp_overlap: true`, so small mechanical parts keep their shape. Part keys `smooth` and `bevel` override; `bevel: none` turns it off. Parts built from a model recipe take neither `bevel` nor `smooth` (section 28.6). Modifier order is fixed by section 8.2 (subdivision, bend, bevel).
 6. **Post.** `post.glare: {"type", "threshold", "strength", "size"}` (feature `post_glare`). The executor builds it with the 5.x compositor API (`compositing_node_group`, Group Output, sockets). The IR type names are abstract (`fog_glow`, `bloom`); Stage 2 maps them to what exists.
 7. **Parity.** Preview (EEVEE) and final (Cycles) must stay close for the four targets; any setting that exists in only one engine is listed in `capabilities/blender.json` with a note.
 
@@ -767,7 +778,7 @@ Camera becomes a **node**, so the existing track machinery applies and nothing i
 
 ### 24.2 Heavy asset warnings [planned, P0]
 
-- Stage 1 warns with `W_HEAVY_ASSET` when one asset exceeds `triangle_warn_asset` triangles, or when the sum over all asset parts exceeds `triangle_warn_scene`. Provisional constants in `data/constants.json`: 150000 and 1000000. A `pre_subdivide` multiplies an asset's count by `4 ** levels` before the check. Primitives are not counted. A missing `triangles` field gives no warning.
+- Stage 1 warns with `W_HEAVY_ASSET` when one asset exceeds `triangle_warn_asset` triangles, or when the sum over all asset parts exceeds `triangle_warn_scene`. Provisional constants in `data/constants.json`: 150000 and 1000000. A `pre_subdivide` multiplies an asset's count by `4 ** levels` before the check. Primitives are not counted. Recipe parts are counted from their exact triangle count (section 28.9). A missing `triangles` field gives no warning.
 - It is a warning only, never an error. `engine check --json` includes the totals.
 - Purpose: render time grows with triangle count, and generated hero assets can be much heavier than hand-modeled ones.
 
@@ -831,3 +842,172 @@ How to make the `.glb` assets this engine consumes. This work happens **outside*
 5. Export `.glb`, run `engine assets add`, and use the asset by name.
 
 Check the license of every tool and clip library used (for example Mixamo or a motion-capture tool) before bundling any of the output in the examples gallery.
+
+## 28. Model files and the geometry kernel [planned, phases G0 to G3]
+
+Model files let authors describe hard-surface and mechanical shapes with a few typed parameters. The engine does the geometry math. A model is a separate YAML file that a scene imports and instantiates.
+
+### 28.1 Goals and limits
+
+- **Goal:** closed, manifold, predictable meshes from short parameter lists, so an agent writes numbers and never vertices. It complements `.glb` import for hero assets.
+- **In v1:** `rounded_box`, `cylinder`, `cone`, `revolve`, `extrude` (with holes), then `mirror` and `array` (section 28.6).
+- **Not in v1:** boolean operations (not in the kernel; a future boolean would be a separate Stage 2 operation behind its own feature flag), sweeps and lofts, general 3D edge bevels (see 28.6), UV unwrapping (use object-space or triplanar procedural materials), detection of 3D intersections between different parts, organic and nature generators (terrain, trees). Those may become more operation or generator kinds inside this framework later.
+
+### 28.2 Packages and where code runs
+
+- New package `packages/engine_geometry/src/engine_geometry/`: **standard library only, no `bpy`, MIT license** (owner's choice, section 28.15). Modules: one per operation, `triangulate.py`, `bounds.py`, `estimate.py`, `verify.py`.
+- **Stage 1** uses it for exact bounds, exact triangle counts and `engine check --verify-geometry`. **Stage 2** uses it to build meshes. Stage 2 stays standard-library-only: `worker.py` adds the package's `src` folder to `sys.path`, as it does for its own.
+- The expression evaluator (28.4) lives in `engine_core`. Stage 2 receives explicit numbers only.
+
+### 28.3 Model file format
+
+File name `<name>.model.yaml`. Top-level keys: `model` (name, `^[a-z][a-z0-9_]*$`), `model_version` (semver), `params`, `anchors`, `parts`, and optional `crease_deg` (a number from 0 to 180, default 30; a part may override it with its own `crease_deg`, for example a smooth curved body with a crisp faceted cap). `controls` and `states` inside a model are reserved (`E_RESERVED_KEY`); they stay in the scene.
+
+```yaml
+model: bottle
+model_version: 1.0.0
+params:
+  height: {type: number, default: 0.24, min: 0.05, max: 1.0}
+  radius: {type: number, default: 0.035, min: 0.01, max: 0.2}
+  neck:   {type: number, default: 0.35, min: 0.2, max: 0.9}    # neck radius as a fraction of the body radius
+  glass:  {type: color, default: "#9fd3c7"}
+anchors:
+  mouth: [0, 0, $height]
+parts:
+  body:
+    op: revolve
+    profile:                       # [radius, z] pairs from bottom to top; first and last point on the axis
+      - [0, 0]
+      - [$radius, 0]
+      - [$radius, "$height * 0.6"]
+      - ["$neck * $radius", "$height * 0.8"]
+      - ["$neck * $radius", $height]
+      - [0, $height]
+    fillet: 0.004
+    fillet_segments: 6
+    segments: 48
+    material: {color: $glass, roughness: 0.05, transmission: 1.0, ior: 1.5}
+  cap:
+    op: cylinder
+    radius: "$neck * $radius * 1.1"
+    height: 0.02
+    segments: 32
+    elevation: $height
+    material: {color: "#2b2b2b", roughness: 0.4}
+```
+
+- **Param types:** `number`, `integer`, `bool`, `color`, `enum` (with `values`). Every param needs a `default`. `min` and `max` apply to numbers and integers. Unknown or invalid params: `E_MODEL_PARAM`.
+- **Part placement.** The part origin is placed at `(offset.x, offset.y, elevation)` in the model's frame, with `elevation` and `offset` as in section 5.2. `rounded_box`, `cylinder` and `cone` are centered in x and y with their bottom at the part's `z = 0`. A `revolve` turns around the part's Z axis and uses the profile `z` values as written; **every profile `z` must be `>= 0`** (`E_PROFILE`), so shapes grow upward from the origin plane and `elevation` stays meaningful. An `extrude` uses its profile `x` and `y` **as written** (it is not re-centered, so an off-center profile stays off-center before a `mirror` or radial `array`) and runs from `z = 0` to `z = depth`. For a recipe part, `elevation` is the height of the part's local `z = 0` plane, which is its bottom face unless a revolve profile starts above 0.
+- **Materials** use the section 22 fields (a preset name, or a mapping with `color`, `roughness`, `metallic`, `emission`, `transmission`, `ior`).
+- **Anchors** are named points in the model's frame (`^[a-z][a-z0-9_]*$`). They are valid wherever an anchor name is accepted (`attach_to`, `pivot`, 7.1); an unknown name is `E_UNKNOWN_ANCHOR`. The standard bounding-box anchors of section 7.1 always exist.
+- **No nested imports in v1:** a model file may not import other models (`E_NOT_IMPLEMENTED`).
+
+### 28.4 Expressions
+
+- A numeric field may be a number, a bare `$param`, or an expression string using numbers, `$params`, `+ - * / **`, parentheses, unary minus, the constant `pi` and the functions `abs`, `min`, `max`, `sqrt`, `sin`, `cos`, `radians`, `clamp(x, lo, hi)` and `lerp(a, b, t)`.
+- Limits: 256 characters, nesting depth 16. A division by zero, a non-finite result, an unknown name or function, or a limit breach is `E_EXPR`.
+- Evaluation is a hand-written parser. **Never `eval`.**
+- **Non-numeric fields.** A bare `$param` also substitutes into `color`, `bool` and `enum` fields (for example `color: $glass`), provided the param's type matches the field; a mismatch is `E_MODEL_PARAM`. Expressions produce numbers only, so these fields accept a literal or a bare `$param`. An `integer` field (`segments`, `count`, `fillet_segments`) rejects an expression result that is not a whole number (`E_EXPR`).
+- **Quoting rule (YAML):** quote every expression that contains an operator, a space, a comma, `#`, `:` or a function call, for example `"$neck * $radius"`. Unquoted forms are allowed only for plain numbers and a bare `$param`. Plain scalars that start with `*`, `&`, `[` or `{` are not strings in YAML, and `- $x` is a list item, so the rule exists to prevent parse errors. This rule also goes into the `llms.txt` guide (27.4).
+
+### 28.5 Using a model in a scene
+
+```yaml
+import: [models/bottle.model.yaml]
+objects:
+  hero: {use: bottle, params: {height: 0.3}, on_top_of: table}
+```
+
+- `use` and `params` are object keys. A `use` object expands into the model's parts (`hero.body`, `hero.cap`). Controls and states in the scene may name them.
+- Allowed together with `use`: `position`, `on_top_of`, `side`, `controls`, `states`, and extra `parts` (their names must not collide with model part names: `E_DUPLICATE_ID`).
+- **Not allowed on a `use` object: `size` and `scale`.** Dimensions come from `params` only (`E_SCHEMA`).
+- **Resolution of a model name:** `builtin:<name>` resolves only from the built-in library (`engine_core/builtin_models/`). Any other name resolves from imported files first, then from `project_root/models/<name>.model.yaml`. The first match wins. All paths stay inside the project root (`E_PATH_ESCAPE`). Not found: `E_MODEL_NOT_FOUND`.
+
+### 28.6 Operations (v1)
+
+Each part has one base `op`, then optional `mirror`, then optional `array`. This order is fixed. Every result is **one or more closed manifold shells with outward normals**: an `array`, or a `mirror` without `merge`, makes several disjoint shells, and each one must be closed.
+
+| op | Arguments | Notes |
+|---|---|---|
+| `rounded_box` | `size [x,y,z]`, `radius`, `fillet_segments` | `radius` rounds all edges and corners; `0 <= radius <= min(size) / 2`; `radius 0` gives a sharp box |
+| `cylinder` | `radius`, `height`, `segments`, optional `cap_bevel {width, segments}` | `cap_bevel` adds a beveled ring at both end caps; `width <= min(radius, height) / 2` |
+| `cone` | `radius`, optional `top_radius` (default 0), `height`, `segments`, optional `cap_bevel` | `cap_bevel` applies to flat caps only |
+| `revolve` | `profile [[r, z], ...]`, `segments`, optional `fillet`, `fillet_segments` | full 360 degrees only; first and last point must lie on the axis (`r = 0`); every `z >= 0` |
+| `extrude` | `profile [[x, y], ...]`, optional `holes [[...], ...]`, `depth`, optional `fillet`, `fillet_segments` | outer polygon with optional holes; no booleans needed; `x` and `y` are used as written |
+
+**Bevel scope (decided).** v1 has no general 3D edge bevel. Rounding comes from `radius` on `rounded_box`, `fillet` on 2D profiles, and `cap_bevel` on cylinders and cones. `cap_bevel` on `extrude` is deferred, because offsetting a concave outline is not reliable. Blender's own Bevel modifier (section 22) is **not** applied to recipe parts: a part built from a model rejects node-level `bevel` and `smooth` keys (`E_SCHEMA`).
+
+**Topology rules**
+- **Fillets** replace a corner with an arc of exactly `fillet_segments` segments (default 6, range 1 to 16). The radius is limited to half the shorter adjacent segment; a larger request is `E_PROFILE` with the allowed maximum in the hint. Corners on the revolve axis are never filleted.
+- **`revolve`:** every profile point needs `r >= 0` and `z >= 0` (negative is `E_PROFILE`). A point with `r == 0` becomes a **single pole vertex** with a triangle fan, never degenerate quads. Reject consecutive duplicate points, fewer than 3 points, and self-intersecting profile segments (`E_PROFILE`).
+- **`extrude`:** Stage 1 normalizes winding (outer counterclockwise, holes clockwise). Each hole must lie strictly inside the outer polygon, and holes must not overlap or touch each other (`E_PROFILE`). Caps are triangulated deterministically: bridge each hole to the outer ring (holes processed by maximum x descending, ties by index), then ear clipping.
+- **`mirror`** `{axis: x|y|z, merge: true}`: mirrors across the plane through the part's origin. Triangle winding is **flipped on the mirrored copy** so normals stay outward. With `merge: true`, vertices within `1e-6` of the plane are snapped onto it and welded, so the result stays manifold.
+- **`array`** `{count, offset [dx,dy,dz], rotate_deg [rx,ry,rz]}`: copy `i` is moved by `i * offset` and rotated by `i * rotate_deg` about the part's origin (order XYZ). A gear's teeth use `offset [0,0,0]` and `rotate_deg [0,0,360/count]`.
+- **Normals:** the kernel outputs a normal per face corner. Faces meeting at an angle below `crease_deg` (default 30; a model-level key that a part may override with its own `crease_deg`) share smooth normals; harder edges stay sharp.
+
+### 28.7 Limits (provisional, `data/constants.json` -> `model_limits`)
+
+`segments` 3 to 128; `fillet_segments` 1 to 16; `array.count` at most 256; profile points at most 256; holes at most 64, each with at most 256 points; parts per model at most 64; model file at most 256 KB; unique triangles per recipe at most 500000. A breach is `E_LIMIT`, and it is checked before any mesh is built, so a request like `array: {count: 10000}` cannot stall `--verify-geometry`.
+
+### 28.8 IR: `mesh_recipe`
+
+Each model part becomes an IR node. Its geometry is explicit numbers; no expressions and no model names are needed to build it.
+
+```json
+{"kind": "mesh_recipe", "model": "bottle", "model_version": "1.0.0", "part": "body",
+ "op": "revolve", "args": {"profile": [[0, 0], [0.035, 0]], "segments": 48, "fillet": 0.004, "fillet_segments": 6, "crease_deg": 30},
+ "modifiers": {"mirror": null, "array": null},
+ "kernel_version": "0.1.0", "recipe_hash": "sha256:...",
+ "bounds": {"min": [-0.035, -0.035, 0.0], "max": [0.035, 0.035, 0.3]},
+ "triangles": 5184}
+```
+
+- Feature name: `mesh_recipe` (section 20.1). An executor that lacks it fails with `X_IR_FEATURE`.
+- **Custom anchors** (28.3) live on the object's **root `group` node** as an optional field `"anchors": {"mouth": [0, 0, 0.3]}`, in the object frame. Part nodes do not repeat them. An `attach.anchor` or a `pivot` may name one: the lookup tries the target's bounding-box anchors (7.1) first, then the object's custom anchors. The `profile` in the snippet above is abbreviated for display.
+- `recipe_hash` = SHA-256 of the canonical JSON of `{op, args, modifiers, kernel_version}` (sorted keys, floats rounded to 6 decimals).
+- Stage 2 calls the kernel, then `mesh.from_pydata(vertices, [], faces)`, then sets the kernel's normals as custom split normals through Blender's API (the exact call is confirmed by a test on 5.2 and 5.3). Nodes with equal `recipe_hash` share one mesh datablock. A kernel failure is `X_MESH_FAILED`.
+
+### 28.9 Bounds and triangle budgets
+
+- Bounds are **exact** for every v1 operation, except that an array with rotation gets the conservative box of the rotated copies. Stage 1 gets them from the 2D profile work and closed-form formulas, without building a mesh.
+- Triangle counts are **exact closed forms** (segments are fixed, so the counts are deterministic). A test must show that each formula equals the count of the built mesh. Quads count as 2 triangles.
+- Recipe triangles feed the `W_HEAVY_ASSET` check (24.2) and the `E_LIMIT` check above.
+
+### 28.10 Determinism and cache
+
+- The same recipe and kernel version give the same mesh on one machine. Coordinates are rounded to 7 decimals before hashing and storing. Cross-platform CI compares counts exactly and positions within `1e-6`.
+- **Cache key: `(recipe_hash, kernel_version)`.** The kernel's output (vertices, faces, normals) does not depend on the Blender version, so `blender_version` is **not** part of the key.
+- Cache files live in `.engine_cache/meshes/<hash>.json.gz`, written and read with the standard library, and carry a content digest. A missing or corrupt entry is rebuilt. The cache is only an optimization; results never depend on it.
+
+### 28.11 Errors (added to section 10 when G0 starts, each with a trigger test)
+
+Stage 1: `E_MODEL_NOT_FOUND`, `E_MODEL_PARAM`, `E_EXPR`, `E_UNKNOWN_OP`, `E_PROFILE`, `E_GEOMETRY` (raised by `--verify-geometry`: open edge, degenerate face, inverted shell); limits use `E_LIMIT`. Stage 2: `X_MESH_FAILED`.
+
+### 28.12 Tests and acceptance
+
+1. Model validation: params, ranges, expressions (including every quoting mistake in 28.4), unknown ops, limits.
+2. Kernel topology on every operation: closed, manifold, positive signed volume (checked per connected shell, because an array makes several), no degenerate faces, pole welding, hole windings, mirror welding.
+3. Exact triangle counts and bounds equal the built mesh.
+4. Deterministic mesh hash; cache hit and corrupt-entry rebuild.
+5. Blender tests: the built mesh matches the kernel output, custom normals are applied, equal recipes share one mesh.
+6. Close-up reference renders of three starter models, EEVEE and Cycles: a **bottle** (revolve), a **device body** (rounded box and extrude with holes) and a **gear** (extrude and array), checked against quality targets 1 and 3.
+7. An agent test: a language model writes model files from descriptions; record the pass rate and the repair turns (section 21).
+
+### 28.13 Starter library
+
+`builtin:bottle`, `builtin:device_body`, `builtin:gear`, `builtin:pedestal`, each with documented params. The `llms.txt` guide (27.4) gets a models chapter: the quoting rule, the allowed functions, the limits and two worked examples.
+
+### 28.14 Phases
+
+These start after P5. **Gate (owner decision):** start G0 only if the showcase scenes and the first users show a gap that primitives and imported assets cannot fill.
+
+| Phase | Build | Exit criteria |
+|---|---|---|
+| G0 | `engine_geometry` skeleton, expression evaluator, model schema and resolution, `mesh_recipe` IR kind, `rounded_box`, `cylinder`, `cone`, exact bounds and counts, executor build with normals | A model using those operations compiles, renders in both modes, and its counts and bounds equal the verify step |
+| G1 | `revolve`, `extrude` with holes, fillets, `--verify-geometry` | Bottle and device body pass the topology tests |
+| G2 | `mirror`, `array`, custom anchors, the built-in library, the cache | Gear and the starter models pass; hash tests are stable |
+| G3 | Budgets and warnings, the `llms.txt` models chapter, close-up reference renders, the agent test | Reference renders approved; the agent pass rate is recorded |
+
+### 28.15 Decisions recorded (owner)
+
+Kernel license: **MIT** (independent of the still-open license question for `engine_core` and `engine_ir`). Curve sampling: **fixed** segments per fillet (default 6, range 1 to 16), no adaptive sampling. Booleans: **deferred**, not in the kernel. Model resolution: relative imports, then `project_root/models/`, with `builtin:` for the built-in library. Cache key: recipe hash and kernel version only.
