@@ -10,6 +10,7 @@ from typing import Any
 
 from engine_geometry import (
     KERNEL_VERSION,
+    Bounds,
     GeometryError,
     build_mesh,
     compute_bounds,
@@ -25,7 +26,7 @@ _RESERVED_MODEL_KEYS = {"controls", "states"}
 _ALLOWED_MODEL_KEYS = {"model", "model_version", "params", "anchors", "parts", "crease_deg"}
 _FORBIDDEN_USE_KEYS = {"size", "scale"}
 _FORBIDDEN_PART_KEYS = {"bevel", "smooth"}
-_SUPPORTED_KERNEL_OPS = {"rounded_box", "cylinder", "cone", "revolve", "extrude", "tube", "loft"}
+_SUPPORTED_KERNEL_OPS = {"rounded_box", "cylinder", "cone", "revolve", "extrude", "tube", "loft", "sdf"}
 _DECAL_FACINGS = ("+z", "-z", "+x", "-x", "+y", "-y")
 _DECAL_LIFT_M = 0.00005
 _VALID_ORIENTS = ("+x", "-x", "+y", "-y", "+z", "-z")
@@ -437,6 +438,50 @@ def _eval_cap_bevel(pspec: dict[str, Any], params: dict[str, Any], limits: dict[
     }
 
 
+def _eval_sdf_shape(raw: Any, params: dict[str, Any], ptypes: dict[str, str], label: str) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ModelError("E_SDF", f"{label} must be a mapping")
+    raw_type = raw.get("type")
+    if not isinstance(raw_type, str):
+        raise ModelError("E_SDF", f"{label}.type must be a string")
+    stype = resolve_typed_value(raw_type, "enum", params, ptypes)
+    out: dict[str, Any] = {"type": stype}
+
+    if "op" in raw and raw["op"] is not None:
+        out["op"] = resolve_typed_value(str(raw["op"]), "enum", params, ptypes)
+    if "pos" in raw and raw["pos"] is not None:
+        rp = raw["pos"]
+        if not isinstance(rp, list) or len(rp) != 3:
+            raise ModelError("E_SDF", f"{label}.pos must be [x, y, z]")
+        out["pos"] = [_clean_float(eval_number_expr(v, params)) for v in rp]
+    if "rotate_deg" in raw and raw["rotate_deg"] is not None:
+        rr = raw["rotate_deg"]
+        if not isinstance(rr, list) or len(rr) != 3:
+            raise ModelError("E_SDF", f"{label}.rotate_deg must be [rx, ry, rz]")
+        out["rotate_deg"] = [_clean_float(eval_number_expr(v, params)) for v in rr]
+    if "radius" in raw and raw["radius"] is not None:
+        out["radius"] = _clean_float(eval_number_expr(raw["radius"], params))
+    if "radii" in raw and raw["radii"] is not None:
+        rr = raw["radii"]
+        if not isinstance(rr, list) or len(rr) != 3:
+            raise ModelError("E_SDF", f"{label}.radii must be [rx, ry, rz]")
+        out["radii"] = [_clean_float(eval_number_expr(v, params)) for v in rr]
+    if "size" in raw and raw["size"] is not None:
+        rs = raw["size"]
+        if not isinstance(rs, list) or len(rs) != 3:
+            raise ModelError("E_SDF", f"{label}.size must be [sx, sy, sz]")
+        out["size"] = [_clean_float(eval_number_expr(v, params)) for v in rs]
+    if "height" in raw and raw["height"] is not None:
+        out["height"] = _clean_float(eval_number_expr(raw["height"], params))
+    for end_k in ("a", "b"):
+        if end_k in raw and raw[end_k] is not None:
+            re_pt = raw[end_k]
+            if not isinstance(re_pt, list) or len(re_pt) != 3:
+                raise ModelError("E_SDF", f"{label}.{end_k} must be [x, y, z]")
+            out[end_k] = [_clean_float(eval_number_expr(v, params)) for v in re_pt]
+    return out
+
+
 def _eval_part_args(
     op: str,
     pspec: dict[str, Any],
@@ -670,6 +715,52 @@ def _eval_part_args(
             "twist_deg": twist_deg,
             "crease_deg": _clean_float(crease_deg),
         }
+
+    if op == "sdf":
+        raw_shapes = pspec.get("shapes")
+        if not isinstance(raw_shapes, list) or not raw_shapes:
+            raise ModelError("E_SDF", "sdf requires a non-empty 'shapes' list")
+        raw_sub = pspec.get("subtract")
+        if raw_sub is not None and not isinstance(raw_sub, list):
+            raise ModelError("E_SDF", "sdf.subtract must be a list of shapes")
+        max_shapes = limits.get("sdf_shapes_max", 64)
+        total_shapes = len(raw_shapes) + (len(raw_sub) if raw_sub else 0)
+        if total_shapes > max_shapes:
+            raise ModelError("E_LIMIT", f"sdf has {total_shapes} shapes, exceeding limit {max_shapes}")
+
+        shapes_out = [_eval_sdf_shape(s, params, ptypes, f"sdf.shapes[{i}]") for i, s in enumerate(raw_shapes)]
+        blend = _clean_float(eval_number_expr(pspec.get("blend", 0.02), params))
+
+        raw_grid = pspec.get("grid", 32)
+        max_grid = limits.get("sdf_grid_max", 96)
+        if isinstance(raw_grid, list):
+            if len(raw_grid) != 3:
+                raise ModelError("E_SDF", "sdf.grid list must be [nx, ny, nz]")
+            grid_out: int | list[int] = [eval_int_expr(g, params) for g in raw_grid]
+            for gn in grid_out:
+                if gn < 4:
+                    raise ModelError("E_SDF", f"sdf.grid resolution {gn} must be >= 4")
+                if gn > max_grid:
+                    raise ModelError("E_LIMIT", f"sdf.grid resolution {gn} exceeds limit {max_grid}")
+        else:
+            g_val = eval_int_expr(raw_grid, params)
+            if g_val < 4:
+                raise ModelError("E_SDF", f"sdf.grid resolution {g_val} must be >= 4")
+            if g_val > max_grid:
+                raise ModelError("E_LIMIT", f"sdf.grid resolution {g_val} exceeds limit {max_grid}")
+            grid_out = g_val
+
+        args = {
+            "shapes": shapes_out,
+            "blend": blend,
+            "grid": grid_out,
+            "crease_deg": _clean_float(crease_deg),
+        }
+        if raw_sub:
+            args["subtract"] = [
+                _eval_sdf_shape(s, params, ptypes, f"sdf.subtract[{i}]") for i, s in enumerate(raw_sub)
+            ]
+        return args
 
     raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
 
@@ -929,17 +1020,40 @@ def compile_model_instance(
             args = _eval_part_args(op, pspec, params, ptypes, model_crease, limits)
             modifiers = _eval_modifiers(pspec, params, ptypes, limits)
 
-            tri_count = estimate_triangles(op, args, modifiers)
-            if tri_count > limits["unique_triangles_max"]:
-                raise ModelError(
-                    "E_LIMIT",
-                    f"part '{part_name}' estimates {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
-                )
-            bounds = compute_bounds(op, args, modifiers)
-
-            if verify_geometry:
+            if op == "sdf":
                 mesh = build_mesh(op, args, modifiers)
-                verify_mesh(mesh)
+                tri_count = len(mesh.faces)
+                if tri_count > limits["unique_triangles_max"]:
+                    raise ModelError(
+                        "E_LIMIT",
+                        f"part '{part_name}' generated {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
+                    )
+                bounds = Bounds(
+                    min=(
+                        _clean_float(min(v[0] for v in mesh.vertices)),
+                        _clean_float(min(v[1] for v in mesh.vertices)),
+                        _clean_float(min(v[2] for v in mesh.vertices)),
+                    ),
+                    max=(
+                        _clean_float(max(v[0] for v in mesh.vertices)),
+                        _clean_float(max(v[1] for v in mesh.vertices)),
+                        _clean_float(max(v[2] for v in mesh.vertices)),
+                    ),
+                )
+                if verify_geometry:
+                    verify_mesh(mesh)
+            else:
+                tri_count = estimate_triangles(op, args, modifiers)
+                if tri_count > limits["unique_triangles_max"]:
+                    raise ModelError(
+                        "E_LIMIT",
+                        f"part '{part_name}' estimates {tri_count} triangles, exceeding limit {limits['unique_triangles_max']}",
+                    )
+                bounds = compute_bounds(op, args, modifiers)
+
+                if verify_geometry:
+                    mesh = build_mesh(op, args, modifiers)
+                    verify_mesh(mesh)
 
             elevation = _clean_float(eval_number_expr(pspec.get("elevation", 0.0), params))
             raw_off = pspec.get("offset", [0.0, 0.0])

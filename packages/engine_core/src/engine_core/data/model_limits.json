@@ -16,5 +16,7 @@
   "tube_path_points_max": 64,
   "tube_segments_max": 64,
   "tube_path_segments_max": 32,
-  "loft_sections_max": 32
+  "loft_sections_max": 32,
+  "sdf_grid_max": 96,
+  "sdf_shapes_max": 64
 }
