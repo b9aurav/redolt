@@ -36,6 +36,12 @@ export interface MeshRecipeGeometryIR {
   kernel_version?: string;
 }
 
+export interface AssetGeometryIR {
+  kind: "asset";
+  asset_id: string;
+  material_overrides?: Record<string, MaterialIR> | null;
+}
+
 export interface CameraGeometryIR {
   kind: "camera";
   lens_mm: number;
@@ -48,6 +54,7 @@ export type GeometryIR =
   | GroupGeometryIR
   | PrimitiveGeometryIR
   | MeshRecipeGeometryIR
+  | AssetGeometryIR
   | CameraGeometryIR;
 
 export interface ObjectNodeIR {
@@ -58,6 +65,12 @@ export interface ObjectNodeIR {
   geometry: GeometryIR;
   material: MaterialIR | null;
   transform: TransformIR;
+}
+
+export interface AssetIR {
+  id: string;
+  path: string;
+  sha256: string;
 }
 
 export interface KeyframeIR {
@@ -114,6 +127,7 @@ export interface SceneIR {
     frame_start: number;
     frame_end: number;
   };
+  assets?: AssetIR[];
   objects: ObjectNodeIR[];
   tracks: TrackIR[];
   camera?: CameraIR | null;

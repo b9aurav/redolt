@@ -25,37 +25,62 @@
         height: 100%;
         display: block;
       }
-      #hud {
+      .hud {
         position: fixed;
-        top: 12px;
-        left: 12px;
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         padding: 6px 10px;
         border-radius: 6px;
-        background: rgba(18, 22, 28, 0.78);
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(18, 22, 28, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         font-size: 12px;
+      }
+      #hud-top {
+        top: 12px;
+        left: 12px;
+      }
+      #hud-timeline {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+      }
+      #scrub {
+        flex: 1;
+        accent-color: #6ea8fe;
+      }
+      #frame-label {
+        font-variant-numeric: tabular-nums;
+        min-width: 112px;
+        text-align: right;
       }
       #status.error {
         color: #ff7b7b;
       }
+      button,
       select {
         background: #1d232c;
         color: #e6ebf2;
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 4px;
-        padding: 2px 6px;
+        padding: 3px 8px;
         font-size: 12px;
+        cursor: pointer;
       }
     </style>
   </head>
   <body>
     <div id="viewport"></div>
-    <div id="hud">
+    <div id="hud-top" class="hud">
       <span id="status">Loading preview...</span>
+      <button id="mode-btn" type="button">Shot Camera</button>
       <select id="camera-select" aria-label="Camera"></select>
+    </div>
+    <div id="hud-timeline" class="hud">
+      <button id="play-btn" type="button">Play</button>
+      <button id="loop-btn" type="button">Loop: On</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Frame" />
+      <span id="frame-label">f 0/0 (0.00s)</span>
     </div>
     <script type="module" src="./player.js"></script>
   </body>

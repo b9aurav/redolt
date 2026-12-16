@@ -2,11 +2,22 @@ import * as THREE from "three";
 import { buildEmshGeometry } from "./emsh.js";
 import {
   computeCameraUpWorld,
+  evaluateTrack,
   horizontalToVerticalFovDeg,
   reverseRotationOrder,
 } from "./math.js";
 import { createPrimitiveGeometry } from "./primitives.js";
 import type { MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
+
+interface NodeBaseState {
+  location: [number, number, number];
+  rotation: [number, number, number];
+  scale: [number, number, number];
+  color?: [number, number, number];
+  lensMm?: number;
+  sensorWidthMm?: number;
+  morphBases?: Array<{ mesh: THREE.Mesh; values: number[] }>;
+}
 
 export interface BuiltScene {
   scene: THREE.Scene;
@@ -14,6 +25,10 @@ export interface BuiltScene {
   objectsById: Map<string, THREE.Object3D>;
   pivotsById: Map<string, THREE.Group>;
   camerasById: Map<string, THREE.PerspectiveCamera>;
+  trackToByCamId: Map<string, string>;
+  baseStates: Map<string, NodeBaseState>;
+  morphMeshesByNode: Map<string, THREE.Mesh[]>;
+  activeCameraId: string;
   activeCamera: THREE.PerspectiveCamera;
 }
 
@@ -50,7 +65,8 @@ function createMaterial(spec: MaterialIR): THREE.Material {
     THREE.LinearSRGBColorSpace,
   );
 
-  const hasTransmission = spec.transmission !== undefined && spec.transmission !== null && spec.transmission > 0;
+  const hasTransmission =
+    spec.transmission !== undefined && spec.transmission !== null && spec.transmission > 0;
   const params: THREE.MeshPhysicalMaterialParameters = {
     color: baseColor,
     roughness: spec.roughness,
@@ -78,9 +94,25 @@ function createMaterial(spec: MaterialIR): THREE.Material {
   return new THREE.MeshStandardMaterial(params);
 }
 
+export function resolveActiveCameraId(ir: SceneIR, frame: number): string | null {
+  if (!ir.cuts || ir.cuts.length === 0) {
+    return null;
+  }
+  let chosen = ir.cuts[0].camera;
+  for (const cut of ir.cuts) {
+    if (cut.frame <= frame) {
+      chosen = cut.camera;
+    } else {
+      break;
+    }
+  }
+  return chosen;
+}
+
 export function buildSceneFromIR(
   ir: SceneIR,
   meshesByHash: Map<string, ArrayBuffer>,
+  gltfByAssetId?: Map<string, THREE.Object3D>,
 ): BuiltScene {
   const scene = new THREE.Scene();
   const worldRoot = new THREE.Group();
@@ -92,11 +124,19 @@ export function buildSceneFromIR(
   const objectsById = new Map<string, THREE.Object3D>();
   const pivotsById = new Map<string, THREE.Group>();
   const camerasById = new Map<string, THREE.PerspectiveCamera>();
+  const trackToByCamId = new Map<string, string>();
+  const baseStates = new Map<string, NodeBaseState>();
+  const morphMeshesByNode = new Map<string, THREE.Mesh[]>();
   const geometryCache = new Map<string, THREE.BufferGeometry>();
 
   for (const node of orderNodesParentsFirst(ir.objects)) {
     let obj: THREE.Object3D;
     const g = node.geometry;
+    const baseState: NodeBaseState = {
+      location: [...node.transform.location],
+      rotation: [...node.transform.rotation_euler],
+      scale: [...node.transform.scale],
+    };
 
     if (g.kind === "group") {
       obj = new THREE.Group();
@@ -106,6 +146,9 @@ export function buildSceneFromIR(
       const mesh = new THREE.Mesh(geom, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      if (node.material) {
+        baseState.color = [node.material.color[0], node.material.color[1], node.material.color[2]];
+      }
       obj = mesh;
     } else if (g.kind === "mesh_recipe") {
       let geom = geometryCache.get(g.recipe_hash);
@@ -121,13 +164,61 @@ export function buildSceneFromIR(
       const mesh = new THREE.Mesh(geom, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      if (node.material) {
+        baseState.color = [node.material.color[0], node.material.color[1], node.material.color[2]];
+      }
       obj = mesh;
+    } else if (g.kind === "asset") {
+      const assetGroup = new THREE.Group();
+      const loaded = gltfByAssetId?.get(g.asset_id);
+      if (loaded) {
+        const comp = new THREE.Group();
+        comp.name = `${node.id}.gltf_up`;
+        // glTF is Y-up; rotate +90deg X inside Z-up worldRoot so it aligns with Blender glTF import
+        comp.rotation.set(Math.PI / 2, 0, 0, "XYZ");
+        const clone = loaded.clone(true);
+        const morphMeshes: THREE.Mesh[] = [];
+        const morphBases: Array<{ mesh: THREE.Mesh; values: number[] }> = [];
+        clone.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            if (g.material_overrides && child.material) {
+              const mats = Array.isArray(child.material) ? child.material : [child.material];
+              for (let mi = 0; mi < mats.length; mi++) {
+                const mName = mats[mi].name;
+                const ov = g.material_overrides[mName];
+                if (ov) {
+                  mats[mi] = createMaterial(ov);
+                }
+              }
+              child.material = Array.isArray(child.material) ? mats : mats[0];
+            }
+            if (child.morphTargetDictionary && child.morphTargetInfluences) {
+              morphMeshes.push(child);
+              morphBases.push({ mesh: child, values: [...child.morphTargetInfluences] });
+            }
+          }
+        });
+        if (morphMeshes.length > 0) {
+          morphMeshesByNode.set(node.id, morphMeshes);
+          baseState.morphBases = morphBases;
+        }
+        comp.add(clone);
+        assetGroup.add(comp);
+      }
+      obj = assetGroup;
     } else if (g.kind === "camera") {
       const fovDeg = horizontalToVerticalFovDeg(g.lens_mm, g.sensor_width_mm, aspect);
       const near = g.clip_start_m ?? 0.05;
       const far = g.clip_end_m ?? 1000;
       const cam = new THREE.PerspectiveCamera(fovDeg, aspect, near, far);
       camerasById.set(node.id, cam);
+      if (node.track_to) {
+        trackToByCamId.set(node.id, node.track_to);
+      }
+      baseState.lensMm = g.lens_mm;
+      baseState.sensorWidthMm = g.sensor_width_mm;
       obj = cam;
     } else {
       throw new Error(`Unsupported geometry kind in Three.js target: ${(g as { kind: string }).kind}`);
@@ -150,6 +241,7 @@ export function buildSceneFromIR(
     );
     obj.scale.set(tf.scale[0], tf.scale[1], tf.scale[2]);
     objectsById.set(node.id, obj);
+    baseStates.set(node.id, baseState);
   }
 
   for (const node of ir.objects) {
@@ -167,32 +259,35 @@ export function buildSceneFromIR(
     pivotGroup.add(obj);
     obj.position.set(-px, -py, -pz);
     pivotsById.set(node.id, pivotGroup);
+
+    // For pivoted nodes, rotation_euler tracks drive pivotGroup around [0, 0, 0]
+    const bState = baseStates.get(node.id)!;
+    bState.location = [-px, -py, -pz];
+    bState.rotation = [0, 0, 0];
   }
 
   worldRoot.updateMatrixWorld(true);
 
-  let activeCamera: THREE.PerspectiveCamera | null = null;
+  let activeCameraId: string;
+  let activeCamera: THREE.PerspectiveCamera;
   const targetVec = new THREE.Vector3();
 
-  for (const node of ir.objects) {
-    if (node.geometry.kind !== "camera") {
-      continue;
+  for (const [camId, targetId] of trackToByCamId.entries()) {
+    const cam = camerasById.get(camId)!;
+    const targetObj = objectsById.get(targetId);
+    if (!targetObj) {
+      throw new Error(`Camera '${camId}' track_to target '${targetId}' not found`);
     }
-    const cam = camerasById.get(node.id)!;
-    if (node.track_to) {
-      const targetObj = objectsById.get(node.track_to);
-      if (!targetObj) {
-        throw new Error(`Camera '${node.id}' track_to target '${node.track_to}' not found`);
-      }
-      targetObj.getWorldPosition(targetVec);
-      cam.up.set(...computeCameraUpWorld(false));
-      cam.lookAt(targetVec);
-    }
+    targetObj.getWorldPosition(targetVec);
+    cam.up.set(...computeCameraUpWorld(false));
+    cam.lookAt(targetVec);
   }
 
   if (camerasById.size > 0) {
-    const firstCutCam = ir.cuts && ir.cuts.length > 0 ? camerasById.get(ir.cuts[0].camera) : undefined;
-    activeCamera = firstCutCam ?? camerasById.values().next().value!;
+    const firstCutId = resolveActiveCameraId(ir, ir.video.frame_start);
+    const chosenId = firstCutId && camerasById.has(firstCutId) ? firstCutId : camerasById.keys().next().value!;
+    activeCameraId = chosenId;
+    activeCamera = camerasById.get(chosenId)!;
   } else if (ir.camera) {
     const c = ir.camera;
     const fovDeg = horizontalToVerticalFovDeg(c.lens_mm, c.sensor_width_mm, aspect);
@@ -217,12 +312,12 @@ export function buildSceneFromIR(
     cam.up.set(...computeCameraUpWorld(isTop));
     cam.lookAt(targetVec);
     camerasById.set("engine_camera", cam);
+    activeCameraId = "engine_camera";
     activeCamera = cam;
   } else {
     throw new Error("SceneIR specifies neither camera nodes nor static camera");
   }
 
-  // Environment background and floor
   const bg = ir.environment.sky?.color ?? ir.environment.background;
   scene.background = new THREE.Color().setRGB(bg[0], bg[1], bg[2], THREE.LinearSRGBColorSpace);
 
@@ -240,7 +335,6 @@ export function buildSceneFromIR(
     worldRoot.add(floorMesh);
   }
 
-  // Lights in canonical Z-up worldRoot (Blender SUN/AREA default emission is local -Z)
   const ambient = new THREE.HemisphereLight(0xffffff, 0x333840, 0.35);
   scene.add(ambient);
 
@@ -266,6 +360,143 @@ export function buildSceneFromIR(
     }
   });
 
-  worldRoot.updateMatrixWorld(true);
-  return { scene, worldRoot, objectsById, pivotsById, camerasById, activeCamera };
+  const built: BuiltScene = {
+    scene,
+    worldRoot,
+    objectsById,
+    pivotsById,
+    camerasById,
+    trackToByCamId,
+    baseStates,
+    morphMeshesByNode,
+    activeCameraId,
+    activeCamera,
+  };
+  evaluateSceneAtFrame(built, ir, ir.video.frame_start);
+  return built;
+}
+
+/**
+ * Evaluates all IR tracks, pivots, `track_to` constraints, and camera cuts at `frame`.
+ */
+export function evaluateSceneAtFrame(
+  built: BuiltScene,
+  ir: SceneIR,
+  frame: number,
+): { activeCameraId: string; activeCamera: THREE.PerspectiveCamera } {
+  // 1. Restore base values before applying track channels at `frame`
+  for (const [id, b] of built.baseStates.entries()) {
+    const obj = built.objectsById.get(id);
+    if (!obj) {
+      continue;
+    }
+    const piv = built.pivotsById.get(id);
+    if (piv) {
+      piv.rotation.set(b.rotation[0], b.rotation[1], b.rotation[2], piv.rotation.order);
+    } else {
+      obj.position.set(b.location[0], b.location[1], b.location[2]);
+      obj.rotation.set(b.rotation[0], b.rotation[1], b.rotation[2], obj.rotation.order);
+    }
+    obj.scale.set(b.scale[0], b.scale[1], b.scale[2]);
+
+    if (b.color && obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      obj.material.color.setRGB(b.color[0], b.color[1], b.color[2], THREE.LinearSRGBColorSpace);
+    }
+    if (b.lensMm !== undefined && b.sensorWidthMm !== undefined && obj instanceof THREE.PerspectiveCamera) {
+      const nextFov = horizontalToVerticalFovDeg(b.lensMm, b.sensorWidthMm, obj.aspect);
+      if (Math.abs(obj.fov - nextFov) > 1e-6) {
+        obj.fov = nextFov;
+        obj.updateProjectionMatrix();
+      }
+    }
+    if (b.morphBases) {
+      for (const mb of b.morphBases) {
+        if (mb.mesh.morphTargetInfluences) {
+          for (let i = 0; i < mb.values.length; i++) {
+            mb.mesh.morphTargetInfluences[i] = mb.values[i];
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Evaluate tracks
+  for (const trk of ir.tracks) {
+    const val = evaluateTrack(trk.keys, frame);
+    if (val === null) {
+      continue;
+    }
+    const objId = trk.target.object;
+    const ch = trk.target.channel;
+    const obj = built.objectsById.get(objId);
+    if (!obj) {
+      continue;
+    }
+
+    if (ch === "location.x") {
+      obj.position.x = val;
+    } else if (ch === "location.y") {
+      obj.position.y = val;
+    } else if (ch === "location.z") {
+      obj.position.z = val;
+    } else if (ch === "rotation_euler.x") {
+      (built.pivotsById.get(objId) ?? obj).rotation.x = val;
+    } else if (ch === "rotation_euler.y") {
+      (built.pivotsById.get(objId) ?? obj).rotation.y = val;
+    } else if (ch === "rotation_euler.z") {
+      (built.pivotsById.get(objId) ?? obj).rotation.z = val;
+    } else if (ch === "scale.x") {
+      obj.scale.x = val;
+    } else if (ch === "scale.y") {
+      obj.scale.y = val;
+    } else if (ch === "scale.z") {
+      obj.scale.z = val;
+    } else if (
+      (ch === "material.color.r" || ch === "material.color.g" || ch === "material.color.b") &&
+      obj instanceof THREE.Mesh &&
+      obj.material instanceof THREE.MeshStandardMaterial
+    ) {
+      if (ch === "material.color.r") obj.material.color.r = val;
+      if (ch === "material.color.g") obj.material.color.g = val;
+      if (ch === "material.color.b") obj.material.color.b = val;
+    } else if (ch === "camera.lens_mm" && obj instanceof THREE.PerspectiveCamera) {
+      const b = built.baseStates.get(objId);
+      const sensorW = b?.sensorWidthMm ?? 36;
+      obj.fov = horizontalToVerticalFovDeg(val, sensorW, obj.aspect);
+      obj.updateProjectionMatrix();
+    } else if (ch.startsWith("shape_key.")) {
+      const skName = ch.slice("shape_key.".length);
+      const morphMeshes = built.morphMeshesByNode.get(objId) ?? [];
+      for (const m of morphMeshes) {
+        const idx = m.morphTargetDictionary?.[skName];
+        if (idx !== undefined && m.morphTargetInfluences) {
+          m.morphTargetInfluences[idx] = val;
+        }
+      }
+    }
+  }
+
+  // 3. Update world matrices, then re-evaluate track_to cameras in world space
+  built.worldRoot.updateMatrixWorld(true);
+  if (built.trackToByCamId.size > 0) {
+    const targetVec = new THREE.Vector3();
+    for (const [camId, targetId] of built.trackToByCamId.entries()) {
+      const cam = built.camerasById.get(camId);
+      const targetObj = built.objectsById.get(targetId);
+      if (cam && targetObj) {
+        targetObj.getWorldPosition(targetVec);
+        cam.up.set(...computeCameraUpWorld(false));
+        cam.lookAt(targetVec);
+      }
+    }
+    built.worldRoot.updateMatrixWorld(true);
+  }
+
+  // 4. Resolve active cut camera for `frame`
+  const cutCamId = resolveActiveCameraId(ir, frame);
+  if (cutCamId && built.camerasById.has(cutCamId)) {
+    built.activeCameraId = cutCamId;
+    built.activeCamera = built.camerasById.get(cutCamId)!;
+  }
+  return { activeCameraId: built.activeCameraId, activeCamera: built.activeCamera };
 }
