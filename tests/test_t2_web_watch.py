@@ -14,6 +14,7 @@ import urllib.request
 
 import pytest
 
+from engine_core.web_export import emsh_filename
 from engine_core.web_watch import WebPreviewWatchSession
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -105,7 +106,7 @@ output: preview.mp4
             if n["geometry"]["kind"] == "mesh_recipe"
         ]
         assert len(initial_hashes) == 1
-        with urllib.request.urlopen(f"{url}meshes/{initial_hashes[0]}.emsh", timeout=3.0) as r:
+        with urllib.request.urlopen(f"{url}meshes/{emsh_filename(initial_hashes[0])}", timeout=3.0) as r:
             assert r.read(4) == b"EMSH"
 
         # 2. Subscribe to SSE stream
@@ -131,7 +132,7 @@ output: preview.mp4
             assert len(payload2["changed_meshes"]) == 1
             new_hash = payload2["changed_meshes"][0]
             assert new_hash != initial_hashes[0]
-            with urllib.request.urlopen(f"{url}meshes/{new_hash}.emsh", timeout=3.0) as r:
+            with urllib.request.urlopen(f"{url}meshes/{emsh_filename(new_hash)}", timeout=3.0) as r:
                 assert r.read(4) == b"EMSH"
 
             last_valid_ir = (out_dir / "scene_ir.json").read_text(encoding="utf-8")
@@ -334,3 +335,129 @@ output: preview.mp4
         session.stop()
         if outside_yaml.exists():
             outside_yaml.unlink()
+
+
+@requires_engine_three_dist
+def test_t2_switch_scene_and_standalone_model_and_directory_watch(tmp_path: Path) -> None:
+    proj = tmp_path / "proj"
+    (proj / "models").mkdir(parents=True)
+    (proj / "models" / "pot.model.yaml").write_text(
+        """
+model: solo_pot
+model_version: 1.0.0
+crease_deg: 0
+parts:
+  body:
+    op: revolve
+    profile: [[0, 0], [0.25, 0], [0.3, 0.2], [0, 0.2]]
+    segments: 8
+    material: {color: "#B56A46", roughness: 0.8, metallic: 0.0}
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    (proj / "alpha.yaml").write_text(
+        """
+video: {length: 1s, fps: 24, size: 640x360, quality: low, seed: 1}
+objects:
+  box_a:
+    position: center
+    parts:
+      body: {shape: box, size: [0.5, 0.5, 0.5], color: "#FF5533"}
+scene: {background: "#12151A"}
+camera: {view: front, shot: medium}
+output: alpha.mp4
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    (proj / "beta.yaml").write_text(
+        """
+video: {length: 1s, fps: 24, size: 640x360, quality: low, seed: 1}
+objects:
+  cyl_b:
+    position: center
+    parts:
+      body: {shape: cylinder, size: [0.4, 0.4, 0.9], color: "#33AAFF"}
+scene: {background: "#182028"}
+camera: {view: three_quarter, shot: medium}
+output: beta.mp4
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "web_dir_out"
+    env_vars = os.environ.copy()
+    env_vars["PYTHONPATH"] = os.pathsep.join(
+        [
+            str(REPO_ROOT / "packages" / "engine_ir" / "src"),
+            str(REPO_ROOT / "packages" / "engine_core" / "src"),
+            str(REPO_ROOT / "packages" / "engine_geometry" / "src"),
+        ]
+    )
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "engine_core.cli",
+            "export-web",
+            str(proj),
+            "--out",
+            str(out_dir),
+            "--watch",
+            "--port",
+            "0",
+            "--json",
+        ],
+        cwd=str(REPO_ROOT),
+        env=env_vars,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None
+        info = json.loads(proc.stdout.readline().strip())
+        assert info["status"] == "watching"
+        url = info["url"]
+
+        with urllib.request.urlopen(f"{url}__files", timeout=3.0) as r:
+            files_info = json.loads(r.read().decode("utf-8"))
+        assert files_info["entry"] == "alpha.yaml"
+        assert files_info["scenes"] == ["alpha.yaml", "beta.yaml"]
+        assert files_info["models"] == ["models/pot.model.yaml"]
+
+        # Switch to beta.yaml
+        req_beta = urllib.request.Request(
+            f"{url}__scene",
+            data=json.dumps({"path": "beta.yaml"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_beta, timeout=5.0) as r:
+            res_beta = json.loads(r.read().decode("utf-8"))
+        assert res_beta["status"] == "ok"
+        assert res_beta["entry"] == "beta.yaml"
+        assert res_beta["reset_view"] is True
+        with urllib.request.urlopen(f"{url}scene_ir.json", timeout=3.0) as r:
+            ir_beta = json.loads(r.read().decode("utf-8"))
+        assert any(o["id"] == "cyl_b" for o in ir_beta["objects"])
+
+        # Switch to standalone models/pot.model.yaml
+        req_pot = urllib.request.Request(
+            f"{url}__scene",
+            data=json.dumps({"path": "models/pot.model.yaml"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_pot, timeout=5.0) as r:
+            res_pot = json.loads(r.read().decode("utf-8"))
+        assert res_pot["status"] == "ok"
+        assert len(res_pot["changed_meshes"]) == 1
+        mesh_url = f"{url}meshes/{emsh_filename(res_pot['changed_meshes'][0])}"
+        with urllib.request.urlopen(mesh_url, timeout=3.0) as r:
+            assert r.read(4) == b"EMSH"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5.0)

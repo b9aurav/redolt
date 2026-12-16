@@ -14,7 +14,7 @@ import pytest
 from engine_core.cli import main as cli_main
 from engine_core.compile import compile_file, compile_text
 from engine_core.errors import Stage1Error
-from engine_core.web_export import export_web_bundle, read_emsh, split_and_pack_emsh
+from engine_core.web_export import emsh_filename, export_web_bundle, read_emsh, split_and_pack_emsh
 from engine_geometry import build_mesh
 from engine_geometry.normals import compute_corner_normals
 from engine_geometry.types import MeshData
@@ -303,7 +303,10 @@ output: preview.mp4
     assert (out_dir / "vendor-three.js").is_file()
     assert (out_dir / "scene_ir.json").is_file()
     mesh_hash = payload["meshes"][0]
-    assert (out_dir / "meshes" / f"{mesh_hash}.emsh").is_file()
+    mesh_file = out_dir / "meshes" / emsh_filename(mesh_hash)
+    assert ":" not in mesh_file.name
+    assert mesh_file.is_file()
+    assert mesh_file.stat().st_size > 16
 
     # Verify player bundle gzip budget (< 30 KB) tracked separately from three vendor bundle
     report = json.loads((ENGINE_THREE_DIST / "bundle-report.json").read_text(encoding="utf-8"))
