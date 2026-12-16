@@ -2,7 +2,8 @@
 
 Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), and Section 30 (v0.9) are implemented. Do not implement any future `[planned]` sections until explicitly started.
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), and Section 30 (v0.9) are implemented. Section 31 (interactive Three.js web preview, T0–T2) is `[planned]`. Do not implement any `[planned]` sections until explicitly started.
+v0.10 (planned, section 31) specifies the interactive Three.js web preview target (`engine_three`, `capabilities/threejs.json`, `engine export-web`, `EMSH` v1 binary mesh export, extrinsic-to-intrinsic Euler mapping, `QUAD` easing parity, world-space camera up-vectors, and T0–T2 phases).
 v0.9 adds opt-in `fit: box` camera framing, part/anchor `dof.focus_on` targets, and the `studio_soft` area light preset behind feature `light_area` (section 30).
 v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
@@ -102,7 +103,7 @@ Language for Stage 1: Python 3.11+, Pydantic v2, `ruamel.yaml` (YAML 1.2, preser
 | Axes | `-Y` = front of scene (camera looks along `+Y`), `+Y` = back, `-X` = left, `+X` = right |
 | Units | **Meters** for all lengths in config and IR |
 | Angles | Config: **degrees**. IR: **radians**. Stage 1 converts in one function |
-| Rotation | Euler with explicit `rotation_order` (default `XYZ`). **No quaternions in keyframes** (they cannot express a 720° spin). Keep angle values continuous; never wrap to [-pi, pi] |
+| Rotation | **Extrinsic** Euler with explicit `rotation_order` (default `XYZ`, meaning fixed-axis order $R_z R_y R_x$, matching Blender). Intrinsic-Euler targets (such as Three.js) reverse the 3-character order string without modifying `(rx, ry, rz)` (section 31). **No quaternions in keyframes** (they cannot express a 720° spin). Keep angle values continuous; never wrap to [-pi, pi] |
 | Transform order | Local deformations first (bend), then scale, rotate, translate; then the parent transform |
 | Hierarchy | Every YAML object is a **root node** (`group`) in the IR. Its parts are child nodes. Object-level transforms and animation go on the root, never on a part (section 6) |
 | Object-local frame | Origin = the object root, Z up. In v1 objects and parts have **no rest rotation and no rest scale**. Rotation, scale and bend appear only through animation or controls |
@@ -797,7 +798,7 @@ Camera becomes a **node**, so the existing track machinery applies and nothing i
 
 ## 26. Other targets [planned, P5]
 
-- **Three.js preview adapter:** a TypeScript package that reads `scene_ir.json` and renders in the browser with no GPU server. Coordinate conversion from the canonical frame (Z up, right-handed) to Three.js (Y up, right-handed): `(x, y, z) -> (x, z, -y)`. Rotation and keyframe conversion use the same mapping; add a test with a rotated object.
+- **Three.js preview adapter:** a TypeScript package that reads `scene_ir.json` and renders in the browser with no GPU server. Coordinate conversion from the canonical frame (Z up, right-handed) to Three.js (Y up, right-handed): `(x, y, z) -> (x, z, -y)` (implemented via a `worldRoot` group with `rotation.x = -Math.PI / 2`; see section 31 for the full T0–T2 specification).
 - Each target has `capabilities/<target>.json`. Features the adapter lacks (for example `bend`, which has no Simple Deform equivalent) produce `E_UNSUPPORTED_BY_TARGET` or an explicit warning mode, never silent differences. The first parity subset is: primitives, assets, transforms, keyframes, pivots, static or animated camera, basic lights and materials.
 - Unity and Unreal adapters only after the Three.js adapter shows the IR is neutral.
 
@@ -1163,3 +1164,83 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 2. **Part and anchor DoF focus (`dof.focus_on`):** Extends focus targets to `<object>.<part>` (IR `focus_on = <object>.<part>`) and `<object>.<part>.<anchor>` (rigid `group` node `<object>.<part>.focus.<anchor>` attached to `<object>.<part>`, following animated parents). Stage 2 unchanged except focusing on that node (section 23).
 3. **`studio_soft` area light preset (feature `light_area`):** Adds optional `location`, `size_m`, `size_y_m`, `shape` on `LightIR` behind `light_area` (with `capabilities/blender.json` entry) and Stage 2 `AREA` light support. `studio_soft` uses a large soft key, ~30% opposite fill, and rim/back light; existing `studio` preset and goldens stay unchanged (section 22).
 4. **Documentation (`llms.txt` / `docs/templates/llms_models.md`):** Documents `fit: box`, `fill`, part/anchor `focus_on`, `studio_soft`, and close-up guidance (`fit: box` + eye `focus_on`).
+
+## 31. Interactive web preview target (`engine_three` / `export-web`) [planned, phases T0 to T2]
+
+### 31.1 Scope, non-goals, and bundle budget
+
+- **Interactive preview, not a second Cycles renderer:** `engine_three` (`packages/engine_three/`) is a real-time WebGL interactive preview player for inspecting layout, geometry, framing, camera cuts, and animation in any browser without a Blender or GPU server. It never promises Cycles-identical path-traced caustics, raytraced soft shadows, subsurface scattering, procedural shader nodes (`material_noise`, `bump`), or compositor glare; instead it renders PBR approximations (`MeshStandardMaterial` / `MeshPhysicalMaterial`, shadow maps, and tone-mapping matching `color_management`, e.g., `THREE.AgXToneMapping` when `view_transform == "AgX"`).
+- **Hard boundary & brand neutrality (sections 2, 18.1):** `engine_three` is a pure Stage 2 consumer that reads only compiled `scene_ir.json`, exported `.emsh` binary meshes, and sandboxed `.glb` assets; it never parses YAML or runs Stage 1 layout/validation logic. All internal identifiers (`engine_three`, `capabilities/threejs.json`, `EMSH` binary magic) remain brand-neutral.
+- **Bundle size budget:** Keep the **`< 30 KB` gzipped** size budget scoped strictly to the `engine_three` player runtime code (IR loader, `EMSH` decoder, transform/easing evaluator, camera/cut controller, playback UI). Track total gzipped bundle size including tree-shaken `three` (and optional addons such as `OrbitControls` / `GLTFLoader`) separately in CI rather than squeezing `three` into the 30 KB player budget.
+
+### 31.2 Target capabilities (`capabilities/threejs.json`)
+
+- Stage 1 validates scenes targeted at the web preview against `capabilities/threejs.json` (section 12). Any unsupported geometry kind, shape, channel, deform type, or IR feature raises `E_UNSUPPORTED_BY_TARGET` (never silent skips).
+- Initial T0/T1 capability subset:
+  - `geometry_kinds`: `group`, `primitive`, `mesh_recipe`, `camera` (plus `asset` for `.glb` in T1).
+  - `primitive_shapes`: `box`, `sphere`, `cylinder`, `cone`.
+  - `channels`: `location.x|y|z`, `rotation_euler.x|y|z`, `scale.x|y|z`, `material.color.r|g|b`, `camera.lens_mm` (plus `shape_key.*` in T1 when `.glb` morph targets are enabled).
+  - `deform_types`: `[]` in T0–T1 (`bend` is unsupported and fails loudly with `E_UNSUPPORTED_BY_TARGET`).
+  - `attach_modes`: `["rigid"]`.
+  - `features`: `material_pbr`, `camera_nodes`, `camera_cuts`, `camera_clip`, `light_area`, `mesh_recipe`, `color_management`, `rest_scale` (and `shape_keys` when `.glb` morph support lands in T1). Features not yet supported (such as `boolean`, `sky_nishita`, `post_glare`, `material_noise`) are omitted from `capabilities/threejs.json` until implemented.
+
+### 31.3 Coordinate frame, `worldRoot`, and extrinsic Euler mapping
+
+- **Canonical Z-up to Three.js Y-up (`worldRoot`):** Mount the entire canonical scene graph under a single root group `worldRoot = new THREE.Group()` with `worldRoot.rotation.set(-Math.PI / 2, 0, 0, "XYZ")`. This rigid rotation maps canonical `(x, y, z)` to Three.js world `(x, z, -y)` (`+X -> +X`, `+Y -> -Z`, `-Y -> +Z`, `+Z -> +Y`).
+- **No per-node coordinate swizzle:** All IR object nodes, `<id>.pivot` wrapper groups (matching section 8.1 / `build_pivot_empties`), meshes, and lights live inside `worldRoot` in canonical Z-up coordinates (`location`, `scale`, and `(rx, ry, rz)` angle values are used verbatim). Note: if `.glb` assets are loaded in T1 via `GLTFLoader` (which produces Y-up geometry), wrap the loaded glTF root in an inner group with `rotation.x = +Math.PI / 2` so it matches Blender's Z-up asset orientation inside `worldRoot`.
+- **Extrinsic-to-intrinsic Euler conversion:** Canonical `rotation_order` (section 4) is **extrinsic**: order `ABC` applies $R_C(\theta_C) R_B(\theta_B) R_A(\theta_A)$. `THREE.Euler(rx, ry, rz, order)` is **intrinsic**, so order `CBA` produces the identical matrix $R_C(\theta_C) R_B(\theta_B) R_A(\theta_A)$. Reversing the 3-character order string maps all 6 `RotationOrder` values without changing `(rx, ry, rz)`:
+  - `"XYZ"` -> `"ZYX"`
+  - `"XZY"` -> `"YZX"`
+  - `"YXZ"` -> `"ZXY"`
+  - `"YZX"` -> `"XZY"`
+  - `"ZXY"` -> `"YXZ"`
+  - `"ZYX"` -> `"XYZ"`
+
+### 31.4 Camera `lookAt()` world-space up-vector and FoV
+
+- **`camera.lookAt()` runs in Three.js world space (Y-up), not `worldRoot`'s local Z-up space:** Because `THREE.Object3D.lookAt()` interprets `camera.up` in world space and aims local `-Z` at the world-space target position:
+  - **`track_to` cameras (and non-`top` static cameras):** Must keep `camera.up.set(0, 1, 0)` (world `+Y`, which equals canonical `+Z`), **not** `(0, 0, 1)`. Resolve `targetWorldPos` via `targetObj.getWorldPosition(v)` (or `worldRoot.localToWorld(targetCanonical.clone())`) before calling `camera.lookAt(targetWorldPos)`.
+  - **Static `top` camera (`view: top`):** In canonical Z-up space, `top` looks along `(0, 0, -1)` with canonical up `(0, 1, 0)`. Under `worldRoot.rotation.x = -Math.PI / 2`, canonical `(0, 1, 0)` maps to Three.js world `(0, 0, -1)`. Therefore a static `top` camera must set `camera.up.set(0, 0, -1)` before `camera.lookAt(targetWorldPos)` (keeping `(0, 1, 0)` would be collinear with the `-Y` view vector and cause gimbal degeneracy).
+- **Vertical FoV conversion:** Three.js `PerspectiveCamera.fov` takes vertical FoV in degrees, while IR provides `lens_mm` and `sensor_width_mm` (horizontal sensor fit matching `layout.py`):
+  `v_fov_deg = 2 * atan(sensor_width_mm / (2 * lens_mm * aspect)) * (180 / pi)`, where `aspect = width / height`.
+
+### 31.5 Exact keyframe easing parity (`QUAD` / `LINEAR` / `CONSTANT`)
+
+- `engine_blender` (`tracks.py` -> `EASING_TO_BLENDER`) maps the 5 canonical IR easings to Blender's built-in interpolation and easing modes — **not** cubic Bézier handles:
+  - `"linear"` -> `("LINEAR", "AUTO")`
+  - `"step"` -> `("CONSTANT", "AUTO")`
+  - `"ease_in"` -> `("QUAD", "EASE_IN")`
+  - `"ease_out"` -> `("QUAD", "EASE_OUT")`
+  - `"ease_in_out"` -> `("QUAD", "EASE_IN_OUT")`
+- For a key segment `[f_0, f_1]` with `keys[i].easing` governing the segment starting at `keys[i]` (section 6) and normalized time $t = (f - f_0) / (f_1 - f_0) \in [0, 1]$, `engine_three` evaluates $v(f) = v_0 + (v_1 - v_0) \cdot p(t)$ with:
+  - `linear`: $p(t) = t$
+  - `step`: $p(t) = 0$ for $t < 1$ (holds $v_0$ until $f_1$, snapping to $v_1$ at $f = f_1$)
+  - `ease_in`: $p(t) = t^2$
+  - `ease_out`: $p(t) = t(2 - t) = 1 - (1 - t)^2$
+  - `ease_in_out`: $p(t) = 2t^2$ for $t < 0.5$, else $1 - 2(1 - t)^2$
+- Before the first keyframe (`f <= f_first`) and after the last keyframe (`f >= f_last`), track values hold constant at the boundary key value.
+
+### 31.6 Versioned binary mesh export (`EMSH` v1) and corner-normal splitting
+
+- **Why binary export with vertex splitting is required:** `engine_geometry` produces `MeshData(vertices, faces, corner_normals)` with `len(corner_normals) == 3 * len(faces)`. Faceted models with `crease_deg: 0` (such as `potted_plant` and `lowpoly_owl`) assign distinct normals per face corner at shared vertex indices. Standard single-normal indexed buffers would smooth away those creases.
+- **Deterministic triangulation and vertex splitting in Stage 1:** Before writing `.emsh`, the `engine export-web` exporter builds/loads cached `MeshData` from `engine_geometry`, ensures deterministic triangle ordering (preserving canonical `faces`; any polygonal inputs triangulated deterministically), and splits vertices wherever `(vertex_index, corner_normal)` diverges (matching `clean_vec3(..., decimals=7)` precision). Smooth regions keep shared vertex indices; hard creases split cleanly so faceted normals stay razor-sharp.
+- **Binary format `EMSH` v1 (little-endian, 4-byte aligned, brand-neutral magic per section 18.1):**
+  - Header (16 bytes): `magic[4] = "EMSH"` (`0x45 0x4D 0x53 0x48`), `uint32 version = 1`, `uint32 vertex_count` ($V$), `uint32 index_count` ($3T$).
+  - Body: `positions` (`float32[3 * V]`, canonical Z-up meters), `normals` (`float32[3 * V]`, canonical Z-up unit normals), `indices` (`uint32[3 * T]`, CCW outward triangle indices).
+- **Deduplication:** `.emsh` files are named and cached by `recipe_hash` (e.g., `meshes/<recipe_hash>.emsh`), so repeated `mesh_recipe` instances share one binary buffer.
+
+### 31.7 Phased rollout (T0 -> T1 -> T2)
+
+- **T0 — `engine export-web`, capabilities, binary mesh export, & parity tests:**
+  - Add `capabilities/threejs.json` and `engine export-web <config.yaml> [--out DIR]` in `engine_core` emitting a static web bundle (`index.html`, `scene_ir.json`, `meshes/<recipe_hash>.emsh`, and `engine_three` player assets).
+  - Implement `engine_three` static scene assembly: `worldRoot`, extrinsic-to-intrinsic Euler conversion, `EMSH` v1 decoder, primitive builders (`box`, `sphere`, `cylinder`, `cone`), PBR materials, `SUN`/`AREA` lights, floor/background, `AgXToneMapping`, and camera `lookAt` up-vectors + FoV.
+  - **Required T0 parity tests (verified against Blender / `engine_blender`):**
+    1. Multi-axis rotated object transform parity across all 6 canonical `RotationOrder` values (`XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY`, `ZYX`).
+    2. Camera `lookAt()` & up-vector parity for both a `track_to` camera and a static `top` camera (plus `fov` check).
+    3. Easing parity sampling Blender F-curves at intermediate points (`25%`, `50%`, `75%`) across all 5 easings (`linear`, `step`, `ease_in`, `ease_out`, `ease_in_out`).
+    4. `EMSH` v1 round-trip & `crease_deg: 0` vertex-splitting check verifying hard-edge corner normals are preserved.
+- **T1 — Timeline playback, cuts, pivots, & interactive controls:**
+  - Frame-accurate scrub bar, play/pause/loop over `[frame_start, frame_end]` at `video.fps`, `pivot` group evaluation, `cuts[]` active camera switching, camera track (`location`, `rotation_euler`, `camera.lens_mm`) evaluation, and shot-camera vs `OrbitControls` inspection toggle.
+  - Optional `.glb` asset loading (`GLTFLoader` with `+Math.PI / 2` X compensation inside `worldRoot`) and `shape_key.*` morph-target tracks.
+- **T2 — Live reload (`engine export-web --watch`):**
+  - Watch entry YAML, imported `.model.yaml` files, and assets; recompile Stage 1 on save, push delta updates (`scene_ir.json` + changed `.emsh` meshes) over WebSocket/SSE, preserve current scrub frame and user orbit camera across reloads, and show structured Stage 1 error overlays on invalid edits.
