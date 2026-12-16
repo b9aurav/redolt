@@ -1175,7 +1175,8 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 
 ### 31.2 Target capabilities (`capabilities/threejs.json`)
 
-- Stage 1 validates scenes targeted at the web preview against `capabilities/threejs.json` (section 12). Any unsupported geometry kind, shape, channel, deform type, or IR feature raises `E_UNSUPPORTED_BY_TARGET` (never silent skips).
+- Stage 1 validates scenes targeted at the web preview against `capabilities/threejs.json` (section 12). Any unsupported geometry kind, shape, channel, deform type, or IR feature raises `E_UNSUPPORTED_BY_TARGET` by default (never silent skips).
+- Explicit preview-approximation mode (`engine export-web --approx`): degrades unsupported look/post-only features (`dof`, `material_noise`, `material_pbr2`, `post_glare`, `sky_nishita`) into loud `W_PREVIEW_APPROXIMATION` warnings while continuing to reject structural/geometry mismatches (`bend`, `boolean`, `text`, `decal`, `.blend`) with `E_UNSUPPORTED_BY_TARGET`.
 - Initial T0/T1 capability subset:
   - `geometry_kinds`: `group`, `primitive`, `mesh_recipe`, `asset` (`.glb`/`.gltf`), `camera`.
   - `primitive_shapes`: `box`, `sphere`, `cylinder`, `cone`.
