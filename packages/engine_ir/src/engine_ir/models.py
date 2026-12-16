@@ -52,6 +52,7 @@ EasingName = Literal[
 
 RotationOrder = Literal["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"]
 DecalFacing = Literal["+z", "-z", "+x", "-x", "+y", "-y"]
+LightShape = Literal["SQUARE", "RECTANGLE", "DISK", "ELLIPSE"]
 
 
 def round_ir_float(val: float) -> float:
@@ -543,16 +544,25 @@ class LightIR(StrictIRModel):
     color: tuple[float, float, float]
     energy: float = Field(..., ge=0.0)
     rotation_euler: tuple[float, float, float]
+    location: Optional[tuple[float, float, float]] = None
+    size_m: Optional[float] = Field(default=None, gt=0.0)
+    size_y_m: Optional[float] = Field(default=None, gt=0.0)
+    shape: Optional[LightShape] = None
 
     @field_validator("color", "rotation_euler")
     @classmethod
     def _round_light_vecs(cls, v: tuple[float, float, float]) -> tuple[float, float, float]:
         return _round_vec3(v)
 
-    @field_validator("energy")
+    @field_validator("location")
     @classmethod
-    def _round_energy(cls, v: float) -> float:
-        return round_ir_float(v)
+    def _round_light_loc(cls, v: Optional[tuple[float, float, float]]) -> Optional[tuple[float, float, float]]:
+        return _round_vec3(v) if v is not None else None
+
+    @field_validator("energy", "size_m", "size_y_m")
+    @classmethod
+    def _round_energy(cls, v: Optional[float]) -> Optional[float]:
+        return round_ir_float(v) if v is not None else None
 
 
 class FloorIR(StrictIRModel):

@@ -20,6 +20,7 @@
     "decal",
     "shape_keys",
     "boolean",
+    "light_area",
     "text",
     "audio"
   ],

@@ -44,6 +44,12 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
             if isinstance(prof, dict) and prof.get("denoise") is None:
                 prof.pop("denoise", None)
 
+    for lgt in data.get("lights", []):
+        if isinstance(lgt, dict):
+            for opt_lk in ("location", "size_m", "size_y_m", "shape"):
+                if lgt.get(opt_lk) is None:
+                    lgt.pop(opt_lk, None)
+
     for obj in data.get("objects", []):
         if obj.get("shading") is None:
             obj.pop("shading", None)
