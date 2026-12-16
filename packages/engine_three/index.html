@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Interactive Web Preview</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       html,
       body {
         margin: 0;
@@ -16,6 +19,83 @@
         color: #e6ebf2;
         font-family: system-ui, -apple-system, sans-serif;
       }
+      #app {
+        display: flex;
+        width: 100%;
+        height: 100%;
+      }
+      #editor-pane {
+        display: none;
+        flex: 0 0 42%;
+        min-width: 240px;
+        max-width: 75%;
+        height: 100%;
+        flex-direction: column;
+        background: #111419;
+        border-right: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      #editor-pane.open {
+        display: flex;
+      }
+      #editor-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 10px;
+        background: #171b22;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12px;
+      }
+      #file-select {
+        flex: 1;
+        min-width: 0;
+      }
+      #edit-state {
+        font-size: 11px;
+        color: #8fa1b8;
+        white-space: nowrap;
+      }
+      #edit-state.dirty {
+        color: #f0c674;
+      }
+      #edit-state.err {
+        color: #ff7b7b;
+      }
+      #edit-state.ok {
+        color: #7ee787;
+      }
+      #yaml-editor {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        outline: none;
+        resize: none;
+        padding: 12px;
+        background: #0d1015;
+        color: #e6ebf2;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        tab-size: 2;
+      }
+      #splitter {
+        display: none;
+        flex: 0 0 5px;
+        cursor: col-resize;
+        background: #1d222b;
+      }
+      #splitter.open {
+        display: block;
+      }
+      #splitter:hover {
+        background: #4e88d8;
+      }
+      #viewport-pane {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+      }
       #viewport {
         width: 100%;
         height: 100%;
@@ -26,19 +106,21 @@
         display: block;
       }
       .hud {
-        position: fixed;
+        position: absolute;
         display: flex;
         align-items: center;
         gap: 8px;
         padding: 6px 10px;
         border-radius: 6px;
-        background: rgba(18, 22, 28, 0.82);
+        background: rgba(18, 22, 28, 0.84);
         border: 1px solid rgba(255, 255, 255, 0.14);
         font-size: 12px;
       }
       #hud-top {
         top: 12px;
         left: 12px;
+        max-width: calc(100% - 24px);
+        flex-wrap: wrap;
       }
       #hud-timeline {
         left: 12px;
@@ -57,10 +139,17 @@
       #status.error {
         color: #ff7b7b;
       }
+      #editor-toggle-btn {
+        display: none;
+      }
+      #editor-toggle-btn.visible {
+        display: inline-block;
+      }
       #error-overlay {
-        position: fixed;
+        position: absolute;
         top: 52px;
         left: 12px;
+        right: 12px;
         max-width: 560px;
         padding: 10px 12px;
         border-radius: 6px;
@@ -86,18 +175,33 @@
     </style>
   </head>
   <body>
-    <div id="viewport"></div>
-    <div id="hud-top" class="hud">
-      <span id="status">Loading preview...</span>
-      <button id="mode-btn" type="button">Shot Camera</button>
-      <select id="camera-select" aria-label="Camera"></select>
-    </div>
-    <pre id="error-overlay" role="alert"></pre>
-    <div id="hud-timeline" class="hud">
-      <button id="play-btn" type="button">Play</button>
-      <button id="loop-btn" type="button">Loop: On</button>
-      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Frame" />
-      <span id="frame-label">f 0/0 (0.00s)</span>
+    <div id="app">
+      <aside id="editor-pane">
+        <div id="editor-header">
+          <select id="file-select" aria-label="YAML file"></select>
+          <button id="auto-btn" type="button" title="Toggle debounced auto-save">Auto: On</button>
+          <button id="save-btn" type="button" title="Save (Ctrl+S)">Save</button>
+          <span id="edit-state">Synced</span>
+        </div>
+        <textarea id="yaml-editor" spellcheck="false" aria-label="YAML Editor"></textarea>
+      </aside>
+      <div id="splitter" role="separator" aria-orientation="vertical"></div>
+      <main id="viewport-pane">
+        <div id="viewport"></div>
+        <div id="hud-top" class="hud">
+          <span id="status">Loading preview...</span>
+          <button id="editor-toggle-btn" type="button">Editor</button>
+          <button id="mode-btn" type="button">Shot Camera</button>
+          <select id="camera-select" aria-label="Camera"></select>
+        </div>
+        <pre id="error-overlay" role="alert"></pre>
+        <div id="hud-timeline" class="hud">
+          <button id="play-btn" type="button">Play</button>
+          <button id="loop-btn" type="button">Loop: On</button>
+          <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Frame" />
+          <span id="frame-label">f 0/0 (0.00s)</span>
+        </div>
+      </main>
     </div>
     <script type="module" src="./player.js"></script>
   </body>

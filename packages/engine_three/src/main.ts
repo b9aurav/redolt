@@ -35,7 +35,8 @@ function applyToneMapping(renderer: THREE.WebGLRenderer, ir: SceneIR): void {
 }
 
 async function fetchJsonNoCache<T>(url: string): Promise<T> {
-  const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+  const sep = url.includes("?") ? "&" : "?";
+  const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: "no-store" });
   if (!res.ok) {
     throw new Error(`Failed to load ${url} (${res.status})`);
   }
@@ -52,6 +53,15 @@ async function loadBundle(): Promise<void> {
   const loopBtn = document.getElementById("loop-btn") as HTMLButtonElement;
   const scrub = document.getElementById("scrub") as HTMLInputElement;
   const frameLabel = document.getElementById("frame-label")!;
+
+  const editorPane = document.getElementById("editor-pane")!;
+  const splitter = document.getElementById("splitter")!;
+  const editorToggleBtn = document.getElementById("editor-toggle-btn") as HTMLButtonElement;
+  const fileSelect = document.getElementById("file-select") as HTMLSelectElement;
+  const autoBtn = document.getElementById("auto-btn") as HTMLButtonElement;
+  const saveBtn = document.getElementById("save-btn") as HTMLButtonElement;
+  const editState = document.getElementById("edit-state")!;
+  const yamlEditor = document.getElementById("yaml-editor") as HTMLTextAreaElement;
 
   const meshesByHash = new Map<string, ArrayBuffer>();
   const gltfByAssetKey = new Map<string, THREE.Object3D>();
@@ -199,9 +209,9 @@ async function loadBundle(): Promise<void> {
   }
 
   function resize(): void {
-    const w = canvasWrap.clientWidth || window.innerWidth;
-    const h = canvasWrap.clientHeight || window.innerHeight;
-    const aspect = w / Math.max(1, h);
+    const w = Math.max(1, canvasWrap.clientWidth || window.innerWidth);
+    const h = Math.max(1, canvasWrap.clientHeight || window.innerHeight);
+    const aspect = w / h;
     for (const cam of built.camerasById.values()) {
       cam.aspect = aspect;
       cam.updateProjectionMatrix();
@@ -227,13 +237,192 @@ async function loadBundle(): Promise<void> {
     applyToneMapping(renderer, ir);
     populateCameraSelect();
     resize();
-    // Preserve current scrub frame & orbit camera across live reload
     applyFrame(Math.max(fStart, Math.min(fEnd, prevFrame)));
     errorOverlay.style.display = "none";
     errorOverlay.textContent = "";
     statusEl.classList.remove("error");
     statusEl.textContent = `Live: ${ir.objects.length} nodes (${meshesByHash.size} EMSH)`;
   }
+
+  // Split-pane YAML editor state (active in --watch mode)
+  let editorOpen = false;
+  let autoSave = true;
+  let activeFile = "";
+  let dirty = false;
+  let saving = false;
+  let autoTimer: number | null = null;
+
+  function setEditState(label: string, cls: "ok" | "dirty" | "err" | ""): void {
+    editState.textContent = label;
+    editState.className = cls;
+  }
+
+  function setEditorOpen(open: boolean): void {
+    editorOpen = open;
+    editorPane.classList.toggle("open", open);
+    splitter.classList.toggle("open", open);
+    editorToggleBtn.textContent = open ? "Hide Editor" : "Editor";
+    resize();
+  }
+
+  async function openYamlFile(relPath: string): Promise<void> {
+    const data = await fetchJsonNoCache<{ path: string; content: string }>(
+      `./__file?path=${encodeURIComponent(relPath)}`,
+    );
+    activeFile = data.path;
+    yamlEditor.value = data.content;
+    dirty = false;
+    setEditState("Synced", "ok");
+  }
+
+  async function saveActiveFile(): Promise<void> {
+    if (!activeFile || saving) return;
+    if (autoTimer !== null) {
+      window.clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+    saving = true;
+    const snapshotContent = yamlEditor.value;
+    setEditState("Saving...", "dirty");
+    try {
+      const res = await fetch("./__file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: activeFile, content: snapshotContent }),
+      });
+      const payload = (await res.json()) as {
+        status?: string;
+        ir_sha256?: string;
+        changed_meshes?: string[];
+        errors?: Stage1DiagPayload[];
+        message?: string;
+      };
+      if (!res.ok) {
+        setEditState("Save failed", "err");
+        errorOverlay.style.display = "block";
+        errorOverlay.textContent = payload.message ?? `HTTP ${res.status}`;
+        return;
+      }
+      if (yamlEditor.value === snapshotContent) {
+        dirty = false;
+      }
+      if (payload.status === "stage1_error") {
+        setEditState("Error", "err");
+        errorOverlay.style.display = "block";
+        errorOverlay.textContent = formatStage1Overlay(payload.errors ?? []);
+        statusEl.textContent = "Stage 1 error";
+        statusEl.classList.add("error");
+      } else {
+        setEditState(dirty ? "Modified" : "Synced", dirty ? "dirty" : "ok");
+        if (payload.ir_sha256 && payload.ir_sha256 !== lastReloadSha) {
+          lastReloadSha = payload.ir_sha256;
+          await hotReload(payload.changed_meshes ?? []);
+        }
+      }
+    } catch (err) {
+      setEditState("Save failed", "err");
+      errorOverlay.style.display = "block";
+      errorOverlay.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      saving = false;
+      if (dirty && autoSave && autoTimer === null) {
+        autoTimer = window.setTimeout(() => {
+          autoTimer = null;
+          void saveActiveFile();
+        }, 450);
+      }
+    }
+  }
+
+  async function initWatchEditor(): Promise<void> {
+    const list = await fetchJsonNoCache<{ entry: string; files: string[] }>("./__files");
+    fileSelect.innerHTML = "";
+    for (const f of list.files) {
+      const opt = document.createElement("option");
+      opt.value = f;
+      opt.textContent = f;
+      fileSelect.appendChild(opt);
+    }
+    if (list.entry) {
+      fileSelect.value = list.entry;
+      await openYamlFile(list.entry);
+    }
+    editorToggleBtn.classList.add("visible");
+    setEditorOpen(true);
+  }
+
+  // Draggable split divider
+  let draggingSplit = false;
+  splitter.addEventListener("mousedown", (ev) => {
+    ev.preventDefault();
+    draggingSplit = true;
+  });
+  window.addEventListener("mousemove", (ev) => {
+    if (!draggingSplit) return;
+    const totalW = window.innerWidth || 1;
+    const pct = Math.max(20, Math.min(75, (ev.clientX / totalW) * 100));
+    editorPane.style.flexBasis = `${pct.toFixed(1)}%`;
+    resize();
+  });
+  window.addEventListener("mouseup", () => {
+    draggingSplit = false;
+  });
+
+  editorToggleBtn.addEventListener("click", () => setEditorOpen(!editorOpen));
+  autoBtn.addEventListener("click", () => {
+    autoSave = !autoSave;
+    autoBtn.textContent = autoSave ? "Auto: On" : "Auto: Off";
+    if (!autoSave && autoTimer !== null) {
+      window.clearTimeout(autoTimer);
+      autoTimer = null;
+    } else if (autoSave && dirty) {
+      void saveActiveFile();
+    }
+  });
+  saveBtn.addEventListener("click", () => void saveActiveFile());
+
+  fileSelect.addEventListener("change", async () => {
+    if (dirty && autoSave) {
+      await saveActiveFile();
+    }
+    await openYamlFile(fileSelect.value);
+  });
+
+  yamlEditor.addEventListener("input", () => {
+    dirty = true;
+    setEditState("Modified", "dirty");
+    if (autoSave) {
+      if (autoTimer !== null) {
+        window.clearTimeout(autoTimer);
+      }
+      autoTimer = window.setTimeout(() => {
+        autoTimer = null;
+        void saveActiveFile();
+      }, 450);
+    }
+  });
+
+  yamlEditor.addEventListener("keydown", (ev) => {
+    if (ev.key === "Tab") {
+      ev.preventDefault();
+      const start = yamlEditor.selectionStart;
+      const end = yamlEditor.selectionEnd;
+      yamlEditor.setRangeText("  ", start, end, "end");
+      yamlEditor.dispatchEvent(new Event("input"));
+    }
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+      if (editorToggleBtn.classList.contains("visible")) {
+        ev.preventDefault();
+        void saveActiveFile();
+      }
+    } else if (ev.code === "Space" && ev.target === document.body) {
+      ev.preventDefault();
+      playBtn.click();
+    }
+  });
 
   playBtn.addEventListener("click", () => {
     if (!playing && currentFrame >= fEnd) {
@@ -272,24 +461,22 @@ async function loadBundle(): Promise<void> {
     applyFrame(Number(scrub.value));
   });
 
-  window.addEventListener("keydown", (ev) => {
-    if (ev.code === "Space" && ev.target === document.body) {
-      ev.preventDefault();
-      playBtn.click();
-    }
-  });
-
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => resize()).observe(canvasWrap);
+  }
   window.addEventListener("resize", resize);
   populateCameraSelect();
   resize();
   applyFrame(currentFrame);
   statusEl.textContent = `Loaded ${ir.objects.length} nodes (${meshesByHash.size} EMSH)`;
 
-  // Connect to SSE live reload only when served by `engine export-web --watch`
   fetch("./__watch", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
-    .then((info) => {
+    .then(async (info) => {
       if (!info || !info.watch) return;
+      if (info.editor) {
+        await initWatchEditor();
+      }
       const evSrc = new EventSource("./__events");
       evSrc.addEventListener("reload", (ev) => {
         const payload = JSON.parse((ev as MessageEvent).data) as {
@@ -300,10 +487,17 @@ async function loadBundle(): Promise<void> {
           return;
         }
         lastReloadSha = payload.ir_sha256 ?? null;
-        hotReload(payload.changed_meshes ?? []).catch((err) => {
-          errorOverlay.style.display = "block";
-          errorOverlay.textContent = `Reload failed: ${err instanceof Error ? err.message : String(err)}`;
-        });
+        hotReload(payload.changed_meshes ?? [])
+          .then(() => {
+            if (activeFile && !dirty && !saving) {
+              return openYamlFile(activeFile);
+            }
+            return undefined;
+          })
+          .catch((err) => {
+            errorOverlay.style.display = "block";
+            errorOverlay.textContent = `Reload failed: ${err instanceof Error ? err.message : String(err)}`;
+          });
       });
       evSrc.addEventListener("stage1_error", (ev) => {
         const payload = JSON.parse((ev as MessageEvent).data) as { errors?: Stage1DiagPayload[] };
@@ -311,6 +505,7 @@ async function loadBundle(): Promise<void> {
         errorOverlay.textContent = formatStage1Overlay(payload.errors ?? []);
         statusEl.textContent = "Stage 1 error";
         statusEl.classList.add("error");
+        setEditState("Error", "err");
       });
     })
     .catch(() => {
