@@ -56,9 +56,9 @@ async function loadBundle(): Promise<void> {
 
   const editorPane = document.getElementById("editor-pane")!;
   const splitter = document.getElementById("splitter")!;
-  const sceneSelect = document.getElementById("scene-select") as HTMLSelectElement;
   const editorToggleBtn = document.getElementById("editor-toggle-btn") as HTMLButtonElement;
   const fileSelect = document.getElementById("file-select") as HTMLSelectElement;
+  const editorFilename = document.getElementById("editor-filename")!;
   const autoBtn = document.getElementById("auto-btn") as HTMLButtonElement;
   const saveBtn = document.getElementById("save-btn") as HTMLButtonElement;
   const editState = document.getElementById("edit-state")!;
@@ -285,6 +285,7 @@ async function loadBundle(): Promise<void> {
       `./__file?path=${encodeURIComponent(relPath)}`,
     );
     activeFile = data.path;
+    editorFilename.textContent = data.path;
     yamlEditor.value = data.content;
     dirty = false;
     setEditState("Synced", "ok");
@@ -357,14 +358,6 @@ async function loadBundle(): Promise<void> {
       files: string[];
     }>("./__files");
     fileSelect.innerHTML = "";
-    for (const f of list.files) {
-      const opt = document.createElement("option");
-      opt.value = f;
-      opt.textContent = f;
-      fileSelect.appendChild(opt);
-    }
-
-    sceneSelect.innerHTML = "";
     const scenes = list.scenes ?? list.files;
     const models = list.models ?? [];
     if (scenes.length > 0) {
@@ -376,7 +369,7 @@ async function loadBundle(): Promise<void> {
         opt.textContent = s;
         grp.appendChild(opt);
       }
-      sceneSelect.appendChild(grp);
+      fileSelect.appendChild(grp);
     }
     if (models.length > 0) {
       const grp = document.createElement("optgroup");
@@ -387,20 +380,19 @@ async function loadBundle(): Promise<void> {
         opt.textContent = m;
         grp.appendChild(opt);
       }
-      sceneSelect.appendChild(grp);
+      fileSelect.appendChild(grp);
     }
 
     if (list.entry) {
-      sceneSelect.value = list.entry;
       fileSelect.value = list.entry;
       await openYamlFile(list.entry);
     }
-    sceneSelect.classList.add("visible");
+    fileSelect.classList.add("visible");
     editorToggleBtn.classList.add("visible");
     setEditorOpen(true);
   }
 
-  async function switchActiveScene(relPath: string): Promise<void> {
+  async function switchActiveFile(relPath: string): Promise<void> {
     if (dirty && autoSave) {
       await saveActiveFile();
     }
@@ -418,7 +410,6 @@ async function loadBundle(): Promise<void> {
       errors?: Stage1DiagPayload[];
       message?: string;
     };
-    fileSelect.value = relPath;
     await openYamlFile(relPath);
     if (!res.ok) {
       errorOverlay.style.display = "block";
@@ -471,15 +462,8 @@ async function loadBundle(): Promise<void> {
   });
   saveBtn.addEventListener("click", () => void saveActiveFile());
 
-  sceneSelect.addEventListener("change", () => {
-    void switchActiveScene(sceneSelect.value);
-  });
-
-  fileSelect.addEventListener("change", async () => {
-    if (dirty && autoSave) {
-      await saveActiveFile();
-    }
-    await openYamlFile(fileSelect.value);
+  fileSelect.addEventListener("change", () => {
+    void switchActiveFile(fileSelect.value);
   });
 
   yamlEditor.addEventListener("input", () => {

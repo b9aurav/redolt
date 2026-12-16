@@ -46,9 +46,13 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         font-size: 12px;
       }
-      #file-select {
+      #editor-filename {
         flex: 1;
         min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #c7d2e0;
       }
       #edit-state {
         font-size: 11px;
@@ -140,11 +144,11 @@
         color: #ff7b7b;
       }
       #editor-toggle-btn,
-      #scene-select {
+      #file-select {
         display: none;
       }
       #editor-toggle-btn.visible,
-      #scene-select.visible {
+      #file-select.visible {
         display: inline-block;
       }
       #error-overlay {
@@ -180,7 +184,7 @@
     <div id="app">
       <aside id="editor-pane">
         <div id="editor-header">
-          <select id="file-select" aria-label="YAML file"></select>
+          <span id="editor-filename"></span>
           <button id="auto-btn" type="button" title="Toggle debounced auto-save">Auto: On</button>
           <button id="save-btn" type="button" title="Save (Ctrl+S)">Save</button>
           <span id="edit-state">Synced</span>
@@ -192,7 +196,7 @@
         <div id="viewport"></div>
         <div id="hud-top" class="hud">
           <span id="status">Loading preview...</span>
-          <select id="scene-select" aria-label="Active scene"></select>
+          <select id="file-select" aria-label="YAML file"></select>
           <button id="editor-toggle-btn" type="button">Editor</button>
           <button id="mode-btn" type="button">Shot Camera</button>
           <select id="camera-select" aria-label="Camera"></select>
