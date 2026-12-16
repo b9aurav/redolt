@@ -13,12 +13,19 @@ from typing import Any
 from engine_geometry import GeometryError, MeshCache, MeshData, build_mesh, verify_mesh
 from engine_geometry.types import clean_vec3
 
-from .compile import CompileOutput, compile_file
+from .compile import CompileOutput, compile_file, compile_text
 from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
+from .models import ModelError, load_model_file
 
 EMSH_MAGIC = b"EMSH"
 EMSH_VERSION = 1
 _EMSH_HEADER = struct.Struct("<4sIII")
+
+
+def emsh_filename(recipe_hash: str) -> str:
+    """Returns a cross-platform filesystem-safe `.emsh` filename for `recipe_hash`."""
+    safe = recipe_hash.replace(":", "_").replace("/", "_").replace("\\", "_")
+    return f"{safe}.emsh"
 
 
 def _default_player_dist_dir() -> Path:
@@ -123,6 +130,59 @@ class WebExportResult:
     compiled: CompileOutput
 
 
+def _is_model_yaml_path(p: Path) -> bool:
+    name = p.name.lower()
+    return name.endswith(".model.yaml") or name.endswith(".model.yml")
+
+
+def _compile_for_web(
+    cfg_path: Path,
+    root_path: Path,
+    *,
+    target: str,
+    approx: bool,
+) -> CompileOutput:
+    if not _is_model_yaml_path(cfg_path):
+        return compile_file(
+            cfg_path,
+            project_root=root_path,
+            target=target,
+            allow_preview_approximations=approx,
+        )
+
+    rel_model = cfg_path.resolve().relative_to(root_path.resolve()).as_posix()
+    try:
+        spec = load_model_file(rel_model, project_root=root_path)
+    except ModelError as exc:
+        loc = SourceLocation(file=rel_model, line=1, column=1, yaml_path="<root>")
+        msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+        raise Stage1Error([Stage1Diagnostic(exc.code, msg, loc)]) from exc
+
+    model_name = str(spec["model"])
+    wrapper_yaml = (
+        "video: {length: 1s, fps: 24, size: 1280x720, quality: low, seed: 1}\n"
+        "import:\n"
+        f"  - {rel_model}\n"
+        "objects:\n"
+        "  preview_model:\n"
+        f"    use: {model_name}\n"
+        "    position: center\n"
+        "scene:\n"
+        '  floor: {color: "#1B1E24"}\n'
+        '  background: "#20252C"\n'
+        "  light: studio_soft\n"
+        "camera: {view: three_quarter, shot: medium, fit: box, look_at: preview_model}\n"
+        "output: preview.mp4\n"
+    )
+    return compile_text(
+        wrapper_yaml,
+        file_label=rel_model,
+        target=target,
+        project_root=root_path,
+        allow_preview_approximations=approx,
+    )
+
+
 def export_web_bundle(
     config_path: str | Path,
     out_dir: str | Path,
@@ -138,12 +198,7 @@ def export_web_bundle(
     root_path = Path(project_root).resolve() if project_root is not None else cfg_path.resolve().parent
     dest_dir = Path(out_dir).resolve()
 
-    compiled = compile_file(
-        cfg_path,
-        project_root=root_path,
-        target=target,
-        allow_preview_approximations=approx,
-    )
+    compiled = _compile_for_web(cfg_path, root_path, target=target, approx=approx)
     ir_dict = json.loads(compiled.ir_json)
 
     mesh_cache = MeshCache(root_path / ".engine_cache" / "meshes")
@@ -241,8 +296,11 @@ def export_web_bundle(
     if built_meshes:
         meshes_dir = dest_dir / "meshes"
         meshes_dir.mkdir(parents=True, exist_ok=True)
+        legacy_ads = meshes_dir / "sha256"
+        if legacy_ads.is_file() and legacy_ads.stat().st_size == 0:
+            legacy_ads.unlink()
         for recipe_hash, payload in sorted(built_meshes.items()):
-            mesh_path = meshes_dir / f"{recipe_hash}.emsh"
+            mesh_path = meshes_dir / emsh_filename(recipe_hash)
             mesh_path.write_bytes(payload)
             mesh_files[recipe_hash] = mesh_path
 
