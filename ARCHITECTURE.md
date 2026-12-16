@@ -2,8 +2,8 @@
 
 Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), and Section 30 (v0.9) are implemented. Section 31 (interactive Three.js web preview, T0–T2) is `[planned]`. Do not implement any `[planned]` sections until explicitly started.
-v0.10 (planned, section 31) specifies the interactive Three.js web preview target (`engine_three`, `capabilities/threejs.json`, `engine export-web`, `EMSH` v1 binary mesh export, extrinsic-to-intrinsic Euler mapping, `QUAD` easing parity, world-space camera up-vectors, and T0–T2 phases).
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), Section 30 (v0.9), and Section 31 (interactive Three.js web preview, T0–T2) are implemented. Do not implement any future `[planned]` sections until explicitly started.
+v0.10 (section 31) implements the interactive Three.js web preview target (`engine_three`, `capabilities/threejs.json`, `engine export-web`, `EMSH` v1 binary mesh export, extrinsic-to-intrinsic Euler mapping, `QUAD` easing parity, world-space camera up-vectors, T1 playback/cuts/pivots/assets, and T2 `--watch` SSE live reload).
 v0.9 adds opt-in `fit: box` camera framing, part/anchor `dof.focus_on` targets, and the `studio_soft` area light preset behind feature `light_area` (section 30).
 v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
@@ -1165,7 +1165,7 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 3. **`studio_soft` area light preset (feature `light_area`):** Adds optional `location`, `size_m`, `size_y_m`, `shape` on `LightIR` behind `light_area` (with `capabilities/blender.json` entry) and Stage 2 `AREA` light support. `studio_soft` uses a large soft key, ~30% opposite fill, and rim/back light; existing `studio` preset and goldens stay unchanged (section 22).
 4. **Documentation (`llms.txt` / `docs/templates/llms_models.md`):** Documents `fit: box`, `fill`, part/anchor `focus_on`, `studio_soft`, and close-up guidance (`fit: box` + eye `focus_on`).
 
-## 31. Interactive web preview target (`engine_three` / `export-web`) [planned, phases T0 to T2]
+## 31. Interactive web preview target (`engine_three` / `export-web`) [implemented, phases T0 to T2]
 
 ### 31.1 Scope, non-goals, and bundle budget
 
@@ -1177,12 +1177,12 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 
 - Stage 1 validates scenes targeted at the web preview against `capabilities/threejs.json` (section 12). Any unsupported geometry kind, shape, channel, deform type, or IR feature raises `E_UNSUPPORTED_BY_TARGET` (never silent skips).
 - Initial T0/T1 capability subset:
-  - `geometry_kinds`: `group`, `primitive`, `mesh_recipe`, `camera` (plus `asset` for `.glb` in T1).
+  - `geometry_kinds`: `group`, `primitive`, `mesh_recipe`, `asset` (`.glb`/`.gltf`), `camera`.
   - `primitive_shapes`: `box`, `sphere`, `cylinder`, `cone`.
-  - `channels`: `location.x|y|z`, `rotation_euler.x|y|z`, `scale.x|y|z`, `material.color.r|g|b`, `camera.lens_mm` (plus `shape_key.*` in T1 when `.glb` morph targets are enabled).
-  - `deform_types`: `[]` in T0–T1 (`bend` is unsupported and fails loudly with `E_UNSUPPORTED_BY_TARGET`).
+  - `channels`: `location.x|y|z`, `rotation_euler.x|y|z`, `scale.x|y|z`, `material.color.r|g|b`, `camera.lens_mm`, plus `shape_key.*` on `.glb` morph targets.
+  - `deform_types`: `[]` (`bend` is unsupported and fails loudly with `E_UNSUPPORTED_BY_TARGET`).
   - `attach_modes`: `["rigid"]`.
-  - `features`: `material_pbr`, `camera_nodes`, `camera_cuts`, `camera_clip`, `light_area`, `mesh_recipe`, `color_management`, `rest_scale` (and `shape_keys` when `.glb` morph support lands in T1). Features not yet supported (such as `boolean`, `sky_nishita`, `post_glare`, `material_noise`) are omitted from `capabilities/threejs.json` until implemented.
+  - `features`: `material_pbr`, `camera_nodes`, `camera_cuts`, `camera_clip`, `light_area`, `mesh_recipe`, `color_management`, `rest_scale`, `shading_bevel` (smooth flag honored; bevel chamfer omitted in WebGL preview), `shape_keys`. Features not yet supported (such as `boolean`, `sky_nishita`, `post_glare`, `material_noise`, `material_pbr2`) are omitted from `capabilities/threejs.json` until implemented.
 
 ### 31.3 Coordinate frame, `worldRoot`, and extrinsic Euler mapping
 
