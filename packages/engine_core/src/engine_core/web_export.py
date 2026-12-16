@@ -131,13 +131,19 @@ def export_web_bundle(
     target: str = "threejs",
     player_dist_dir: Path | None = None,
     include_player: bool = True,
+    approx: bool = False,
 ) -> WebExportResult:
     """Compiles `config_path` for `target` and emits a static web preview bundle to `out_dir`."""
     cfg_path = Path(config_path)
     root_path = Path(project_root).resolve() if project_root is not None else cfg_path.resolve().parent
     dest_dir = Path(out_dir).resolve()
 
-    compiled = compile_file(cfg_path, project_root=root_path, target=target)
+    compiled = compile_file(
+        cfg_path,
+        project_root=root_path,
+        target=target,
+        allow_preview_approximations=approx,
+    )
     ir_dict = json.loads(compiled.ir_json)
 
     mesh_cache = MeshCache(root_path / ".engine_cache" / "meshes")

@@ -222,6 +222,7 @@ def compile_parsed(
     target: str = "blender",
     project_root: Path | None = None,
     entry_file: Path | None = None,
+    allow_preview_approximations: bool = False,
 ) -> CompileOutput:
     """Runs Stage 1 steps 2..8 on a `ParsedDocument`."""
     root_dir = project_root.resolve() if project_root is not None else Path.cwd().resolve()
@@ -358,6 +359,8 @@ def compile_parsed(
         cuts=cuts,
         clips=expansion.clips,
         target=target,
+        allow_preview_approximations=allow_preview_approximations,
+        warnings_out=warnings,
     )
     return CompileOutput(
         ir=ir_model,
@@ -373,11 +376,17 @@ def compile_text(
     file_label: str = "video.yaml",
     target: str = "blender",
     project_root: str | Path | None = None,
+    allow_preview_approximations: bool = False,
 ) -> CompileOutput:
     """Compiles YAML 1.2 / JSON text directly to `SceneIR` and canonical JSON."""
     parsed = parse_config_text(raw_text, file_label=file_label)
     root_path = Path(project_root) if project_root is not None else None
-    return compile_parsed(parsed, target=target, project_root=root_path)
+    return compile_parsed(
+        parsed,
+        target=target,
+        project_root=root_path,
+        allow_preview_approximations=allow_preview_approximations,
+    )
 
 
 def compile_file(
@@ -385,6 +394,7 @@ def compile_file(
     project_root: str | Path | None = None,
     target: str = "blender",
     view_override: str | None = None,
+    allow_preview_approximations: bool = False,
 ) -> CompileOutput:
     """Compiles a YAML/JSON file on disk to `SceneIR` and canonical JSON."""
     cfg_path = Path(config_path)
@@ -410,4 +420,10 @@ def compile_file(
             data=data_copy,
             source_map=parsed.source_map,
         )
-    return compile_parsed(parsed, target=target, project_root=root_path, entry_file=cfg_path)
+    return compile_parsed(
+        parsed,
+        target=target,
+        project_root=root_path,
+        entry_file=cfg_path,
+        allow_preview_approximations=allow_preview_approximations,
+    )

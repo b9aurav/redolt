@@ -168,12 +168,14 @@ class WebPreviewWatchSession:
         host: str = "127.0.0.1",
         player_dist_dir: Path | None = None,
         include_player: bool = True,
+        approx: bool = False,
     ) -> None:
         self.config_path = Path(config_path).resolve()
         self.project_root = Path(project_root).resolve() if project_root is not None else self.config_path.parent
         self.out_dir = Path(out_dir).resolve()
         self.player_dist_dir = player_dist_dir
         self.include_player = include_player
+        self.approx = approx
 
         self._broker = _SSEBroker()
         self._stop_event = threading.Event()
@@ -183,6 +185,7 @@ class WebPreviewWatchSession:
 
         # Perform initial export (raises Stage1Error immediately if initial config is invalid)
         initial = self._run_export(copy_player=True)
+        self.initial_warnings = initial.compiled.warnings
         self._known_hashes = set(initial.mesh_files.keys())
         self._last_ir_sha256 = hashlib.sha256(initial.compiled.ir_json.encode("utf-8")).hexdigest()
         self._snapshot = snapshot_watch_tree(self.project_root, exclude_dirs={self.out_dir})
@@ -205,6 +208,7 @@ class WebPreviewWatchSession:
             target="threejs",
             player_dist_dir=self.player_dist_dir,
             include_player=self.include_player and copy_player,
+            approx=self.approx,
         )
 
     def start_http(self) -> str:

@@ -101,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_web.add_argument("-o", "--out", default=None, help="Output directory (default: <project_root>/web_preview)")
     p_web.add_argument("--watch", action="store_true", help="Serve preview over HTTP and live-reload on file edits")
     p_web.add_argument("--port", type=int, default=8765, help="HTTP port for --watch (default: 8765; 0 = ephemeral)")
+    p_web.add_argument(
+        "--approx",
+        action="store_true",
+        help="Allow WebGL preview approximations for unsupported look/post features (emits warnings)",
+    )
     p_web.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
     return parser
 
@@ -327,6 +332,7 @@ def _handle_export_web(args: argparse.Namespace) -> int:
     project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
     out_dir = Path(args.out).resolve() if args.out else (project_root / "web_preview")
 
+    approx = bool(getattr(args, "approx", False))
     if getattr(args, "watch", False):
         try:
             session = WebPreviewWatchSession(
@@ -334,6 +340,7 @@ def _handle_export_web(args: argparse.Namespace) -> int:
                 out_dir,
                 project_root=project_root,
                 port=int(getattr(args, "port", 8765)),
+                approx=approx,
             )
         except Stage1Error as exc:
             if args.json:
@@ -353,8 +360,21 @@ def _handle_export_web(args: argparse.Namespace) -> int:
             return 2
 
         url = session.start_http()
+        if not args.json:
+            print_warnings(session.initial_warnings)
         if args.json:
-            print(json.dumps({"status": "watching", "url": url, "out_dir": str(session.out_dir)}, sort_keys=True), flush=True)
+            print(
+                json.dumps(
+                    {
+                        "status": "watching",
+                        "url": url,
+                        "out_dir": str(session.out_dir),
+                        "warnings": [w.to_dict() for w in session.initial_warnings],
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
         else:
             print_kv_block(
                 "Watching web preview",
@@ -369,7 +389,13 @@ def _handle_export_web(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        exported = export_web_bundle(cfg_path, out_dir, project_root=project_root, target="threejs")
+        exported = export_web_bundle(
+            cfg_path,
+            out_dir,
+            project_root=project_root,
+            target="threejs",
+            approx=approx,
+        )
     except Stage1Error as exc:
         if args.json:
             print(exc.to_json(), file=sys.stderr)

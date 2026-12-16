@@ -62,6 +62,8 @@ def emit_ir(
     cuts: list[CompiledCut] | None = None,
     clips: list[ExpandedClip] | None = None,
     target: str = "blender",
+    allow_preview_approximations: bool = False,
+    warnings_out: list[Stage1Diagnostic] | None = None,
 ) -> tuple[SceneIR, str]:
     """Assembles, capability-checks, validates, and serializes `SceneIR`."""
     model = resolved.model
@@ -294,14 +296,31 @@ def emit_ir(
     ):
         features_set.add("light_area")
 
+    approx_look_features = frozenset({"dof", "material_noise", "material_pbr2", "post_glare", "sky_nishita"})
     features = sorted(features_set)
     for feat in features:
         if feat not in supported_features:
+            if allow_preview_approximations and feat in approx_look_features:
+                if warnings_out is not None:
+                    warnings_out.append(
+                        Stage1Diagnostic(
+                            "W_PREVIEW_APPROXIMATION",
+                            f"Target '{target}' approximates unsupported look/post feature '{feat}' in WebGL preview",
+                            lookup_source_loc(smap, "<root>"),
+                        )
+                    )
+                continue
+            hint = (
+                "Pass --approx to export an interactive preview approximating unsupported look/post features"
+                if target == "threejs" and feat in approx_look_features
+                else None
+            )
             diags.append(
                 Stage1Diagnostic(
                     "E_UNSUPPORTED_BY_TARGET",
                     f"Target '{target}' does not support feature '{feat}'",
                     lookup_source_loc(smap, "<root>"),
+                    hint=hint,
                 )
             )
 
