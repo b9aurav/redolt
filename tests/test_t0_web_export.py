@@ -119,6 +119,20 @@ output: preview.mp4
     with pytest.raises(Stage1Error) as exc_glare:
         compile_text(glare_yaml, target="threejs")
     assert any(d.code == "E_UNSUPPORTED_BY_TARGET" for d in exc_glare.value.items)
+    assert any(d.hint and "--approx" in d.hint for d in exc_glare.value.items)
+
+    # --approx degrades look/post features into loud W_PREVIEW_APPROXIMATION warnings
+    approx_out = compile_text(glare_yaml, target="threejs", allow_preview_approximations=True)
+    assert any(w.code == "W_PREVIEW_APPROXIMATION" for w in approx_out.warnings)
+
+    # Structural deform (bend) still fails loudly even under allow_preview_approximations=True
+    with pytest.raises(Stage1Error) as exc_bend_approx:
+        compile_file(
+            REPO_ROOT / "examples" / "stem_bend.yaml",
+            target="threejs",
+            allow_preview_approximations=True,
+        )
+    assert any(d.code == "E_UNSUPPORTED_BY_TARGET" for d in exc_bend_approx.value.items)
 
 
 def test_emsh_v1_round_trip_and_corner_normal_splitting() -> None:
@@ -172,7 +186,12 @@ scene: {background: "#202428"}
 camera: {view: front, shot: medium}
 output: preview.mp4
 """
-    compiled = compile_text(yaml_cfg, project_root=REPO_ROOT, target="blender")
+    model_root = (
+        REPO_ROOT / "examples"
+        if (REPO_ROOT / "examples" / "models" / "potted_plant.model.yaml").is_file()
+        else REPO_ROOT
+    )
+    compiled = compile_text(yaml_cfg, project_root=model_root, target="blender")
     ir_dict = json.loads(compiled.ir_json)
     recipe_nodes = [n for n in ir_dict["objects"] if (n.get("geometry") or {}).get("kind") == "mesh_recipe"]
     assert recipe_nodes
