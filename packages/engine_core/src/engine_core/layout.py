@@ -506,7 +506,7 @@ def _layout_object_parts(
     enable_p1_defaults: bool,
     decal_asset_ids: dict[str, str] | None = None,
     custom_anchors: dict[str, tuple[float, float, float]] | None = None,
-) -> tuple[list[LayoutNode], AABB, dict[str, AABB]]:
+) -> tuple[list[LayoutNode], AABB, dict[str, AABB], dict[str, tuple[float, float, float]]]:
     """Computes local transforms, rest scales, and object-frame AABBs for all parts of one object."""
     ordered_names: list[str] = []
     visited: set[str] = set()
@@ -793,7 +793,7 @@ def _layout_object_parts(
 
     ordered_nodes = [part_nodes_by_name[pname] for pname in ordered_names]
     combined_box = AABB.union(list(part_obj_boxes.values()))
-    return ordered_nodes, combined_box, part_obj_boxes
+    return ordered_nodes, combined_box, part_obj_boxes, part_obj_origins
 
 
 def _frame_single_camera(
@@ -970,6 +970,7 @@ def compute_layout(
     obj_parts: dict[str, list[LayoutNode]] = {}
     obj_local_boxes: dict[str, AABB] = {}
     obj_part_boxes: dict[str, dict[str, AABB]] = {}
+    obj_part_origins: dict[str, dict[str, tuple[float, float, float]]] = {}
     for obj_name, obj in model.objects.items():
         part_pivots = {
             ctrl.part: (ctrl.pivot or "center")
@@ -986,7 +987,7 @@ def compute_layout(
             for ctrl in obj.controls.values()
             if ctrl.type == "bend"
         }
-        p_nodes, local_box, p_boxes = _layout_object_parts(
+        p_nodes, local_box, p_boxes, p_origins = _layout_object_parts(
             obj_name,
             obj.parts,
             part_pivots,
@@ -1006,6 +1007,7 @@ def compute_layout(
         obj_parts[obj_name] = p_nodes
         obj_local_boxes[obj_name] = local_box
         obj_part_boxes[obj_name] = p_boxes
+        obj_part_origins[obj_name] = p_origins
 
     ordered_objs: list[str] = []
     visited_objs: set[str] = set()
@@ -1119,10 +1121,14 @@ def compute_layout(
 
     cam_const = constants["camera"]
     resolved_cameras: dict[str, CameraSpecResolved] = {}
+    emitted_focus_nodes: set[str] = set()
+    std_anchor_names = frozenset(
+        {"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"}
+    )
     for cam_id, cam_cfg in resolved.cameras.items():
         cam_path = f"cameras.{cam_id}" if model.cameras is not None else "camera"
         cam_src = lookup_source_loc(smap, cam_path)
-        resolved_cameras[cam_id] = _frame_single_camera(
+        cspec = _frame_single_camera(
             cam_id,
             cam_cfg,
             cam_src,
@@ -1132,6 +1138,78 @@ def compute_layout(
             width,
             height,
         )
+        if cspec.dof is not None:
+            raw_focus = str(cspec.dof["focus_on"])
+            dots = raw_focus.split(".")
+            if len(dots) == 2:
+                cspec = CameraSpecResolved(
+                    id=cspec.id,
+                    view=cspec.view,
+                    shot=cspec.shot,
+                    location=cspec.location,
+                    look_at=cspec.look_at,
+                    lens_mm=cspec.lens_mm,
+                    sensor_width_mm=cspec.sensor_width_mm,
+                    dof={"focus_on": f"{dots[0]}.{dots[1]}", "fstop": cspec.dof["fstop"]},
+                    is_top_view=cspec.is_top_view,
+                    src=cspec.src,
+                    framing_distance_m=cspec.framing_distance_m,
+                    clip_start_m=cspec.clip_start_m,
+                    clip_end_m=cspec.clip_end_m,
+                    fit=cspec.fit,
+                    fill_achieved=cspec.fill_achieved,
+                )
+            elif len(dots) == 3:
+                f_obj, f_part, f_anchor = dots
+                part_id = f"{f_obj}.{f_part}"
+                focus_node_id = f"{part_id}.focus.{f_anchor}"
+                if focus_node_id not in emitted_focus_nodes:
+                    emitted_focus_nodes.add(focus_node_id)
+                    part_box_in_obj = obj_part_boxes[f_obj][f_part]
+                    part_orig_in_obj = obj_part_origins[f_obj][f_part]
+                    if f_anchor in std_anchor_names:
+                        anchor_in_obj = part_box_in_obj.anchor(f_anchor)
+                    else:
+                        anchor_in_obj = custom_anchors_map[f_obj][f_anchor]
+                    rel_loc = (
+                        anchor_in_obj[0] - part_orig_in_obj[0],
+                        anchor_in_obj[1] - part_orig_in_obj[1],
+                        anchor_in_obj[2] - part_orig_in_obj[2],
+                    )
+                    focus_src = lookup_source_loc(smap, f"{cam_path}.dof.focus_on")
+                    focus_node = LayoutNode(
+                        id=focus_node_id,
+                        src=focus_src,
+                        parent=part_id,
+                        attach={"to": part_id, "anchor": f_anchor, "mode": "rigid"},
+                        pivot=None,
+                        geometry={"kind": "group"},
+                        material=None,
+                        location=rel_loc,
+                        deform={},
+                    )
+                    flat_nodes.append(focus_node)
+                    node_locations[focus_node_id] = rel_loc
+                    node_pivots[focus_node_id] = None
+                    node_scales[focus_node_id] = (1.0, 1.0, 1.0)
+                cspec = CameraSpecResolved(
+                    id=cspec.id,
+                    view=cspec.view,
+                    shot=cspec.shot,
+                    location=cspec.location,
+                    look_at=cspec.look_at,
+                    lens_mm=cspec.lens_mm,
+                    sensor_width_mm=cspec.sensor_width_mm,
+                    dof={"focus_on": focus_node_id, "fstop": cspec.dof["fstop"]},
+                    is_top_view=cspec.is_top_view,
+                    src=cspec.src,
+                    framing_distance_m=cspec.framing_distance_m,
+                    clip_start_m=cspec.clip_start_m,
+                    clip_end_m=cspec.clip_end_m,
+                    fit=cspec.fit,
+                    fill_achieved=cspec.fill_achieved,
+                )
+        resolved_cameras[cam_id] = cspec
 
     default_cam_id = next(iter(resolved_cameras.keys()))
     main_spec = resolved_cameras[default_cam_id]

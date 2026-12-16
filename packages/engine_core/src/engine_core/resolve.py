@@ -24,6 +24,7 @@ from .errors import SourceLocation, Stage1Diagnostic, Stage1Error, suggest_near_
 from .parse import ParsedDocument, parse_config_file
 from .schema.config_schema import (
     DO_CALL_RE,
+    IDENT_RE,
     LENGTH_S_RE,
     PARAM_REF_RE,
     CameraConfig,
@@ -536,6 +537,7 @@ def resolve_names(
     source_map_override: dict[str, SourceLocation] | None = None,
     project_root: Path | None = None,
     part_base_dirs: dict[str, Path] | None = None,
+    object_custom_anchors: dict[str, dict[str, tuple[float, float, float]]] | None = None,
 ) -> ResolvedConfig:
     """Resolves all object, part, action, clip, parameter, anchor, preset, color, and camera references."""
     diags: list[Stage1Diagnostic] = []
@@ -573,7 +575,12 @@ def resolve_names(
     uses_camera_nodes = bool(model.cameras is not None or has_camera_story or has_cam_extras)
 
     cam_node_count = sum(1 if cam.view == "top" else 2 for cam in cameras_map.values()) if uses_camera_nodes else 0
-    total_nodes = len(model.objects) + sum(len(o.parts) for o in model.objects.values()) + cam_node_count
+    focus_anchors_unique = {
+        cam.dof.focus_on
+        for cam in cameras_map.values()
+        if cam.dof is not None and cam.dof.focus_on.count(".") == 2
+    }
+    total_nodes = len(model.objects) + sum(len(o.parts) for o in model.objects.values()) + cam_node_count + len(focus_anchors_unique)
     max_objects = int(constants["limits"]["max_objects"])
     if total_nodes > max_objects:
         diags.append(
@@ -1273,16 +1280,58 @@ def resolve_names(
                     hint=hint,
                 )
             )
-        if cam_cfg.dof is not None and cam_cfg.dof.focus_on not in obj_names:
-            hint = suggest_near_match(cam_cfg.dof.focus_on, obj_names)
-            diags.append(
-                Stage1Diagnostic(
-                    "E_UNKNOWN_OBJECT",
-                    f"Camera '{cname}' dof.focus_on references unknown object '{cam_cfg.dof.focus_on}'",
-                    lookup_source_loc(smap, f"{base_cam_path}.dof.focus_on"),
-                    hint=hint,
+        if cam_cfg.dof is not None:
+            focus_raw = cam_cfg.dof.focus_on
+            focus_loc = lookup_source_loc(smap, f"{base_cam_path}.dof.focus_on")
+            dots = focus_raw.split(".")
+            if not focus_raw or len(dots) > 3 or any(not IDENT_RE.match(seg) for seg in dots):
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_SCHEMA",
+                        f"Camera '{cname}' dof.focus_on must be '<object>', '<object>.<part>', or '<object>.<part>.<anchor>', got '{focus_raw}'",
+                        focus_loc,
+                    )
                 )
-            )
+            else:
+                f_obj = dots[0]
+                if f_obj not in obj_names:
+                    hint = suggest_near_match(f_obj, obj_names)
+                    diags.append(
+                        Stage1Diagnostic(
+                            "E_UNKNOWN_OBJECT",
+                            f"Camera '{cname}' dof.focus_on references unknown object '{f_obj}'",
+                            focus_loc,
+                            hint=hint,
+                        )
+                    )
+                elif len(dots) >= 2:
+                    f_part = dots[1]
+                    part_names = set(model.objects[f_obj].parts.keys())
+                    if f_part not in part_names:
+                        hint = suggest_near_match(f_part, part_names)
+                        diags.append(
+                            Stage1Diagnostic(
+                                "E_UNKNOWN_PART",
+                                f"Camera '{cname}' dof.focus_on references unknown part '{f_part}' on '{f_obj}'",
+                                focus_loc,
+                                hint=hint,
+                            )
+                        )
+                    elif len(dots) == 3:
+                        f_anchor = dots[2]
+                        std_anchors = ("top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center")
+                        custom_anchors = set((object_custom_anchors or {}).get(f_obj, {}).keys())
+                        all_anchors = set(std_anchors) | custom_anchors
+                        if f_anchor not in all_anchors:
+                            hint = suggest_near_match(f_anchor, sorted(all_anchors))
+                            diags.append(
+                                Stage1Diagnostic(
+                                    "E_UNKNOWN_ANCHOR",
+                                    f"Camera '{cname}' dof.focus_on references unknown anchor '{f_anchor}' on '{f_obj}.{f_part}'",
+                                    focus_loc,
+                                    hint=hint,
+                                )
+                            )
 
     audio_entries: list[dict[str, Any]] = []
     for a_idx, aud in enumerate(model.audio):

@@ -252,6 +252,7 @@ def compile_parsed(
         source_map_override=expanded_smap,
         project_root=root_dir,
         part_base_dirs=part_base_dirs,
+        object_custom_anchors=object_custom_anchors,
     )
 
     m_size = SIZE_WXH_RE.match(expanded_model.video.size)
