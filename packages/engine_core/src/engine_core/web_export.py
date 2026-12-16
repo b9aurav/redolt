@@ -1,0 +1,213 @@
+"""Stage 1 web preview bundle exporter and `EMSH` v1 binary mesh packer (Section 31)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import shutil
+import struct
+from typing import Any
+
+from engine_geometry import GeometryError, MeshCache, MeshData, build_mesh, verify_mesh
+from engine_geometry.types import clean_vec3
+
+from .compile import CompileOutput, compile_file
+from .errors import SourceLocation, Stage1Diagnostic, Stage1Error
+
+EMSH_MAGIC = b"EMSH"
+EMSH_VERSION = 1
+_EMSH_HEADER = struct.Struct("<4sIII")
+
+
+def _default_player_dist_dir() -> Path:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        cand = parent / "packages" / "engine_three" / "dist"
+        if cand.is_dir():
+            return cand
+    return here.parents[4] / "packages" / "engine_three" / "dist"
+
+
+def split_and_pack_emsh(mesh: MeshData) -> bytes:
+    """Packs `MeshData` into little-endian `EMSH` v1 binary format, splitting diverging corner normals.
+
+    Header (16 bytes):
+      - magic[4]: b"EMSH"
+      - uint32 version: 1
+      - uint32 vertex_count (V)
+      - uint32 index_count (3 * T)
+    Payload:
+      - positions: float32[3 * V] (canonical Z-up meters)
+      - normals:   float32[3 * V] (canonical Z-up unit normals)
+      - indices:   uint32[3 * T]  (CCW outward triangle vertex indices)
+    """
+    if len(mesh.corner_normals) != 3 * len(mesh.faces):
+        raise ValueError(
+            f"corner_normals length mismatch: expected {3 * len(mesh.faces)}, got {len(mesh.corner_normals)}"
+        )
+
+    vert_map: dict[tuple[int, tuple[float, float, float]], int] = {}
+    positions: list[float] = []
+    normals: list[float] = []
+    indices: list[int] = []
+
+    for fi, tri in enumerate(mesh.faces):
+        base = 3 * fi
+        for corner_offset in range(3):
+            vi = int(tri[corner_offset])
+            vx, vy, vz = mesh.vertices[vi]
+            nx, ny, nz = clean_vec3(mesh.corner_normals[base + corner_offset], decimals=7)
+            key = (vi, (nx, ny, nz))
+            split_idx = vert_map.get(key)
+            if split_idx is None:
+                split_idx = len(positions) // 3
+                vert_map[key] = split_idx
+                positions.extend((float(vx), float(vy), float(vz)))
+                normals.extend((float(nx), float(ny), float(nz)))
+            indices.append(split_idx)
+
+    vertex_count = len(positions) // 3
+    index_count = len(indices)
+    header = _EMSH_HEADER.pack(EMSH_MAGIC, EMSH_VERSION, vertex_count, index_count)
+    pos_bytes = struct.pack(f"<{len(positions)}f", *positions) if positions else b""
+    norm_bytes = struct.pack(f"<{len(normals)}f", *normals) if normals else b""
+    idx_bytes = struct.pack(f"<{len(indices)}I", *indices) if indices else b""
+    return header + pos_bytes + norm_bytes + idx_bytes
+
+
+def read_emsh(data: bytes) -> dict[str, Any]:
+    """Decodes an `EMSH` v1 binary buffer into vertices, normals, and triangle indices."""
+    if len(data) < _EMSH_HEADER.size:
+        raise ValueError(f"EMSH buffer too short: {len(data)} bytes")
+    magic, version, vertex_count, index_count = _EMSH_HEADER.unpack_from(data, 0)
+    if magic != EMSH_MAGIC:
+        raise ValueError(f"Invalid EMSH magic: {magic!r}")
+    if version != EMSH_VERSION:
+        raise ValueError(f"Unsupported EMSH version: {version}")
+    if index_count % 3 != 0:
+        raise ValueError(f"Invalid EMSH index_count {index_count}: must be divisible by 3")
+
+    expected_len = _EMSH_HEADER.size + (vertex_count * 3 * 4) * 2 + (index_count * 4)
+    if len(data) != expected_len:
+        raise ValueError(f"EMSH size mismatch: expected {expected_len} bytes, got {len(data)}")
+
+    offset = _EMSH_HEADER.size
+    pos_floats = struct.unpack_from(f"<{vertex_count * 3}f", data, offset) if vertex_count else ()
+    offset += vertex_count * 3 * 4
+    norm_floats = struct.unpack_from(f"<{vertex_count * 3}f", data, offset) if vertex_count else ()
+    offset += vertex_count * 3 * 4
+    idx_ints = struct.unpack_from(f"<{index_count}I", data, offset) if index_count else ()
+
+    positions = [(pos_floats[i], pos_floats[i + 1], pos_floats[i + 2]) for i in range(0, len(pos_floats), 3)]
+    normals = [(norm_floats[i], norm_floats[i + 1], norm_floats[i + 2]) for i in range(0, len(norm_floats), 3)]
+    faces = [(idx_ints[i], idx_ints[i + 1], idx_ints[i + 2]) for i in range(0, len(idx_ints), 3)]
+    return {
+        "version": version,
+        "vertex_count": vertex_count,
+        "index_count": index_count,
+        "positions": positions,
+        "normals": normals,
+        "faces": faces,
+    }
+
+
+@dataclass(frozen=True)
+class WebExportResult:
+    """Outputs and metadata produced by `export_web_bundle`."""
+
+    out_dir: Path
+    ir_path: Path
+    mesh_files: dict[str, Path]
+    compiled: CompileOutput
+
+
+def export_web_bundle(
+    config_path: str | Path,
+    out_dir: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    target: str = "threejs",
+    player_dist_dir: Path | None = None,
+    include_player: bool = True,
+) -> WebExportResult:
+    """Compiles `config_path` for `target` and emits a static web preview bundle to `out_dir`."""
+    cfg_path = Path(config_path)
+    root_path = Path(project_root).resolve() if project_root is not None else cfg_path.resolve().parent
+    dest_dir = Path(out_dir).resolve()
+
+    compiled = compile_file(cfg_path, project_root=root_path, target=target)
+    ir_dict = json.loads(compiled.ir_json)
+
+    mesh_cache = MeshCache(root_path / ".engine_cache" / "meshes")
+    built_meshes: dict[str, bytes] = {}
+    diags: list[Stage1Diagnostic] = []
+
+    for node in ir_dict.get("objects", []):
+        geom = node.get("geometry") or {}
+        if geom.get("kind") != "mesh_recipe":
+            continue
+        recipe_hash = str(geom.get("recipe_hash") or "")
+        if not recipe_hash or recipe_hash in built_meshes:
+            continue
+        try:
+            mesh_data, _ = mesh_cache.get_or_build(
+                recipe_hash,
+                str(geom.get("kernel_version", "0.1.0")),
+                lambda g=geom: _build_and_verify_mesh(g),
+            )
+            built_meshes[recipe_hash] = split_and_pack_emsh(mesh_data)
+        except GeometryError as exc:
+            src = node.get("src") or {}
+            loc = SourceLocation(
+                file=str(src.get("file", cfg_path)),
+                line=int(src.get("line", 1)),
+                column=int(src.get("column", 1)),
+                yaml_path=str(src.get("yaml_path", node.get("id", "<node>"))),
+            )
+            msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+            diags.append(Stage1Diagnostic(exc.code, msg, loc))
+
+    if diags:
+        raise Stage1Error(diags)
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if include_player:
+        dist_dir = player_dist_dir if player_dist_dir is not None else _default_player_dist_dir()
+        if not dist_dir.is_dir():
+            raise FileNotFoundError(
+                f"Built web player assets not found at '{dist_dir}'. Build packages/engine_three first."
+            )
+        for item in sorted(dist_dir.iterdir()):
+            target_item = dest_dir / item.name
+            if item.is_dir():
+                if target_item.exists():
+                    shutil.rmtree(target_item)
+                shutil.copytree(item, target_item)
+            else:
+                shutil.copy2(item, target_item)
+
+    ir_path = dest_dir / "scene_ir.json"
+    ir_path.write_text(compiled.ir_json, encoding="utf-8", newline="\n")
+
+    mesh_files: dict[str, Path] = {}
+    if built_meshes:
+        meshes_dir = dest_dir / "meshes"
+        meshes_dir.mkdir(parents=True, exist_ok=True)
+        for recipe_hash, payload in sorted(built_meshes.items()):
+            mesh_path = meshes_dir / f"{recipe_hash}.emsh"
+            mesh_path.write_bytes(payload)
+            mesh_files[recipe_hash] = mesh_path
+
+    return WebExportResult(
+        out_dir=dest_dir,
+        ir_path=ir_path,
+        mesh_files=mesh_files,
+        compiled=compiled,
+    )
+
+
+def _build_and_verify_mesh(geom: dict[str, Any]) -> MeshData:
+    mesh = build_mesh(geom["op"], geom["args"], geom.get("modifiers"))
+    verify_mesh(mesh)
+    return mesh

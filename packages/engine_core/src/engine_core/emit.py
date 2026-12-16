@@ -75,6 +75,8 @@ def emit_ir(
     supported_shapes = set(caps["primitive_shapes"])
     supported_formats = set(caps["output_formats"])
     supported_features = set(caps.get("features", []))
+    supported_deforms = set(caps.get("deform_types", []))
+    supported_attaches = set(caps.get("attach_modes", []))
 
     for node in layout.nodes:
         kind = node.geometry["kind"]
@@ -85,6 +87,23 @@ def emit_ir(
                 Stage1Diagnostic(
                     "E_UNSUPPORTED_BY_TARGET",
                     f"Target '{target}' does not support shape '{node.geometry['shape']}'",
+                    node.src,
+                )
+            )
+        for deform_key in node.deform:
+            if deform_key not in supported_deforms:
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNSUPPORTED_BY_TARGET",
+                        f"Target '{target}' does not support deform '{deform_key}'",
+                        node.src,
+                    )
+                )
+        if node.attach is not None and node.attach.get("mode") not in supported_attaches:
+            diags.append(
+                Stage1Diagnostic(
+                    "E_UNSUPPORTED_BY_TARGET",
+                    f"Target '{target}' does not support attach mode '{node.attach.get('mode')}'",
                     node.src,
                 )
             )

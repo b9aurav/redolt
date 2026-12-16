@@ -5,6 +5,9 @@ __pycache__/
 .eggs/
 /build/
 /dist/
+node_modules/
+packages/engine_three/build/
+packages/engine_three/dist/
 .pytest_cache/
 .venv/
 venv/

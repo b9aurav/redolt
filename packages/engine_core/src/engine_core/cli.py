@@ -19,6 +19,7 @@ from .executor import find_blender_executable, format_executor_error, run_blende
 from .lock import verify_layout_lock, write_layout_lock
 from .ui import ProgressDisplay as _ProgressDisplay, Theme, print_kv_block, print_warnings
 from .views import build_contact_sheet, parse_views_arg, render_diagnostic_views
+from .web_export import export_web_bundle
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
@@ -93,6 +94,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_mig.add_argument("-o", "--out", default=None, help="Output path (defaults to overwriting input file)")
     p_mig.add_argument("--to", default="0.2.0", help="Target IR version (default: 0.2.0)")
     p_mig.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
+
+    p_web = sub.add_parser("export-web", help="Export a scene to an interactive Three.js web preview bundle")
+    p_web.add_argument("config", help="Path to YAML/JSON configuration file")
+    p_web.add_argument("-o", "--out", default=None, help="Output directory (default: <project_root>/web_preview)")
+    p_web.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
     return parser
 
 
@@ -311,6 +317,60 @@ def _handle_frame_strip(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_export_web(args: argparse.Namespace) -> int:
+    t0 = time.monotonic()
+    cfg_path = Path(args.config)
+    root_override = env("PROJECT_ROOT")
+    project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
+    out_dir = Path(args.out).resolve() if args.out else (project_root / "web_preview")
+
+    try:
+        exported = export_web_bundle(cfg_path, out_dir, project_root=project_root, target="threejs")
+    except Stage1Error as exc:
+        if args.json:
+            print(exc.to_json(), file=sys.stderr)
+        else:
+            t_err = Theme(sys.stderr)
+            print(f"{t_err.badge_err('EXPORT WEB FAILED')}\n{exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # pragma: no cover
+        if args.json:
+            print(
+                json.dumps({"code": "E_INTERNAL", "message": str(exc), "src": None, "hint": None}, sort_keys=True),
+                file=sys.stderr,
+            )
+        else:
+            print(f"Internal error: {exc}", file=sys.stderr)
+        return 2
+
+    elapsed_s = time.monotonic() - t0
+    if not args.json:
+        print_warnings(exported.compiled.warnings)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "status": "ok",
+                    "out_dir": str(exported.out_dir),
+                    "ir": str(exported.ir_path),
+                    "meshes": sorted(exported.mesh_files.keys()),
+                    "warnings": [w.to_dict() for w in exported.compiled.warnings],
+                },
+                sort_keys=True,
+            )
+        )
+    else:
+        print_kv_block(
+            f"Exported web preview -> {exported.out_dir}",
+            [
+                ("ir", str(exported.ir_path)),
+                ("meshes", str(len(exported.mesh_files))),
+                ("elapsed", f"{elapsed_s:.2f}s"),
+            ],
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -321,6 +381,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "frame-strip":
         return _handle_frame_strip(args)
+
+    if args.command == "export-web":
+        return _handle_export_web(args)
 
     if args.command == "assets" and args.assets_command == "add":
         return _handle_assets_add(args)
