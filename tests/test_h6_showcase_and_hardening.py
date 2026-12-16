@@ -131,6 +131,11 @@ def test_h6_llms_docs_cover_all_new_operations() -> None:
         "clearcoat",
         "anisotropy",
         "shape_keys",
+        "fit: box",
+        "camera.fill",
+        "focus_on:",
+        "studio_soft",
+        "focus_on` on the eyes",
     ):
         assert token in docs_text, f"missing '{token}' chapter/documentation in docs/llms_models.md"
 
