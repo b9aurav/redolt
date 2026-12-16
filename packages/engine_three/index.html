@@ -57,6 +57,22 @@
       #status.error {
         color: #ff7b7b;
       }
+      #error-overlay {
+        position: fixed;
+        top: 52px;
+        left: 12px;
+        max-width: 560px;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: rgba(45, 16, 18, 0.92);
+        border: 1px solid #d9534f;
+        color: #ffd7d7;
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: pre-wrap;
+        display: none;
+        z-index: 20;
+      }
       button,
       select {
         background: #1d232c;
@@ -76,6 +92,7 @@
       <button id="mode-btn" type="button">Shot Camera</button>
       <select id="camera-select" aria-label="Camera"></select>
     </div>
+    <pre id="error-overlay" role="alert"></pre>
     <div id="hud-timeline" class="hud">
       <button id="play-btn" type="button">Play</button>
       <button id="loop-btn" type="button">Loop: On</button>
