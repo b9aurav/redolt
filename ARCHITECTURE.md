@@ -1,8 +1,9 @@
 # ARCHITECTURE.md — Config-to-Animation Engine (working title: `ENGINE`)
 
-Status: design v0.8.1. Written for AI coding agents. Read it fully before writing code.
+Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7) and Sections 20 to 28 (P0–P5, G0–G3) are reported implemented (section 19). Only Section 29 (phases H0 to H6) is currently **[planned]**. **Do not implement a [planned] section until its phase is started in section 29.12.**
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), and Section 29 (phases H0–H6) are implemented. Only Section 30 (v0.9) is currently **[planned]**. **Do not implement a [planned] section until its phase is started.**
+v0.9 adds opt-in `fit: box` camera framing, part/anchor `dof.focus_on` targets, and the `studio_soft` area light preset behind feature `light_area` (section 30).
 v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
 ## 0. Rules for the implementing agent
@@ -241,8 +242,8 @@ Control keys: `part` (required), `type` (required), `axis` (`x|y|z`), `pivot`.
 
 ### 5.6 Scene, camera, output
 
-- `scene.floor`: `{color: C}` or omitted (no floor). `scene.background`: a color (default `soft_blue`). `scene.light`: `morning`, `noon`, `sunset` or `studio` (default `studio`; values in `data/light_presets.json`). Unknown name: `E_UNKNOWN_PRESET`.
-- `camera.view`: `front`, `back`, `left`, `right`, `top`, `three_quarter` (default `front`). `camera.shot`: `close`, `medium`, `wide` (default `medium`). `camera.look_at`: an object name or `[x, y, z]`; default is the center of all top-level objects combined. The camera is **static** in v1. Framing formulas: section 7.4.
+- `scene.floor`: `{color: C}` or omitted (no floor). `scene.background`: a color (default `soft_blue`). `scene.light`: `morning`, `noon`, `sunset`, `studio` or `studio_soft` (default `studio`; values in `data/light_presets.json`). Unknown name: `E_UNKNOWN_PRESET`.
+- `camera.view`: `front`, `back`, `left`, `right`, `top`, `three_quarter` (default `front`). `camera.shot`: `close`, `medium`, `wide` (default `medium`). `camera.fit`: `sphere` (default) or `box`, plus optional `camera.fill` (`0.2` to `0.95`) overriding shot fill for `fit: box` (section 7.4). `camera.look_at`: an object name or `[x, y, z]` (`fit: box` rejects `[x, y, z]` with `E_SCHEMA`); default is the center of all top-level objects combined. The camera is **static** in v1 (animated in P2 via presets). Framing formulas: section 7.4.
 - `output` is required: a path ending in `.mp4`, or `{path, format}` with `format` `mp4` or `png_sequence`. The path is **relative to the project root** and Stage 1 copies it into the IR exactly as written, after normalizing only the separators to `/` and removing a leading `./` (so `video.mp4` stays `"video.mp4"`; Stage 1 never adds a folder such as `out/`). Absolute paths and `..` are `E_PATH_ESCAPE`. For `png_sequence` the path is a folder name.
 
 ## 6. The IR (`scene_ir.json`)
@@ -364,12 +365,15 @@ All layout uses axis-aligned bounding boxes (AABB) in meters, from analytic prim
 
 ### 7.4 Camera framing (static camera)
 
-Constants in `data/constants.json` (provisional): `lens_mm = 50`, `sensor_width_mm = 36`, `elevation_deg = 15`, `shot_factor = {close: 0.6, medium: 1.0, wide: 1.6}`, `default_radius_m = 1.0`.
-1. Target AABB = combined world AABB of the `look_at` object and every object attached to it (directly or indirectly). `T` = its center; `R` = half of its diagonal length. For an explicit `[x, y, z]`, `T` is that point and `R = default_radius_m`. With no `look_at`, use all top-level objects.
+Constants in `data/constants.json` (provisional): `lens_mm = 50`, `sensor_width_mm = 36`, `elevation_deg = 15`, `shot_factor = {close: 0.6, medium: 1.0, wide: 1.6}`, `shot_fill = {close: 0.85, medium: 0.65, wide: 0.40}`, `default_radius_m = 1.0`.
+1. Target AABB = combined world AABB of the `look_at` object and every object attached to it (directly or indirectly). `T` = its center; `R` = half of its diagonal length. For an explicit `[x, y, z]`, `T` is that point and `R = default_radius_m` (`fit: box` rejects `[x, y, z]` with `E_SCHEMA`). With no `look_at`, use all top-level objects.
 2. Horizontal FOV `h = 2 * atan(sensor_width / (2 * lens))`. Aspect `a = width / height`. Vertical FOV `v = 2 * atan(tan(h / 2) / a)`. `f = min(h, v)`.
-3. Distance `d = shot_factor * R / sin(f / 2)`.
-4. Horizontal directions: front `(0, -1, 0)`, back `(0, 1, 0)`, left `(-1, 0, 0)`, right `(1, 0, 0)`, three_quarter `(0.707107, -0.707107, 0)` (front-right). Location = `T + d * (dir * cos(el) + (0, 0, sin(el)))` with `el = elevation_deg`. For `top`: location = `T + (0, 0, d)` and the camera's up vector is `+Y`.
-5. Check (must be a test): for the section 5 example the formula gives location `(0, -5.527647, 2.581128)` looking at `(0, 0, 1.1)`. The test computes the expected value with an **independent reference implementation written in the test itself**, and compares with tolerance `1e-3`. Never paste rounded numbers from this document into golden files; golden IR files are generated by Stage 1 (section 14).
+3. **`fit: sphere` (default):** distance `d = shot_factor * R / sin(f / 2)`.
+   **`fit: box` (v0.9, Stage 1 only):** `fill` comes from `shot_fill[shot]` or explicit `camera.fill` (`0.2..0.95`, else `E_SCHEMA`). Using unit horizontal `dir` (with `top` using `dir = (0, 0, 1)`, `up_world = +Y`, else `up_world = +Z`), forward `f_vec = -(dir * cos(el) + (0, 0, sin(el)))` (or `(0, 0, -1)` for `top`), `r = normalize(f_vec x up_world)`, `u = r x f_vec`, and corner offsets `o_i = c_i - T` projected onto `(r, u, f_vec)` as `(x_i, y_i, z_i)`:
+   `d = max_i( |x_i| / (fill * tan(h / 2)) - z_i, |y_i| / (fill * tan(v / 2)) - z_i, -z_i + 0.001 )`, with `location = T - d * f_vec`.
+4. Horizontal directions: front `(0, -1, 0)`, back `(0, 1, 0)`, left `(-1, 0, 0)`, right `(1, 0, 0)`, three_quarter `(0.707107, -0.707107, 0)` (front-right). For `fit: sphere`, location = `T + d * (dir * cos(el) + (0, 0, sin(el)))` with `el = elevation_deg`, or `T + (0, 0, d)` for `top` (camera up `+Y`).
+5. `engine check --json` reports per camera: `fit` mode, `d`, and achieved fill per axis (`x`, `y`).
+6. Check (must be a test): for the section 5 example the formula gives location `(0, -5.527647, 2.581128)` looking at `(0, 0, 1.1)`. The test computes the expected value with an **independent reference implementation written in the test itself**, and compares with tolerance `1e-3`. Never paste rounded numbers from this document into golden files; golden IR files are generated by Stage 1 (section 14).
 
 ### 7.5 Floor
 
@@ -704,7 +708,7 @@ Known limitations (each is assigned to a phase): all materials share fixed value
 ### 20.1 IR versioning and `features`
 
 - `ir_version` is semver. While the major version is 0: new optional fields and features bump the **minor** version; fixes that do not change the schema bump the patch. Changing the meaning of anything in section 4 is **not allowed** before 1.0.0.
-- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `mesh_recipe`, `camera_clip`, `material_pbr2`, `decal`, `shape_keys`, `boolean`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
+- The IR gets an optional top-level `"features": []`, a list of names such as `camera_nodes`, `camera_cuts`, `dof`, `material_pbr`, `material_noise`, `sky_nishita`, `sky_hdri`, `post_glare`, `color_management`, `shading_bevel`, `rest_scale`, `clips`, `mesh_recipe`, `camera_clip`, `material_pbr2`, `decal`, `shape_keys`, `boolean`, `light_area`, `text`, `audio`. Stage 1 lists exactly the features the scene uses and writes the **lowest** `ir_version` that covers them, so a scene that uses no new feature still compiles to a `0.1.0` IR. **Stage 1 omits the `features` key when the list is empty**, and Stage 2 treats an absent key as `[]`; this keeps existing golden IR files byte-identical.
 - Stage 2 has a list of supported features. If the IR names a feature it does not support, it fails with `X_IR_FEATURE` (never ignore it). It also fails with `X_IR_VERSION` when the major version differs.
 - `engine migrate-ir <file>` upgrades an old IR. Migration functions live in `engine_ir` (no `bpy`). The first one converts a `0.1` static `camera` block into a `0.2` camera node, its target and one cut at frame 0.
 - `capabilities/<target>.json` lists the supported features per target; Stage 1 checks `features` against it (`E_UNSUPPORTED_BY_TARGET`).
@@ -744,6 +748,7 @@ All values the executor needs are explicit in the IR. Preset names are resolved 
 5. **Shading and bevel.** A node may carry `shading: {"smooth": bool, "bevel": {"width_m", "segments", "angle_limit_rad", "clamp_overlap": true} | null}` (feature `shading_bevel`). Defaults for new scenes: smooth on sphere, cylinder and cone; bevel on box with `width_m = min(0.008, 0.1 * min(size))` and `clamp_overlap: true`, so small mechanical parts keep their shape. Part keys `smooth` and `bevel` override; `bevel: none` turns it off. Parts built from a model recipe take neither `bevel` nor `smooth` (section 28.6). Modifier order is fixed by section 8.2 (subdivision, bend, bevel).
 6. **Post.** `post.glare: {"type", "threshold", "strength", "size"}` (feature `post_glare`). The executor builds it with the 5.x compositor API (`compositing_node_group`, Group Output, sockets). The IR type names are abstract (`fog_glow`, `bloom`); Stage 2 maps them to what exists.
 7. **Parity.** Preview (EEVEE) and final (Cycles) must stay close for the four targets; any setting that exists in only one engine is listed in `capabilities/blender.json` with a note.
+8. **Area lights and `studio_soft` (v0.9, feature `light_area`).** `lights[]` entries may specify `type: "AREA"` with optional `location: [x, y, z]`, `size_m > 0` (width/diameter in meters), optional `size_y_m > 0`, and `shape: "SQUARE" | "RECTANGLE" | "DISK" | "ELLIPSE"`. Preset `studio_soft` (in `data/light_presets.json`) provides a large soft key light, an opposite ~30% energy fill light, and a back/rim light so back and side silhouettes remain readable; `studio` stays unchanged.
 
 ## 23. Cinematography [planned, P2, IR 0.2]
 
@@ -755,7 +760,7 @@ Camera becomes a **node**, so the existing track machinery applies and nothing i
 - **Cuts:** `cuts: [{"frame", "camera"}]`, mapped by Stage 2 to timeline markers bound to cameras. Feature: `camera_cuts`. Frames are integer IR frames and strictly increasing; the first cut is at the first frame.
 - **Config:** `cameras:` is a map of named cameras. The existing `camera:` key stays as shorthand for a single camera named `main`. `story` entries may target a camera: `{camera: main, do: dolly_in(2), time: 0-3s}`. Cut events: `{cut: main, at: 4s}`.
 - **Presets** compile to ordinary tracks in Stage 1 using the framing formulas of section 7.4: `dolly_in(amount)`, `orbit(degrees)`, `crane_up(meters)`, `rack_zoom(lens_to)`. Stage 2 never knows a preset name.
-- **Depth of field:** `dof: {focus_on: <object>, fstop: <number>}` on a camera. Unknown object: `E_UNKNOWN_OBJECT`.
+- **Depth of field:** `dof: {focus_on: <object> | <object>.<part> | <object>.<part>.<anchor>, fstop: <number>}` on a camera. Unknown object/part/anchor: `E_UNKNOWN_OBJECT`, `E_UNKNOWN_PART`, `E_UNKNOWN_ANCHOR`. Object-level targets focus on `<object>`; part-level targets focus on `<object>.<part>`; anchor-level targets emit a rigid helper `group` node `<object>.<part>.focus.<anchor>` parented to `<object>.<part>` at the anchor offset and set `dof.focus_on` to that node.
 - **Migration:** a `0.1` IR with a static `camera` block becomes camera `main`, its target and a cut at frame 0, and must render identically.
 
 ## 24. Asset ergonomics [planned, P0 quick win and P3]
@@ -819,7 +824,7 @@ Camera becomes a **node**, so the existing track machinery applies and nothing i
 ### 27.3 Diagnostic views and contact sheet [planned, P1]
 
 - `engine preview --views front,back,left,right,top,three_quarter --frame N`. These six are the default set; any subset of the `camera.view` presets (section 5.6) is allowed.
-- For each view the CLI compiles a variant of the **same config** with only `camera.view` replaced (same `shot`, `look_at`, seed and constants) and renders that frame. Output: `<out>/views/<view>/frame_<6-digit IR frame>.png`.
+- For each view the CLI compiles a variant of the **same config** with only `camera.view` replaced (same `shot`, `look_at`, seed and constants) and renders that frame. Output: `<out>/views/<view>/frame_<6-digit IR frame>.png`. (With `studio_soft`, multi-view renders expose back/side silhouettes without harsh one-sided shadows.)
 - `--contact-sheet` joins the images into one PNG in the requested order, with the view name under each. The CLI does this (Stage 1 side) with Pillow as an optional dependency (`engine_core[sheet]`); Stage 2 never composites images.
 - After P2, the variants use temporary camera nodes; the command and output paths stay the same.
 - Purpose: a fixed, repeatable set of angles that an external critic can compare round after round. Tests: the same config and seed give identical view images on one machine; the sheet contains every requested view in order.
@@ -1150,3 +1155,11 @@ parts:
       - {z: 0.003, profile: [[0, -0.001], [0.006, 0], [0, 0.022], [-0.006, 0]]}
     rotate_deg: [20, 0, 35]
 ```
+
+## 30. Next phase (v0.9): box framing, anchor DoF, and `studio_soft` [planned]
+
+Addresses three showcase quality gaps without changing any existing defaults or golden files:
+1. **Box camera framing (`camera.fit: sphere | box`, default `sphere`; optional `camera.fill` in `[0.2, 0.95]`):** Projects all 8 corners of the `look_at` target box onto the camera `(right, up, forward)` basis (using `constants.json` -> `camera.shot_fill`) so wide/flat plinth scenes fill the frame cleanly (section 7.4). Stage 1 only; no IR change; `engine check --json` reports `fit`, `d`, and achieved fill per axis.
+2. **Part and anchor DoF focus (`dof.focus_on`):** Extends focus targets to `<object>.<part>` (IR `focus_on = <object>.<part>`) and `<object>.<part>.<anchor>` (rigid `group` node `<object>.<part>.focus.<anchor>` attached to `<object>.<part>`, following animated parents). Stage 2 unchanged except focusing on that node (section 23).
+3. **`studio_soft` area light preset (feature `light_area`):** Adds optional `location`, `size_m`, `size_y_m`, `shape` on `LightIR` behind `light_area` (with `capabilities/blender.json` entry) and Stage 2 `AREA` light support. `studio_soft` uses a large soft key, ~30% opposite fill, and rim/back light; existing `studio` preset and goldens stay unchanged (section 22).
+4. **Documentation (`llms.txt` / `docs/templates/llms_models.md`):** Documents `fit: box`, `fill`, part/anchor `focus_on`, `studio_soft`, and close-up guidance (`fit: box` + eye `focus_on`).

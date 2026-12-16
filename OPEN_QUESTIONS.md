@@ -25,4 +25,7 @@ Located in `packages/engine_core/src/engine_core/data/`:
 - **Default material properties (`constants.json`):** `roughness`, `metallic`.
 - **Floor size (`constants.json`):** `floor_size_m`.
 - **Named colors (`colors.json`):** sRGB hex mappings (e.g., `red`, `gray`, `soft_blue`).
-- **Light presets (`light_presets.json`):** `morning`, `noon`, `sunset`, `studio`.
+- **Light presets (`light_presets.json`):** `morning`, `noon`, `sunset`, `studio`, `studio_soft` (area key/fill/rim positions, sizes, shapes, and energies).
+- **Box framing (`constants.json` -> `camera.shot_fill`):** provisional `close: 0.85`, `medium: 0.65`, `wide: 0.40`, `camera.fill` range `[0.2, 0.95]`, and whether setting `camera.fill` alongside `fit: sphere` should warn/ignore or raise `E_SCHEMA`.
+- **Soft studio lighting placement & verification thresholds (v0.9):** whether `studio_soft` area lights stay at fixed stage positions in `light_presets.json` or scale with scene/target bounds for large (>5 m) scenes, plus the provisional per-view luminance floor and back/front ratio (`>= 0.35`).
+- **Diagnostic `--views` distance under `fit: box` (section 27.3):** whether `--views` keeps one uniform distance across all angles for apples-to-apples scale comparison or recomputes `fit: box` per view direction.
