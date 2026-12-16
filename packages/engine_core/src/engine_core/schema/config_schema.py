@@ -45,6 +45,7 @@ ShapeName = Literal["box", "sphere", "cylinder", "cone"]
 QualityName = Literal["low", "medium", "high"]
 ViewName = Literal["front", "back", "left", "right", "top", "three_quarter"]
 ShotName = Literal["close", "medium", "wide"]
+FitMode = Literal["sphere", "box"]
 AxisName = Literal["x", "y", "z"]
 ControlType = Literal["rotate", "bend", "move", "scale", "color", "shape"]
 ViewTransformName = Literal["AgX", "Standard", "Filmic"]
@@ -515,9 +516,17 @@ class CameraDofConfig(StrictConfigModel):
 class CameraConfig(StrictConfigModel):
     view: ViewName = "front"
     shot: ShotName = "medium"
+    fit: FitMode = "sphere"
+    fill: Optional[StrictFloat] = Field(default=None, ge=0.2, le=0.95)
     look_at: Optional[Union[str, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
     lens_mm: Optional[StrictFloat] = Field(default=None, gt=0.0)
     dof: Optional[CameraDofConfig] = None
+
+    @model_validator(mode="after")
+    def _validate_camera_fit(self) -> "CameraConfig":
+        if self.fit == "box" and isinstance(self.look_at, tuple):
+            raise ValueError("camera with 'fit: box' cannot use an explicit [x, y, z] look_at point")
+        return self
 
 
 class GlarePostConfig(StrictConfigModel):

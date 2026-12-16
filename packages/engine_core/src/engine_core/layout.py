@@ -144,6 +144,38 @@ class CameraSpecResolved:
     framing_distance_m: float
     clip_start_m: float
     clip_end_m: float
+    fit: str = "sphere"
+    fill_achieved: tuple[float, float] | None = None
+
+
+def _cross3(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _dot3(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _normalize3(v: tuple[float, float, float]) -> tuple[float, float, float]:
+    mag = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if mag <= 0.0:
+        return (0.0, 0.0, 0.0)
+    return (v[0] / mag, v[1] / mag, v[2] / mag)
+
+
+def _box_corners(box: AABB) -> list[tuple[float, float, float]]:
+    x0, y0, z0 = box.min_pt
+    x1, y1, z1 = box.max_pt
+    return [
+        (cx, cy, cz)
+        for cx in (x0, x1)
+        for cy in (y0, y1)
+        for cz in (z0, z1)
+    ]
 
 
 def compute_camera_clip(distance_m: float) -> tuple[float, float]:
@@ -782,6 +814,7 @@ def _frame_single_camera(
     default_radius_m = float(cam_const["default_radius_m"])
 
     look_at_cfg = cam_cfg.look_at
+    target_box: AABB | None = None
     if isinstance(look_at_cfg, tuple):
         target_pt = (float(look_at_cfg[0]), float(look_at_cfg[1]), float(look_at_cfg[2]))
         radius = default_radius_m
@@ -801,9 +834,9 @@ def _frame_single_camera(
         else:
             target_boxes = list(root_world_boxes.values())
 
-        combined = AABB.union(target_boxes)
-        target_pt = combined.center
-        dx, dy, dz = combined.size
+        target_box = AABB.union(target_boxes)
+        target_pt = target_box.center
+        dx, dy, dz = target_box.size
         radius = 0.5 * math.sqrt(dx * dx + dy * dy + dz * dz)
         if radius <= 0.0:
             radius = default_radius_m
@@ -811,23 +844,83 @@ def _frame_single_camera(
     h_fov = 2.0 * math.atan(sensor_width_mm / (2.0 * lens_mm))
     aspect = float(width) / float(height)
     v_fov = 2.0 * math.atan(math.tan(h_fov / 2.0) / aspect)
-    f_fov = min(h_fov, v_fov)
-    dist = shot_factor * radius / math.sin(f_fov / 2.0)
-    clip_start_m, clip_end_m = compute_camera_clip(dist)
+    tan_h = math.tan(h_fov / 2.0)
+    tan_v = math.tan(v_fov / 2.0)
 
     is_top = cam_cfg.view == "top"
     if is_top:
-        cam_loc = (target_pt[0], target_pt[1], target_pt[2] + dist)
+        f_vec = (0.0, 0.0, -1.0)
+        up_world = (0.0, 1.0, 0.0)
     else:
         vx, vy, vz = VIEW_DIRECTIONS[cam_cfg.view]
         el_rad = deg_to_rad(elevation_deg)
         cos_el = math.cos(el_rad)
         sin_el = math.sin(el_rad)
+        f_vec = (-(vx * cos_el), -(vy * cos_el), -(vz * cos_el + sin_el))
+        up_world = (0.0, 0.0, 1.0)
+
+    r_vec = _normalize3(_cross3(f_vec, up_world))
+    u_vec = _cross3(r_vec, f_vec)
+
+    if cam_cfg.fit == "box":
+        assert target_box is not None
+        fill_target = float(cam_cfg.fill) if cam_cfg.fill is not None else float(cam_const["shot_fill"][cam_cfg.shot])
+        d_req = 0.0
+        has_corner = False
+        for cx, cy, cz in _box_corners(target_box):
+            o_i = (cx - target_pt[0], cy - target_pt[1], cz - target_pt[2])
+            x_i = _dot3(o_i, r_vec)
+            y_i = _dot3(o_i, u_vec)
+            z_i = _dot3(o_i, f_vec)
+            d_x = abs(x_i) / (fill_target * tan_h) - z_i
+            d_y = abs(y_i) / (fill_target * tan_v) - z_i
+            d_front = -z_i + 0.001
+            c_max = max(d_x, d_y, d_front)
+            if not has_corner or c_max > d_req:
+                d_req = c_max
+                has_corner = True
+        dist = d_req
         cam_loc = (
-            target_pt[0] + dist * (vx * cos_el),
-            target_pt[1] + dist * (vy * cos_el),
-            target_pt[2] + dist * (vz * cos_el + sin_el),
+            target_pt[0] - dist * f_vec[0],
+            target_pt[1] - dist * f_vec[1],
+            target_pt[2] - dist * f_vec[2],
         )
+    else:
+        f_fov = min(h_fov, v_fov)
+        dist = shot_factor * radius / math.sin(f_fov / 2.0)
+        if is_top:
+            cam_loc = (target_pt[0], target_pt[1], target_pt[2] + dist)
+        else:
+            vx, vy, vz = VIEW_DIRECTIONS[cam_cfg.view]
+            el_rad = deg_to_rad(elevation_deg)
+            cos_el = math.cos(el_rad)
+            sin_el = math.sin(el_rad)
+            cam_loc = (
+                target_pt[0] + dist * (vx * cos_el),
+                target_pt[1] + dist * (vy * cos_el),
+                target_pt[2] + dist * (vz * cos_el + sin_el),
+            )
+
+    fill_achieved: tuple[float, float] | None = None
+    if target_box is not None:
+        max_fx = 0.0
+        max_fy = 0.0
+        valid_fill = True
+        for cx, cy, cz in _box_corners(target_box):
+            o_i = (cx - target_pt[0], cy - target_pt[1], cz - target_pt[2])
+            x_i = _dot3(o_i, r_vec)
+            y_i = _dot3(o_i, u_vec)
+            z_i = _dot3(o_i, f_vec)
+            depth = dist + z_i
+            if depth <= 1e-9:
+                valid_fill = False
+                break
+            max_fx = max(max_fx, abs(x_i) / (depth * tan_h))
+            max_fy = max(max_fy, abs(y_i) / (depth * tan_v))
+        if valid_fill:
+            fill_achieved = (max_fx, max_fy)
+
+    clip_start_m, clip_end_m = compute_camera_clip(dist)
 
     dof_ir: dict[str, Any] | None = None
     if cam_cfg.dof is not None:
@@ -850,6 +943,8 @@ def _frame_single_camera(
         framing_distance_m=dist,
         clip_start_m=clip_start_m,
         clip_end_m=clip_end_m,
+        fit=cam_cfg.fit,
+        fill_achieved=fill_achieved,
     )
 
 

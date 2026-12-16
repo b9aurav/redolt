@@ -488,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
                                 "lock": str(lock_out),
                                 "digest": lock_payload["digest"],
                                 "triangles": result.triangle_totals,
+                                "cameras": result.camera_info,
                                 "warnings": [w.to_dict() for w in result.warnings],
                             },
                             sort_keys=True,
@@ -544,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "status": "ok",
                         "triangles": result.triangle_totals,
+                        "cameras": result.camera_info,
                         "warnings": [w.to_dict() for w in result.warnings],
                     },
                     sort_keys=True,

@@ -35,6 +35,7 @@ class CompileOutput:
     ir_json: str
     warnings: list[Stage1Diagnostic] = field(default_factory=list)
     triangle_totals: dict[str, Any] = field(default_factory=dict)
+    camera_info: dict[str, Any] = field(default_factory=dict)
 
 
 def _is_model_import(rel_path: str) -> bool:
@@ -337,6 +338,18 @@ def compile_parsed(
         "scene_triangles": budget_report.total_triangles,
         "asset_parts": budget_report.per_node,
     }
+    camera_info = {
+        cam_id: {
+            "fit": cspec.fit,
+            "d": cspec.framing_distance_m,
+            "fill": (
+                {"x": cspec.fill_achieved[0], "y": cspec.fill_achieved[1]}
+                if cspec.fill_achieved is not None
+                else None
+            ),
+        }
+        for cam_id, cspec in layout.cameras.items()
+    }
     ir_model, ir_json = emit_ir(
         resolved,
         layout,
@@ -345,7 +358,13 @@ def compile_parsed(
         clips=expansion.clips,
         target=target,
     )
-    return CompileOutput(ir=ir_model, ir_json=ir_json, warnings=warnings, triangle_totals=triangle_totals)
+    return CompileOutput(
+        ir=ir_model,
+        ir_json=ir_json,
+        warnings=warnings,
+        triangle_totals=triangle_totals,
+        camera_info=camera_info,
+    )
 
 
 def compile_text(
