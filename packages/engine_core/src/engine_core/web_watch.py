@@ -188,7 +188,7 @@ class _PreviewHTTPHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         clean_path = urlparse(self.path).path
-        if clean_path != "/__file":
+        if clean_path not in ("/__file", "/__scene"):
             self._send_json(404, {"status": "error", "message": f"Unknown endpoint '{clean_path}'"})
             return
         try:
@@ -205,6 +205,25 @@ class _PreviewHTTPHandler(SimpleHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             self._send_json(400, {"status": "error", "message": f"Invalid JSON body: {exc}"})
             return
+
+        if clean_path == "/__scene":
+            if not isinstance(body, dict) or not isinstance(body.get("path"), str):
+                self._send_json(400, {"status": "error", "message": "Expected JSON {path: string}"})
+                return
+            try:
+                result = self._session.switch_scene(body["path"])
+            except PermissionError as exc:
+                self._send_json(403, {"status": "error", "message": str(exc)})
+                return
+            except FileNotFoundError as exc:
+                self._send_json(404, {"status": "error", "message": str(exc)})
+                return
+            except ValueError as exc:
+                self._send_json(400, {"status": "error", "message": str(exc)})
+                return
+            self._send_json(200, result)
+            return
+
         if not isinstance(body, dict) or not isinstance(body.get("path"), str) or not isinstance(body.get("content"), str):
             self._send_json(400, {"status": "error", "message": "Expected JSON {path: string, content: string}"})
             return
@@ -315,8 +334,19 @@ class WebPreviewWatchSession:
             entry_rel = Path(os.path.realpath(str(self.config_path))).relative_to(root_real).as_posix()
         except ValueError:
             entry_rel = self.config_path.name
-        ordered = [entry_rel] + sorted(r for r in rels if r != entry_rel)
-        return {"entry": entry_rel, "files": ordered}
+        scenes = sorted(r for r in rels if not (r.lower().endswith(".model.yaml") or r.lower().endswith(".model.yml")))
+        models = sorted(r for r in rels if (r.lower().endswith(".model.yaml") or r.lower().endswith(".model.yml")))
+        ordered = [entry_rel] + [r for r in scenes if r != entry_rel] + [r for r in models if r != entry_rel]
+        return {"entry": entry_rel, "scenes": scenes, "models": models, "files": ordered}
+
+    def switch_scene(self, rel_path: str) -> dict[str, Any]:
+        target, norm_rel = self._resolve_editable_yaml(rel_path)
+        with self._compile_lock:
+            self.config_path = target
+            self._snapshot = snapshot_watch_tree(self.project_root, exclude_dirs={self.out_dir})
+            res = self._recompile_and_broadcast(source_file=norm_rel, reset_view=True)
+            res["entry"] = norm_rel
+            return res
 
     def read_editable_file(self, rel_path: str) -> dict[str, Any]:
         target, norm_rel = self._resolve_editable_yaml(rel_path)
@@ -337,7 +367,12 @@ class WebPreviewWatchSession:
             self._snapshot = snapshot_watch_tree(self.project_root, exclude_dirs={self.out_dir})
             return self._recompile_and_broadcast(source_file=norm_rel)
 
-    def _recompile_and_broadcast(self, source_file: str | None = None) -> dict[str, Any]:
+    def _recompile_and_broadcast(
+        self,
+        source_file: str | None = None,
+        *,
+        reset_view: bool = False,
+    ) -> dict[str, Any]:
         try:
             res = self._run_export(copy_player=False)
         except Stage1Error as exc:
@@ -350,13 +385,18 @@ class WebPreviewWatchSession:
         changed_meshes = sorted(new_hashes - self._known_hashes)
         self._known_hashes.update(new_hashes)
         self._last_ir_sha256 = ir_sha
-        payload = {"ir_sha256": ir_sha, "changed_meshes": changed_meshes}
+        payload: dict[str, Any] = {
+            "ir_sha256": ir_sha,
+            "changed_meshes": changed_meshes,
+            "reset_view": reset_view,
+        }
         self._broker.broadcast("reload", payload)
         return {
             "status": "ok",
             "file": source_file,
             "ir_sha256": ir_sha,
             "changed_meshes": changed_meshes,
+            "reset_view": reset_view,
             "warnings": [w.to_dict() for w in res.compiled.warnings],
         }
 

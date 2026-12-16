@@ -329,7 +329,42 @@ def _handle_export_web(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     cfg_path = Path(args.config)
     root_override = env("PROJECT_ROOT")
-    project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
+    if cfg_path.is_dir():
+        project_root = Path(root_override).resolve() if root_override else cfg_path.resolve()
+        if not getattr(args, "watch", False):
+            err = Stage1Error(
+                [
+                    Stage1Diagnostic(
+                        "E_SCHEMA",
+                        f"'{cfg_path}' is a directory; pass --watch to serve and switch scenes interactively",
+                        SourceLocation(file=str(cfg_path), line=1, column=1, yaml_path="<cli>"),
+                    )
+                ]
+            )
+            print(err.to_json() if args.json else str(err), file=sys.stderr)
+            return 1
+        candidates = sorted(
+            p
+            for p in cfg_path.resolve().glob("*.y*ml")
+            if p.is_file() and not p.name.lower().endswith((".model.yaml", ".model.yml"))
+        )
+        if not candidates:
+            candidates = sorted(p for p in cfg_path.resolve().rglob("*.y*ml") if p.is_file())
+        if not candidates:
+            err = Stage1Error(
+                [
+                    Stage1Diagnostic(
+                        "E_SCHEMA",
+                        f"No YAML scene or model files found in '{cfg_path}'",
+                        SourceLocation(file=str(cfg_path), line=1, column=1, yaml_path="<cli>"),
+                    )
+                ]
+            )
+            print(err.to_json() if args.json else str(err), file=sys.stderr)
+            return 1
+        cfg_path = candidates[0]
+    else:
+        project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
     out_dir = Path(args.out).resolve() if args.out else (project_root / "web_preview")
 
     approx = bool(getattr(args, "approx", False))
