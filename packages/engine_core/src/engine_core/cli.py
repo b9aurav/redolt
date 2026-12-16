@@ -20,6 +20,7 @@ from .lock import verify_layout_lock, write_layout_lock
 from .ui import ProgressDisplay as _ProgressDisplay, Theme, print_kv_block, print_warnings
 from .views import build_contact_sheet, parse_views_arg, render_diagnostic_views
 from .web_export import export_web_bundle
+from .web_watch import WebPreviewWatchSession
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
@@ -98,6 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_web = sub.add_parser("export-web", help="Export a scene to an interactive Three.js web preview bundle")
     p_web.add_argument("config", help="Path to YAML/JSON configuration file")
     p_web.add_argument("-o", "--out", default=None, help="Output directory (default: <project_root>/web_preview)")
+    p_web.add_argument("--watch", action="store_true", help="Serve preview over HTTP and live-reload on file edits")
+    p_web.add_argument("--port", type=int, default=8765, help="HTTP port for --watch (default: 8765; 0 = ephemeral)")
     p_web.add_argument("--json", action="store_true", help="Emit diagnostics and results as JSON")
     return parser
 
@@ -323,6 +326,47 @@ def _handle_export_web(args: argparse.Namespace) -> int:
     root_override = env("PROJECT_ROOT")
     project_root = Path(root_override).resolve() if root_override else cfg_path.resolve().parent
     out_dir = Path(args.out).resolve() if args.out else (project_root / "web_preview")
+
+    if getattr(args, "watch", False):
+        try:
+            session = WebPreviewWatchSession(
+                cfg_path,
+                out_dir,
+                project_root=project_root,
+                port=int(getattr(args, "port", 8765)),
+            )
+        except Stage1Error as exc:
+            if args.json:
+                print(exc.to_json(), file=sys.stderr)
+            else:
+                t_err = Theme(sys.stderr)
+                print(f"{t_err.badge_err('EXPORT WEB FAILED')}\n{exc}", file=sys.stderr)
+            return 1
+        except Exception as exc:  # pragma: no cover
+            if args.json:
+                print(
+                    json.dumps({"code": "E_INTERNAL", "message": str(exc), "src": None, "hint": None}, sort_keys=True),
+                    file=sys.stderr,
+                )
+            else:
+                print(f"Internal error: {exc}", file=sys.stderr)
+            return 2
+
+        url = session.start_http()
+        if args.json:
+            print(json.dumps({"status": "watching", "url": url, "out_dir": str(session.out_dir)}, sort_keys=True), flush=True)
+        else:
+            print_kv_block(
+                "Watching web preview",
+                [("url", url), ("out", str(session.out_dir)), ("stop", "Ctrl+C")],
+            )
+        try:
+            session.watch_loop()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            session.stop()
+        return 0
 
     try:
         exported = export_web_bundle(cfg_path, out_dir, project_root=project_root, target="threejs")
