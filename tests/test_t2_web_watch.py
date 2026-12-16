@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -87,9 +89,13 @@ output: preview.mp4
     try:
         # 1. Verify HTTP endpoints
         with urllib.request.urlopen(f"{url}__watch", timeout=3.0) as r:
-            assert json.loads(r.read().decode("utf-8")) == {"watch": True}
+            assert json.loads(r.read().decode("utf-8")) == {"watch": True, "editor": True}
         with urllib.request.urlopen(f"{url}index.html", timeout=3.0) as r:
-            assert b"error-overlay" in r.read()
+            html = r.read()
+            assert b"error-overlay" in html
+            assert b"yaml-editor" in html
+            assert b"auto-btn" in html
+            assert b"save-btn" in html
         with urllib.request.urlopen(f"{url}scene_ir.json", timeout=3.0) as r:
             initial_ir_text = r.read().decode("utf-8")
             initial_ir = json.loads(initial_ir_text)
@@ -205,7 +211,126 @@ output: preview.mp4
         assert info["status"] == "watching"
         assert info["url"].startswith("http://127.0.0.1:")
         with urllib.request.urlopen(f"{info['url']}__watch", timeout=3.0) as r:
-            assert json.loads(r.read().decode("utf-8")) == {"watch": True}
+            assert json.loads(r.read().decode("utf-8")) == {"watch": True, "editor": True}
     finally:
         proc.terminate()
         proc.wait(timeout=5.0)
+
+
+@requires_engine_three_dist
+def test_t2_split_editor_file_endpoints_save_and_sandbox(tmp_path: Path) -> None:
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    model_path = model_dir / "plinth.model.yaml"
+    model_path.write_text(
+        """
+model: plinth_model
+model_version: 1.0.0
+crease_deg: 0
+parts:
+  base:
+    op: cylinder
+    radius: 0.4
+    height: 0.1
+    segments: 8
+    material: {color: "#3A404A", roughness: 0.7, metallic: 0.1}
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    cfg_path = tmp_path / "scene.yaml"
+    valid_scene = """
+video: {length: 1s, fps: 24, size: 640x360, quality: low, seed: 1}
+import:
+  - models/plinth.model.yaml
+objects:
+  plinth:
+    use: plinth_model
+    position: center
+scene:
+  background: "#12151A"
+camera: {view: three_quarter, shot: medium, look_at: plinth}
+output: preview.mp4
+""".strip() + "\n"
+    cfg_path.write_text(valid_scene, encoding="utf-8")
+
+    # Outside file to test sandbox rejection
+    outside_yaml = tmp_path.parent / "outside_secret.yaml"
+    outside_yaml.write_text("secret: true\n", encoding="utf-8")
+
+    out_dir = tmp_path / "web_out"
+    session = WebPreviewWatchSession(cfg_path, out_dir, project_root=tmp_path, port=0)
+    url = session.start_http()
+    try:
+        # 1. List editable files
+        with urllib.request.urlopen(f"{url}__files", timeout=3.0) as r:
+            files_info = json.loads(r.read().decode("utf-8"))
+        assert files_info["entry"] == "scene.yaml"
+        assert files_info["files"] == ["scene.yaml", "models/plinth.model.yaml"]
+
+        # 2. Read entry and imported model YAML
+        with urllib.request.urlopen(f"{url}__file?path=models/plinth.model.yaml", timeout=3.0) as r:
+            model_payload = json.loads(r.read().decode("utf-8"))
+        assert model_payload["path"] == "models/plinth.model.yaml"
+        assert "segments: 8" in model_payload["content"]
+
+        # 3. POST valid edit to imported model -> writes disk, recompiles, emits SSE reload
+        sse_resp = urllib.request.urlopen(f"{url}__events", timeout=5.0)
+        try:
+            updated_model = model_payload["content"].replace("segments: 8", "segments: 12")
+            req = urllib.request.Request(
+                f"{url}__file",
+                data=json.dumps({"path": "models/plinth.model.yaml", "content": updated_model}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5.0) as r:
+                save_res = json.loads(r.read().decode("utf-8"))
+            assert save_res["status"] == "ok"
+            assert len(save_res["changed_meshes"]) == 1
+            assert "segments: 12" in model_path.read_text(encoding="utf-8")
+            ev, ev_data = _read_sse_event(sse_resp, "reload")
+            assert ev == "reload"
+            assert ev_data["changed_meshes"] == save_res["changed_meshes"]
+
+            # 4. POST invalid YAML -> returns stage1_error without crashing server
+            last_valid_ir = (out_dir / "scene_ir.json").read_text(encoding="utf-8")
+            bad_req = urllib.request.Request(
+                f"{url}__file",
+                data=json.dumps({"path": "scene.yaml", "content": valid_scene + "bad_key: 1\n"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(bad_req, timeout=5.0) as r:
+                err_res = json.loads(r.read().decode("utf-8"))
+            assert err_res["status"] == "stage1_error"
+            assert err_res["errors"][0]["code"] == "E_SCHEMA"
+            assert (out_dir / "scene_ir.json").read_text(encoding="utf-8") == last_valid_ir
+        finally:
+            sse_resp.close()
+
+        # 5. Sandbox & extension checks
+        for bad_path, expected_code in (
+            ("../outside_secret.yaml", 403),
+            ("missing.yaml", 404),
+            ("web_out/scene_ir.json", 400),
+        ):
+            q = urllib.parse.quote(bad_path, safe="")
+            with pytest.raises(urllib.error.HTTPError) as exc_get:
+                urllib.request.urlopen(f"{url}__file?path={q}", timeout=3.0)
+            assert exc_get.value.code == expected_code
+
+            post_req = urllib.request.Request(
+                f"{url}__file",
+                data=json.dumps({"path": bad_path, "content": "x: 1\n"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_post:
+                urllib.request.urlopen(post_req, timeout=3.0)
+            assert exc_post.value.code == expected_code
+    finally:
+        session.stop()
+        if outside_yaml.exists():
+            outside_yaml.unlink()
