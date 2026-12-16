@@ -139,10 +139,12 @@
       #status.error {
         color: #ff7b7b;
       }
-      #editor-toggle-btn {
+      #editor-toggle-btn,
+      #scene-select {
         display: none;
       }
-      #editor-toggle-btn.visible {
+      #editor-toggle-btn.visible,
+      #scene-select.visible {
         display: inline-block;
       }
       #error-overlay {
@@ -190,6 +192,7 @@
         <div id="viewport"></div>
         <div id="hud-top" class="hud">
           <span id="status">Loading preview...</span>
+          <select id="scene-select" aria-label="Active scene"></select>
           <button id="editor-toggle-btn" type="button">Editor</button>
           <button id="mode-btn" type="button">Shot Camera</button>
           <select id="camera-select" aria-label="Camera"></select>

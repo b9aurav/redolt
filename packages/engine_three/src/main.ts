@@ -56,6 +56,7 @@ async function loadBundle(): Promise<void> {
 
   const editorPane = document.getElementById("editor-pane")!;
   const splitter = document.getElementById("splitter")!;
+  const sceneSelect = document.getElementById("scene-select") as HTMLSelectElement;
   const editorToggleBtn = document.getElementById("editor-toggle-btn") as HTMLButtonElement;
   const fileSelect = document.getElementById("file-select") as HTMLSelectElement;
   const autoBtn = document.getElementById("auto-btn") as HTMLButtonElement;
@@ -67,6 +68,10 @@ async function loadBundle(): Promise<void> {
   const gltfByAssetKey = new Map<string, THREE.Object3D>();
   const gltfLoader = new GLTFLoader();
 
+  function emshFilename(recipeHash: string): string {
+    return `${recipeHash.replace(/[:/\\]/g, "_")}.emsh`;
+  }
+
   async function syncSceneAssets(nextIr: SceneIR, forceHashes: Set<string>): Promise<Map<string, THREE.Object3D>> {
     const neededHashes = new Set<string>();
     for (const node of nextIr.objects) {
@@ -77,9 +82,10 @@ async function loadBundle(): Promise<void> {
     await Promise.all(
       Array.from(neededHashes).map(async (hash) => {
         if (!meshesByHash.has(hash) || forceHashes.has(hash)) {
-          const res = await fetch(`./meshes/${hash}.emsh?t=${Date.now()}`, { cache: "no-store" });
+          const fname = emshFilename(hash);
+          const res = await fetch(`./meshes/${fname}?t=${Date.now()}`, { cache: "no-store" });
           if (!res.ok) {
-            throw new Error(`Failed to load meshes/${hash}.emsh (${res.status})`);
+            throw new Error(`Failed to load meshes/${fname} (${res.status})`);
           }
           meshesByHash.set(hash, await res.arrayBuffer());
         }
@@ -221,7 +227,7 @@ async function loadBundle(): Promise<void> {
     renderer.setSize(w, h, false);
   }
 
-  async function hotReload(changedHashes: string[]): Promise<void> {
+  async function hotReload(changedHashes: string[], resetView = false): Promise<void> {
     const prevFrame = currentFrame;
     const nextIr = await fetchJsonNoCache<SceneIR>("./scene_ir.json");
     const nextGltfs = await syncSceneAssets(nextIr, new Set(changedHashes));
@@ -234,10 +240,19 @@ async function loadBundle(): Promise<void> {
     fEnd = ir.video.frame_end;
     fps = Math.max(1, ir.video.fps);
 
+    if (resetView) {
+      manualCamId = null;
+      orbitMode = false;
+      controls.enabled = false;
+      playing = ir.tracks.length > 0 || (ir.cuts?.length ?? 0) > 1;
+      accumSec = 0;
+    }
+
     applyToneMapping(renderer, ir);
     populateCameraSelect();
     resize();
-    applyFrame(Math.max(fStart, Math.min(fEnd, prevFrame)));
+    const targetFrame = resetView ? fStart : Math.max(fStart, Math.min(fEnd, prevFrame));
+    applyFrame(targetFrame);
     errorOverlay.style.display = "none";
     errorOverlay.textContent = "";
     statusEl.classList.remove("error");
@@ -335,7 +350,12 @@ async function loadBundle(): Promise<void> {
   }
 
   async function initWatchEditor(): Promise<void> {
-    const list = await fetchJsonNoCache<{ entry: string; files: string[] }>("./__files");
+    const list = await fetchJsonNoCache<{
+      entry: string;
+      scenes?: string[];
+      models?: string[];
+      files: string[];
+    }>("./__files");
     fileSelect.innerHTML = "";
     for (const f of list.files) {
       const opt = document.createElement("option");
@@ -343,12 +363,82 @@ async function loadBundle(): Promise<void> {
       opt.textContent = f;
       fileSelect.appendChild(opt);
     }
+
+    sceneSelect.innerHTML = "";
+    const scenes = list.scenes ?? list.files;
+    const models = list.models ?? [];
+    if (scenes.length > 0) {
+      const grp = document.createElement("optgroup");
+      grp.label = "Scenes";
+      for (const s of scenes) {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        grp.appendChild(opt);
+      }
+      sceneSelect.appendChild(grp);
+    }
+    if (models.length > 0) {
+      const grp = document.createElement("optgroup");
+      grp.label = "Models (Solo)";
+      for (const m of models) {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        grp.appendChild(opt);
+      }
+      sceneSelect.appendChild(grp);
+    }
+
     if (list.entry) {
+      sceneSelect.value = list.entry;
       fileSelect.value = list.entry;
       await openYamlFile(list.entry);
     }
+    sceneSelect.classList.add("visible");
     editorToggleBtn.classList.add("visible");
     setEditorOpen(true);
+  }
+
+  async function switchActiveScene(relPath: string): Promise<void> {
+    if (dirty && autoSave) {
+      await saveActiveFile();
+    }
+    statusEl.textContent = `Loading ${relPath}...`;
+    const res = await fetch("./__scene", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: relPath }),
+    });
+    const payload = (await res.json()) as {
+      status?: string;
+      entry?: string;
+      ir_sha256?: string;
+      changed_meshes?: string[];
+      errors?: Stage1DiagPayload[];
+      message?: string;
+    };
+    fileSelect.value = relPath;
+    await openYamlFile(relPath);
+    if (!res.ok) {
+      errorOverlay.style.display = "block";
+      errorOverlay.textContent = payload.message ?? `HTTP ${res.status}`;
+      statusEl.textContent = "Switch failed";
+      statusEl.classList.add("error");
+      return;
+    }
+    if (payload.status === "stage1_error") {
+      errorOverlay.style.display = "block";
+      errorOverlay.textContent = formatStage1Overlay(payload.errors ?? []);
+      statusEl.textContent = "Stage 1 error";
+      statusEl.classList.add("error");
+      setEditState("Error", "err");
+      return;
+    }
+    if (payload.ir_sha256 && payload.ir_sha256 !== lastReloadSha) {
+      lastReloadSha = payload.ir_sha256;
+      await hotReload(payload.changed_meshes ?? [], true);
+    }
   }
 
   // Draggable split divider
@@ -380,6 +470,10 @@ async function loadBundle(): Promise<void> {
     }
   });
   saveBtn.addEventListener("click", () => void saveActiveFile());
+
+  sceneSelect.addEventListener("change", () => {
+    void switchActiveScene(sceneSelect.value);
+  });
 
   fileSelect.addEventListener("change", async () => {
     if (dirty && autoSave) {
@@ -482,12 +576,13 @@ async function loadBundle(): Promise<void> {
         const payload = JSON.parse((ev as MessageEvent).data) as {
           ir_sha256?: string;
           changed_meshes?: string[];
+          reset_view?: boolean;
         };
         if (payload.ir_sha256 && payload.ir_sha256 === lastReloadSha) {
           return;
         }
         lastReloadSha = payload.ir_sha256 ?? null;
-        hotReload(payload.changed_meshes ?? [])
+        hotReload(payload.changed_meshes ?? [], Boolean(payload.reset_view))
           .then(() => {
             if (activeFile && !dirty && !saving) {
               return openYamlFile(activeFile);
