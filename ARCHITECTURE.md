@@ -2,7 +2,7 @@
 
 Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), and Section 29 (phases H0–H6) are implemented. Only Section 30 (v0.9) is currently **[planned]**. **Do not implement a [planned] section until its phase is started.**
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), and Section 30 (v0.9) are implemented. Do not implement any future `[planned]` sections until explicitly started.
 v0.9 adds opt-in `fit: box` camera framing, part/anchor `dof.focus_on` targets, and the `studio_soft` area light preset behind feature `light_area` (section 30).
 v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
 
@@ -1156,7 +1156,7 @@ parts:
     rotate_deg: [20, 0, 35]
 ```
 
-## 30. Next phase (v0.9): box framing, anchor DoF, and `studio_soft` [planned]
+## 30. Next phase (v0.9): box framing, anchor DoF, and `studio_soft` [implemented]
 
 Addresses three showcase quality gaps without changing any existing defaults or golden files:
 1. **Box camera framing (`camera.fit: sphere | box`, default `sphere`; optional `camera.fill` in `[0.2, 0.95]`):** Projects all 8 corners of the `look_at` target box onto the camera `(right, up, forward)` basis (using `constants.json` -> `camera.shot_fill`) so wide/flat plinth scenes fill the frame cleanly (section 7.4). Stage 1 only; no IR change; `engine check --json` reports `fit`, `d`, and achieved fill per axis.
