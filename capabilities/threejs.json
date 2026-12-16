@@ -10,12 +10,14 @@
     "rest_scale",
     "mesh_recipe",
     "light_area",
-    "shading_bevel"
+    "shading_bevel",
+    "shape_keys"
   ],
   "geometry_kinds": [
     "group",
     "primitive",
     "mesh_recipe",
+    "asset",
     "camera"
   ],
   "primitive_shapes": [

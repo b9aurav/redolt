@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -141,11 +142,51 @@ def export_web_bundle(
 
     mesh_cache = MeshCache(root_path / ".engine_cache" / "meshes")
     built_meshes: dict[str, bytes] = {}
+    asset_copies: list[tuple[Path, str]] = []
     diags: list[Stage1Diagnostic] = []
+
+    root_real = os.path.realpath(str(root_path))
+    assets_by_id = {a["id"]: a for a in ir_dict.get("assets", []) if isinstance(a, dict) and "id" in a}
+    copied_asset_ids: set[str] = set()
 
     for node in ir_dict.get("objects", []):
         geom = node.get("geometry") or {}
-        if geom.get("kind") != "mesh_recipe":
+        kind = geom.get("kind")
+        if kind == "asset":
+            aid = str(geom.get("asset_id") or "")
+            asset_entry = assets_by_id.get(aid)
+            if asset_entry is None or aid in copied_asset_ids:
+                continue
+            copied_asset_ids.add(aid)
+            rel_path = str(asset_entry.get("path") or "")
+            ext = Path(rel_path).suffix.lower()
+            src = node.get("src") or {}
+            loc = SourceLocation(
+                file=str(src.get("file", cfg_path)),
+                line=int(src.get("line", 1)),
+                column=int(src.get("column", 1)),
+                yaml_path=str(src.get("yaml_path", node.get("id", "<node>"))),
+            )
+            if ext not in (".glb", ".gltf"):
+                diags.append(
+                    Stage1Diagnostic(
+                        "E_UNSUPPORTED_BY_TARGET",
+                        f"Target '{target}' only supports .glb/.gltf assets, got '{rel_path}'",
+                        loc,
+                    )
+                )
+                continue
+            if not rel_path or os.path.isabs(rel_path) or "\\" in rel_path or ".." in rel_path.split("/"):
+                diags.append(Stage1Diagnostic("E_PATH_ESCAPE", f"Invalid asset path '{rel_path}'", loc))
+                continue
+            src_real = os.path.realpath(os.path.join(root_real, rel_path))
+            if os.path.commonpath([root_real, src_real]) != root_real or not os.path.isfile(src_real):
+                diags.append(Stage1Diagnostic("E_ASSET_MISSING", f"Asset file missing: '{rel_path}'", loc))
+                continue
+            asset_copies.append((Path(src_real), rel_path))
+            continue
+
+        if kind != "mesh_recipe":
             continue
         recipe_hash = str(geom.get("recipe_hash") or "")
         if not recipe_hash or recipe_hash in built_meshes:
@@ -198,6 +239,13 @@ def export_web_bundle(
             mesh_path = meshes_dir / f"{recipe_hash}.emsh"
             mesh_path.write_bytes(payload)
             mesh_files[recipe_hash] = mesh_path
+
+    for src_asset, rel_path in asset_copies:
+        dst_asset = (dest_dir / rel_path).resolve()
+        if os.path.commonpath([str(dest_dir), str(dst_asset)]) != str(dest_dir):
+            raise ValueError(f"Asset export path escapes output directory: {rel_path}")
+        dst_asset.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_asset, dst_asset)
 
     return WebExportResult(
         out_dir=dest_dir,
