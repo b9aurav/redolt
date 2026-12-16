@@ -32,19 +32,26 @@ def expand_light_preset(preset_name: str, preset_data: dict[str, Any]) -> list[d
     lights: list[dict[str, Any]] = []
     for item in raw_lights:
         rot_deg = item["rotation_euler_deg"]
-        lights.append(
-            {
-                "preset": preset_name,
-                "type": item["type"],
-                "color": list(item["color"]),
-                "energy": float(item["energy"]),
-                "rotation_euler": [
-                    round(math.radians(rot_deg[0]), 6),
-                    round(math.radians(rot_deg[1]), 6),
-                    round(math.radians(rot_deg[2]), 6),
-                ],
-            }
-        )
+        entry: dict[str, Any] = {
+            "preset": preset_name,
+            "type": item["type"],
+            "color": list(item["color"]),
+            "energy": float(item["energy"]),
+            "rotation_euler": [
+                round(math.radians(rot_deg[0]), 6),
+                round(math.radians(rot_deg[1]), 6),
+                round(math.radians(rot_deg[2]), 6),
+            ],
+        }
+        if item.get("location") is not None:
+            entry["location"] = [float(v) for v in item["location"]]
+        if item.get("size_m") is not None:
+            entry["size_m"] = float(item["size_m"])
+        if item.get("size_y_m") is not None:
+            entry["size_y_m"] = float(item["size_y_m"])
+        if item.get("shape") is not None:
+            entry["shape"] = str(item["shape"])
+        lights.append(entry)
     return lights
 
 
@@ -255,6 +262,19 @@ def emit_ir(
             }
         post_ir = {"glare": glare_entry}
 
+    preset_name = model.scene.light
+    lp = get_light_presets()[preset_name]
+    light_ir = expand_light_preset(preset_name, lp)
+    if any(
+        lt.get("type") == "AREA"
+        or lt.get("size_m") is not None
+        or lt.get("size_y_m") is not None
+        or lt.get("shape") is not None
+        or lt.get("location") is not None
+        for lt in light_ir
+    ):
+        features_set.add("light_area")
+
     features = sorted(features_set)
     for feat in features:
         if feat not in supported_features:
@@ -278,10 +298,6 @@ def emit_ir(
     q_preset = constants["quality_presets"][model.video.quality]
     preview_samples = int(q_preset["preview_samples"])
     final_samples = int(q_preset["final_samples"])
-
-    preset_name = model.scene.light
-    lp = get_light_presets()[preset_name]
-    light_ir = expand_light_preset(preset_name, lp)
 
     floor_ir: dict[str, Any] | None = None
     if model.scene.floor is not None:

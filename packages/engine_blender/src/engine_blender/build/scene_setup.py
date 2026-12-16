@@ -451,8 +451,16 @@ def build_lights(scene: Any, lights: list[dict[str, Any]]) -> list[Any]:
         light_data = bpy.data.lights.new(name=name, type=spec["type"])
         light_data.color = tuple(float(c) for c in spec["color"])
         light_data.energy = float(spec["energy"])
+        if spec.get("shape") is not None and hasattr(light_data, "shape"):
+            light_data.shape = str(spec["shape"])
+        if spec.get("size_m") is not None and hasattr(light_data, "size"):
+            light_data.size = float(spec["size_m"])
+        if spec.get("size_y_m") is not None and hasattr(light_data, "size_y"):
+            light_data.size_y = float(spec["size_y_m"])
 
         light_obj = bpy.data.objects.new(name, light_data)
+        if spec.get("location") is not None:
+            light_obj.location = tuple(float(v) for v in spec["location"])
         light_obj.rotation_mode = "XYZ"
         light_obj.rotation_euler = tuple(float(v) for v in spec["rotation_euler"])
         scene.collection.objects.link(light_obj)

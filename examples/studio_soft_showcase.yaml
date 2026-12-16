@@ -1,0 +1,41 @@
+# Committed v0.9 test scene for studio_soft area lighting and fit: box framing.
+video: {length: 1s, fps: 24, size: 320x240, quality: low, seed: 7}
+objects:
+  plinth:
+    position: center
+    parts:
+      base:
+        shape: box
+        size: [0.44, 0.44, 0.03]
+        material: matte_stone
+        color: "#7c8088"
+        roughness: 0.78
+  totem:
+    on_top_of: plinth
+    side: center
+    parts:
+      pedestal:
+        shape: cylinder
+        size: [0.11, 0.11, 0.14]
+        segments: 32
+        material: matte_stone
+        color: "#d4cec2"
+        roughness: 0.55
+      crown:
+        shape: sphere
+        size: [0.09, 0.09, 0.09]
+        segments: 24
+        elevation: 0.14
+        material: brushed_metal
+        color: "#b8bec8"
+scene:
+  floor: {color: "#1e222a"}
+  background: "#141820"
+  light: studio_soft
+camera:
+  view: three_quarter
+  shot: medium
+  fit: box
+  look_at: plinth
+  dof: {focus_on: totem.crown.center, fstop: 2.8}
+output: studio_soft_showcase.mp4

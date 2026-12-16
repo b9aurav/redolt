@@ -1,0 +1,551 @@
+{
+  "assets": [],
+  "audio": [],
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "cuts": [
+    {
+      "camera": "main",
+      "frame": 0
+    }
+  ],
+  "environment": {
+    "background": [
+      0.006995,
+      0.009134,
+      0.014444,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.012983,
+        0.015996,
+        0.023153,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "features": [
+    "camera_clip",
+    "camera_cuts",
+    "camera_nodes",
+    "dof",
+    "light_area",
+    "material_noise",
+    "shading_bevel"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "energy": 220.0,
+      "location": [
+        1.8,
+        -2.0,
+        2.2
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        0.908085,
+        0.0,
+        0.732815
+      ],
+      "shape": "DISK",
+      "size_m": 2.6,
+      "type": "AREA"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 66.0,
+      "location": [
+        -2.2,
+        -1.6,
+        1.5
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        1.095497,
+        0.0,
+        -0.942
+      ],
+      "shape": "DISK",
+      "size_m": 3.0,
+      "type": "AREA"
+    },
+    {
+      "color": [
+        0.92,
+        0.96,
+        1.0
+      ],
+      "energy": 165.0,
+      "location": [
+        -0.5,
+        2.4,
+        1.8
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        0.964484,
+        0.0,
+        -2.936197
+      ],
+      "shape": "DISK",
+      "size_m": 2.8,
+      "type": "AREA"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "plinth",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "studio_soft_showcase.yaml",
+        "line": 4,
+        "yaml_path": "objects.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 1,
+        "shape": "box",
+        "size": [
+          0.44,
+          0.44,
+          0.03
+        ]
+      },
+      "id": "plinth.base",
+      "material": {
+        "color": [
+          0.201556,
+          0.215861,
+          0.246201,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.78,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 970596814
+        }
+      },
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": {
+          "angle_limit_rad": 0.523599,
+          "clamp_overlap": true,
+          "segments": 2,
+          "width_m": 0.003
+        },
+        "smooth": false
+      },
+      "src": {
+        "column": 7,
+        "file": "studio_soft_showcase.yaml",
+        "line": 7,
+        "yaml_path": "objects.plinth.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.015
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "plinth"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "totem",
+      "material": null,
+      "parent": "plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "studio_soft_showcase.yaml",
+        "line": 13,
+        "yaml_path": "objects.totem"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.03
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 32,
+        "shape": "cylinder",
+        "size": [
+          0.11,
+          0.11,
+          0.14
+        ]
+      },
+      "id": "totem.pedestal",
+      "material": {
+        "color": [
+          0.658375,
+          0.617207,
+          0.539479,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.55,
+        "roughness_variation": {
+          "amount": 0.2,
+          "scale": 8.0,
+          "seed": 3741187615
+        }
+      },
+      "parent": "totem",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
+      "src": {
+        "column": 7,
+        "file": "studio_soft_showcase.yaml",
+        "line": 17,
+        "yaml_path": "objects.totem.parts.pedestal"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.07
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 24,
+        "shape": "sphere",
+        "size": [
+          0.09,
+          0.09,
+          0.09
+        ]
+      },
+      "id": "totem.crown",
+      "material": {
+        "color": [
+          0.47932,
+          0.514918,
+          0.57758,
+          1.0
+        ],
+        "metallic": 0.92,
+        "roughness": 0.25,
+        "roughness_variation": {
+          "amount": 0.12,
+          "scale": 25.0,
+          "seed": 956782790
+        }
+      },
+      "parent": "totem",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
+      "src": {
+        "column": 7,
+        "file": "studio_soft_showcase.yaml",
+        "line": 24,
+        "yaml_path": "objects.totem.parts.crown"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.185
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": {
+        "anchor": "center",
+        "mode": "rigid",
+        "to": "totem.crown"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "totem.crown.focus.center",
+      "material": null,
+      "parent": "totem.crown",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 9,
+        "file": "studio_soft_showcase.yaml",
+        "line": 40,
+        "yaml_path": "camera.dof.focus_on"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "main.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "studio_soft_showcase.yaml",
+        "line": 35,
+        "yaml_path": "camera"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.13
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.014412,
+        "dof": {
+          "focus_on": "totem.crown.focus.center",
+          "fstop": 2.8
+        },
+        "kind": "camera",
+        "lens_mm": 50.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "main",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 1,
+        "file": "studio_soft_showcase.yaml",
+        "line": 35,
+        "yaml_path": "camera"
+      },
+      "track_to": "main.target",
+      "transform": {
+        "location": [
+          0.984369,
+          -0.984369,
+          0.503014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 240,
+      "samples": 32,
+      "width": 320
+    },
+    "format": "mp4",
+    "frame_end": 24,
+    "frame_start": 0,
+    "path": "studio_soft_showcase.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 120,
+      "samples": 8,
+      "width": 160
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 7,
+  "source": {
+    "entry": "studio_soft_showcase.yaml",
+    "sha256": "dae9e142da1da8dec21dcdc5e8c8e6634d87f1b9517a5962542959f738398dce"
+  },
+  "tracks": [],
+  "video": {
+    "fps": 24,
+    "frame_end": 24,
+    "frame_start": 0,
+    "height": 240,
+    "width": 320
+  }
+}

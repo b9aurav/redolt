@@ -33,6 +33,7 @@ SUPPORTED_FEATURES: tuple[str, ...] = (
     "mesh_recipe",
     "decal",
     "boolean",
+    "light_area",
 )
 
 SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
