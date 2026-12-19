@@ -461,3 +461,26 @@ output: beta.mp4
     finally:
         proc.terminate()
         proc.wait(timeout=5.0)
+
+
+def test_t2_quiet_http_server_suppresses_benign_disconnects(capsys: pytest.CaptureFixture[str]) -> None:
+    from http.server import BaseHTTPRequestHandler
+    from engine_core.web_watch import _QuietThreadingHTTPServer
+
+    srv = _QuietThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        try:
+            raise ConnectionAbortedError(10053, "aborted by host software")
+        except ConnectionAbortedError:
+            srv.handle_error(None, ("127.0.0.1", 12345))
+        captured = capsys.readouterr()
+        assert captured.err == ""
+
+        try:
+            raise RuntimeError("unexpected failure")
+        except RuntimeError:
+            srv.handle_error(None, ("127.0.0.1", 12345))
+        captured2 = capsys.readouterr()
+        assert "RuntimeError: unexpected failure" in captured2.err
+    finally:
+        srv.server_close()
