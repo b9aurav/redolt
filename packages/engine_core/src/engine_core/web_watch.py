@@ -10,6 +10,7 @@ import mimetypes
 import os
 from pathlib import Path
 import queue
+import sys
 import threading
 import time
 from typing import Any
@@ -242,6 +243,16 @@ class _PreviewHTTPHandler(SimpleHTTPRequestHandler):
         self._send_json(200, result)
 
 
+class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that ignores benign client-disconnect socket errors."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class WebPreviewWatchSession:
     """Manages initial export, HTTP+SSE server, and file polling for live reload."""
 
@@ -283,7 +294,7 @@ class WebPreviewWatchSession:
         )
 
         handler_cls = partial(_PreviewHTTPHandler, directory=str(self.out_dir), session=self)
-        self._httpd = ThreadingHTTPServer((host, int(port)), handler_cls)
+        self._httpd = _QuietThreadingHTTPServer((host, int(port)), handler_cls)
         self._httpd.daemon_threads = True
         self.url = f"http://{host}:{self._httpd.server_address[1]}/"
         self._server_thread: threading.Thread | None = None
