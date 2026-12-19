@@ -29,7 +29,7 @@ INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engi
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=BRAND.cli_command,
-        description=f"{BRAND.name} — {BRAND.tagline}",
+        description=f"{BRAND.name} - {BRAND.tagline}",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     for cmd_name in ("check", "compile", "preview", "render"):
