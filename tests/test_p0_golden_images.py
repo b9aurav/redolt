@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
+import subprocess
 import zlib
 
 import pytest
 
 from engine_core.cli import main as cli_main
 from engine_core.compile import compile_file
-from test_m1_executor import requires_blender
+from test_m1_executor import BLENDER_BIN, requires_blender
 from test_m2_stage1 import _assert_ir_approx_equal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +37,13 @@ BENCHMARK_SCENES: tuple[str, ...] = (
 
 # Provisional normalized [0.0, 1.0] mean per-channel pixel tolerance across CPU drivers
 GOLDEN_PIXEL_MEAN_TOLERANCE: float = 0.03
+REFERENCE_BLENDER_VERSION: tuple[int, int] = (5, 3)
+
+
+def _parse_blender_major_minor(version_output: str) -> tuple[int, int] | None:
+    """Extracts `(major, minor)` from `blender --version` stdout."""
+    m = re.search(r"\bBlender\s+(\d+)\.(\d+)", version_output)
+    return (int(m.group(1)), int(m.group(2))) if m else None
 
 
 def _paeth_predictor(a: int, b: int, c: int) -> int:
@@ -142,6 +151,17 @@ def test_five_benchmarks_compile_to_committed_golden_ir(update_golden: bool) -> 
 
 @requires_blender
 def test_benchmark_single_frame_golden_images(update_golden: bool, tmp_path: Path) -> None:
+    if not update_golden:
+        assert BLENDER_BIN is not None
+        ver_out = subprocess.check_output([BLENDER_BIN, "--version"], text=True)
+        ver = _parse_blender_major_minor(ver_out)
+        if ver != REFERENCE_BLENDER_VERSION:
+            ver_str = f"{ver[0]}.{ver[1]}" if ver else "unknown"
+            pytest.skip(
+                f"Strict golden image baselines are pinned to Blender "
+                f"{REFERENCE_BLENDER_VERSION[0]}.{REFERENCE_BLENDER_VERSION[1]} (found {ver_str})"
+            )
+
     GOLDEN_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
     for scene_name in BENCHMARK_SCENES:
