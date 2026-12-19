@@ -1,8 +1,9 @@
 Copyright (c) 2026 b9aurav
 
-This repository contains multiple packages under different open-source licenses.
-Each package directory contains its own LICENSE file, which governs all code in
-that directory (canonical full texts are also provided in LICENSES/):
+Redolt is multi-licensed per package: MIT for engine_ir, engine_core,
+engine_geometry, engine_three, examples/, and docs/; GPL-3.0-or-later for
+engine_blender. Each package directory contains its own governing LICENSE file,
+and canonical full texts are provided in LICENSES/:
 
 - packages/engine_ir/        MIT License
 - packages/engine_core/      MIT License
