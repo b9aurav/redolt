@@ -34,9 +34,9 @@
     ],
     "floor": {
       "color": [
-        0.01096,
-        0.019382,
-        0.030713,
+        1.0,
+        1.0,
+        1.0,
         1.0
       ],
       "size": 50.0
@@ -63,15 +63,45 @@
     {
       "color": [
         1.0,
-        0.62,
-        0.42
+        0.98,
+        0.95
       ],
-      "energy": 2.5,
-      "preset": "sunset",
+      "energy": 3.0,
+      "preset": "studio",
       "rotation_euler": [
-        1.308997,
+        0.837758,
         0.0,
-        -0.785398
+        0.610865
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 1.1,
+      "preset": "studio",
+      "rotation_euler": [
+        1.082104,
+        0.0,
+        -0.959931
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "energy": 1.8,
+      "preset": "studio",
+      "rotation_euler": [
+        -0.959931,
+        0.0,
+        2.530727
       ],
       "type": "SUN"
     }
@@ -2713,7 +2743,7 @@
   "seed": 12,
   "source": {
     "entry": "zen_courtyard.yaml",
-    "sha256": "981885348c6ef06e5b3445567bca7353fd3598ced9f0cd44558a952df4efefbc"
+    "sha256": "e6de4d3338aa7c3d362a4abaaa4cbaa519af14d5c218dd78175080609729c6fa"
   },
   "tracks": [
     {
