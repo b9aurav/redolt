@@ -6,8 +6,8 @@ Config-driven 3D animation compiler and headless Blender executor.
 
 ```bash
 pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core
-redolt check examples/ball_bounce.yaml
-redolt compile examples/ball_bounce.yaml
+redolt check examples/owl_and_plant_cinematic.yaml
+redolt compile examples/owl_and_plant_cinematic.yaml
 
 # Optional: interactive Three.js preview + split YAML editor
 cd packages/engine_three && npm install && npm run build && cd ../..
