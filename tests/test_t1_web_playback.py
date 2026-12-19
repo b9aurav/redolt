@@ -403,15 +403,49 @@ output: out.mp4
 @requires_node
 @requires_engine_three_build
 def test_t1_export_web_supports_decal_and_builds_threejs_quad(tmp_path: Path) -> None:
-    out_dir = tmp_path / "iphone_web"
-    res = export_web_bundle(
-        REPO_ROOT / "examples" / "models" / "iphone_v2.model.yaml",
-        out_dir,
-        project_root=REPO_ROOT / "examples",
-        target="threejs",
-        approx=True,
+    import struct
+    import zlib
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    raw_png = b"\x00\xff\x00\x00\xff\x00\xff\x00\xff\x00\x00\xff\x00\xff\x00\xff\xff\xff"
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 6, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(raw_png))
+        + _chunk(b"IEND", b"")
     )
-    decal_copy = out_dir / "assets" / "phone_screen_decal.png"
+    proj = tmp_path / "proj"
+    (proj / "assets").mkdir(parents=True)
+    (proj / "models").mkdir(parents=True)
+    (proj / "assets" / "screen.png").write_bytes(png_bytes)
+    model_path = proj / "models" / "phone.model.yaml"
+    model_path.write_text(
+        "model: phone\n"
+        "model_version: 1.0.0\n"
+        "parts:\n"
+        "  body: {op: rounded_box, size: [0.07, 0.14, 0.008], radius: 0.002}\n"
+        "  screen_decal:\n"
+        "    op: decal\n"
+        "    image: ../assets/screen.png\n"
+        "    size: [0.06, 0.13]\n"
+        "    facing: +z\n"
+        "    elevation: 0.0082\n"
+        "    emission_strength: 0.85\n"
+        "    roughness: 0.04\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "decal_web"
+    res = export_web_bundle(
+        model_path,
+        out_dir,
+        project_root=proj,
+        target="threejs",
+        approx=False,
+    )
+    decal_copy = out_dir / "assets" / "screen.png"
     assert decal_copy.is_file()
     assert res.ir_path.is_file()
 
