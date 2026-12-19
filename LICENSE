@@ -1,0 +1,21 @@
+Copyright (c) 2026 b9aurav
+
+This repository contains multiple packages under different open-source licenses.
+Each package directory contains its own LICENSE file, which governs all code in
+that directory (canonical full texts are also provided in LICENSES/):
+
+- packages/engine_ir/        MIT License
+- packages/engine_core/      MIT License
+- packages/engine_geometry/  MIT License
+- packages/engine_three/     MIT License
+- packages/engine_blender/   GNU General Public License v3.0 or later (GPL-3.0-or-later)
+- examples/, docs/           MIT License (excluding third-party files in THIRD_PARTY.md)
+
+Exception: The MIT License does NOT apply to packages/engine_blender/, which is
+licensed under GPL-3.0-or-later. See packages/engine_blender/LICENSE (or
+LICENSES/GPL-3.0-or-later.txt) for the full GNU General Public License text, and
+each MIT package's LICENSE file (or LICENSES/MIT.txt) for the full MIT text.
+
+Blender is not bundled with this repository; users install Blender 5.x separately.
+
+Trademarks: The project name and logo are not covered by the MIT or GPL licenses.

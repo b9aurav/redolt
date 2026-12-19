@@ -1,0 +1,34 @@
+# Third-Party Licenses & Notices
+
+This project uses the following third-party libraries and external tools, each governed by its own license.
+
+## Runtime & Web Dependencies
+
+Verified directly from `packages/*/pyproject.toml`, `packages/engine_three/package.json`, `packages/engine_three/package-lock.json`, and installed package metadata. (`packages/engine_geometry` and `packages/engine_blender` declare no third-party dependencies in `pyproject.toml`.)
+
+| Component | Version / Spec | License | Source / Notes |
+| :--- | :--- | :--- | :--- |
+| Three.js (`three`) | `^0.187.0` (`0.187.0`) | MIT | https://github.com/mrdoob/three.js (`packages/engine_three/package.json`; WebGL preview, `OrbitControls`, `GLTFLoader`) |
+| Web YAML Editor | Built-in | MIT (first-party) | Native `<textarea>` in `packages/engine_three/index.html` and `src/main.ts`; no third-party web editor library is used |
+| Pydantic (`pydantic`) | `>=2.0` (`2.14.1`) | MIT | https://github.com/pydantic/pydantic (`packages/engine_ir/pyproject.toml`, `packages/engine_core/pyproject.toml`; transitive runtime deps: `pydantic-core` `2.50.1` MIT, `annotated-types` `0.7.0` MIT, `typing-inspection` `0.4.4` MIT, `typing-extensions` `4.16.0` PSF-2.0) |
+| `ruamel.yaml` | `>=0.18` (`0.18.16`) | MIT | https://sourceforge.net/p/ruamel-yaml/ (`packages/engine_core/pyproject.toml`; C extension `ruamel.yaml.clib` `0.2.14` MIT) |
+| Pillow (`Pillow`, optional `[sheet]` extra) | `>=10.0` (`12.0.0`) | MIT-CMU | https://github.com/python-pillow/Pillow (`packages/engine_core/pyproject.toml`; optional extra for `--contact-sheet` and `frame-strip`) |
+
+## Build & Typecheck Tooling (Dev-Only, Not Bundled at Runtime)
+
+Declared in `packages/engine_three/package.json` (`devDependencies`) and `packages/*/pyproject.toml` (`[build-system]`):
+
+| Component | Version / Spec | License | Source / Notes |
+| :--- | :--- | :--- | :--- |
+| `esbuild` | `^0.28.2` (`0.28.2`) | MIT | https://github.com/evanw/esbuild (bundles `packages/engine_three` ESM output) |
+| TypeScript (`typescript`) | `^5.9.3` (`5.9.3`) | Apache-2.0 | https://www.typescriptlang.org/ (https://github.com/microsoft/TypeScript; typecheck & Node test build) |
+| `@types/three` | `^0.187.0` (`0.187.0`) | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three (TypeScript declarations for Three.js) |
+| `setuptools` | `>=68.0` (`80.9.0`) | MIT | https://github.com/pypa/setuptools (Python PEP 517 build backend) |
+
+## External Tools (Not Bundled)
+
+- **Blender 5.x** — GNU GPL (`GPL-3.0-or-later`, installed separately by the user; see https://www.blender.org/about/license/).
+
+## Example & Documentation Assets (`examples/`, `docs/`)
+
+None currently included (sample files in `examples/assets/` and reference frames in `docs/quality_targets/` are project-generated).
