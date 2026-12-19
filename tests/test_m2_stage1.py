@@ -77,7 +77,10 @@ def test_ball_bounce_matches_section_6_spec() -> None:
         assert a_obj["parent"] == e_obj["parent"]
         assert a_obj["attach"] == e_obj["attach"]
         assert a_obj["geometry"] == e_obj["geometry"]
-        assert a_obj["transform"] == pytest.approx(e_obj["transform"]) or a_obj["transform"] == e_obj["transform"]
+        assert a_obj["transform"]["location"] == pytest.approx(e_obj["transform"]["location"])
+        assert a_obj["transform"]["rotation_euler"] == pytest.approx(e_obj["transform"]["rotation_euler"])
+        assert a_obj["transform"]["rotation_order"] == e_obj["transform"]["rotation_order"]
+        assert a_obj["transform"]["scale"] == pytest.approx(e_obj["transform"]["scale"])
         assert a_obj["src"]["line"] == e_obj["src"]["line"]
         assert a_obj["src"]["column"] == e_obj["src"]["column"]
 
