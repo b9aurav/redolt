@@ -398,3 +398,73 @@ output: out.mp4
     with pytest.raises(Stage1Error) as exc_info:
         export_web_bundle(blend_yaml, tmp_path / "blend_out", project_root=tmp_path, target="threejs")
     assert any(d.code == "E_UNSUPPORTED_BY_TARGET" for d in exc_info.value.items)
+
+
+@requires_node
+@requires_engine_three_build
+def test_t1_export_web_supports_decal_and_builds_threejs_quad(tmp_path: Path) -> None:
+    out_dir = tmp_path / "iphone_web"
+    res = export_web_bundle(
+        REPO_ROOT / "examples" / "models" / "iphone_v2.model.yaml",
+        out_dir,
+        project_root=REPO_ROOT / "examples",
+        target="threejs",
+        approx=True,
+    )
+    decal_copy = out_dir / "assets" / "phone_screen_decal.png"
+    assert decal_copy.is_file()
+    assert res.ir_path.is_file()
+
+    ir_data = json.loads(res.ir_path.read_text(encoding="utf-8"))
+    decal_node = next(n for n in ir_data["objects"] if n["geometry"]["kind"] == "decal")
+    asset_id = decal_node["geometry"]["asset_id"]
+    meshes_dir = out_dir / "meshes"
+
+    js_res = _run_node_json(
+        f"""
+import fs from "node:fs";
+import path from "node:path";
+import * as THREE from "three";
+import {{ buildSceneFromIR }} from {ENGINE_THREE_BUILD.joinpath("scene.js").as_uri()!r};
+
+const ir = JSON.parse(fs.readFileSync({str(res.ir_path)!r}, "utf8"));
+const meshes = new Map();
+for (const node of ir.objects) {{
+  if (node.geometry.kind === "mesh_recipe") {{
+    const h = node.geometry.recipe_hash;
+    if (!meshes.has(h)) {{
+      const fname = h.replace(/[:/\\\\]/g, "_") + ".emsh";
+      const buf = fs.readFileSync(path.join({str(meshes_dir)!r}, fname));
+      meshes.set(h, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    }}
+  }}
+}}
+const mockTex = new THREE.Texture();
+const built = buildSceneFromIR(ir, meshes, new Map(), new Map([[{asset_id!r}, mockTex]]));
+const decalObj = built.objectsById.get({decal_node["id"]!r});
+const posAttr = decalObj.geometry.getAttribute("position");
+const normAttr = decalObj.geometry.getAttribute("normal");
+const uvAttr = decalObj.geometry.getAttribute("uv");
+console.log("PARITY_JSON " + JSON.stringify({{
+  isMesh: decalObj instanceof THREE.Mesh,
+  vertCount: posAttr.count,
+  indexCount: decalObj.geometry.getIndex().count,
+  uv: Array.from(uvAttr.array),
+  n0: [normAttr.getX(0), normAttr.getY(0), normAttr.getZ(0)],
+  hasMap: decalObj.material.map === mockTex,
+  hasEmissiveMap: decalObj.material.emissiveMap === mockTex,
+  emissiveIntensity: decalObj.material.emissiveIntensity,
+  transparent: decalObj.material.transparent,
+}}));
+"""
+    )
+
+    assert js_res["isMesh"] is True
+    assert js_res["vertCount"] == 4
+    assert js_res["indexCount"] == 6
+    assert js_res["uv"] == pytest.approx([0, 0, 1, 0, 1, 1, 0, 1], abs=1e-6)
+    assert js_res["n0"] == pytest.approx([0, 0, 1], abs=1e-6)
+    assert js_res["hasMap"] is True
+    assert js_res["hasEmissiveMap"] is True
+    assert js_res["emissiveIntensity"] == pytest.approx(0.85, abs=1e-6)
+    assert js_res["transparent"] is True
