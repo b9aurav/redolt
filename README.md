@@ -2,7 +2,7 @@
 
 **Write 3D product animations in YAML. Preview live in Three.js. Render reproducibly in Blender.**
 
-https://github.com/user-attachments/assets/REPLACE-WITH-YOUR-DEMO-VIDEO-URL
+https://github.com/user-attachments/assets/78da837b-ae2d-49fb-8531-a9072aa2e158
 
 Redolt compiles declarative YAML scene files into deterministic 3D scenes—giving you a fast, split-screen browser editor for iterating on geometry, PBR materials, lighting, and camera shots, and headless Blender 5.x execution for final studio renders.
 
