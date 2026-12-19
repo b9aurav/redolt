@@ -9,17 +9,17 @@
   "audio": [],
   "camera": {
     "clip_end_m": 100.0,
-    "clip_start_m": 0.001903,
+    "clip_start_m": 0.003654,
     "lens_mm": 50.0,
     "location": [
-      0.129962,
-      -0.129962,
-      0.074623
+      0.249554,
+      -0.249804,
+      0.125075
     ],
     "look_at": [
       0.0,
-      0.0,
-      0.025375
+      -0.00025,
+      0.03051
     ],
     "sensor_width_mm": 36.0
   },
@@ -33,9 +33,9 @@
   },
   "environment": {
     "background": [
-      0.006049,
-      0.007499,
-      0.011612,
+      0.73791,
+      0.775822,
+      0.838799,
       1.0
     ],
     "floor": null
@@ -43,6 +43,7 @@
   "features": [
     "camera_clip",
     "decal",
+    "light_area",
     "material_noise",
     "material_pbr2",
     "mesh_recipe",
@@ -53,17 +54,24 @@
     {
       "color": [
         1.0,
-        0.98,
-        0.95
+        0.97,
+        0.93
       ],
-      "energy": 3.0,
-      "preset": "studio",
+      "energy": 220.0,
+      "location": [
+        1.8,
+        -2.0,
+        2.2
+      ],
+      "preset": "studio_soft",
       "rotation_euler": [
-        0.837758,
+        0.908085,
         0.0,
-        0.610865
+        0.732815
       ],
-      "type": "SUN"
+      "shape": "DISK",
+      "size_m": 2.6,
+      "type": "AREA"
     },
     {
       "color": [
@@ -71,29 +79,43 @@
         0.92,
         1.0
       ],
-      "energy": 1.1,
-      "preset": "studio",
-      "rotation_euler": [
-        1.082104,
-        0.0,
-        -0.959931
+      "energy": 66.0,
+      "location": [
+        -2.2,
+        -1.6,
+        1.5
       ],
-      "type": "SUN"
+      "preset": "studio_soft",
+      "rotation_euler": [
+        1.095497,
+        0.0,
+        -0.942
+      ],
+      "shape": "DISK",
+      "size_m": 3.0,
+      "type": "AREA"
     },
     {
       "color": [
-        0.95,
-        0.97,
+        0.92,
+        0.96,
         1.0
       ],
-      "energy": 1.8,
-      "preset": "studio",
-      "rotation_euler": [
-        -0.959931,
-        0.0,
-        2.530727
+      "energy": 165.0,
+      "location": [
+        -0.5,
+        2.4,
+        1.8
       ],
-      "type": "SUN"
+      "preset": "studio_soft",
+      "rotation_euler": [
+        0.964484,
+        0.0,
+        -2.936197
+      ],
+      "shape": "DISK",
+      "size_m": 2.8,
+      "type": "AREA"
     }
   ],
   "objects": [
@@ -113,7 +135,7 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 5,
+        "line": 11,
         "yaml_path": "objects.plinth"
       },
       "transform": {
@@ -176,7 +198,7 @@
       "src": {
         "column": 7,
         "file": "showcase_phone_v2.yaml",
-        "line": 7,
+        "line": 13,
         "yaml_path": "objects.plinth.parts.base"
       },
       "transform": {
@@ -208,19 +230,15 @@
         "screen_center": [
           0.0,
           0.0,
-          0.008
+          0.00845
         ],
         "usb_port_face": [
           0.0,
-          -0.07375,
-          0.0039
+          -0.0748,
+          0.004125
         ]
       },
-      "attach": {
-        "anchor": "top",
-        "mode": "rigid",
-        "to": "plinth"
-      },
+      "attach": null,
       "deform": {
         "bend": null
       },
@@ -229,20 +247,20 @@
       },
       "id": "phone",
       "material": null,
-      "parent": "plinth",
+      "parent": null,
       "pivot": null,
       "pre_subdivide": null,
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone"
       },
       "transform": {
         "location": [
           0.0,
-          0.00025,
-          0.0227
+          0.0,
+          0.028
         ],
         "rotation_euler": [
           0.0,
@@ -266,36 +284,36 @@
         "args": {
           "crease_deg": 30.0,
           "depth": 0.0008,
-          "fillet": 0.0091,
-          "fillet_segments": 8,
+          "fillet": 0.011,
+          "fillet_segments": 10,
           "profile": [
             [
-              -0.03535,
-              -0.07335
+              -0.03525,
+              -0.0743
             ],
             [
-              0.03535,
-              -0.07335
+              0.03525,
+              -0.0743
             ],
             [
-              0.03535,
-              0.07335
+              0.03525,
+              0.0743
             ],
             [
-              -0.03535,
-              0.07335
+              -0.03525,
+              0.0743
             ]
           ]
         },
         "bounds": {
           "max": [
-            0.03535,
-            0.07335,
+            0.03525,
+            0.0743,
             0.0008
           ],
           "min": [
-            -0.03535,
-            -0.07335,
+            -0.03525,
+            -0.0743,
             0.0
           ]
         },
@@ -309,21 +327,21 @@
         },
         "op": "extrude",
         "part": "back_glass",
-        "recipe_hash": "sha256:cb43e57fa837aacb67e04ba76f8a41974f23a36d8d897e0976c27b737e84f757",
-        "triangles": 140
+        "recipe_hash": "sha256:2939035252fc9349a60ac1df57b82e2560fde5590217f337781e913aa0e0447a",
+        "triangles": 172
       },
       "id": "phone.back_glass",
       "material": {
-        "clearcoat": 0.75,
-        "clearcoat_roughness": 0.08,
+        "clearcoat": 0.35,
+        "clearcoat_roughness": 0.25,
         "color": [
-          0.016807,
-          0.019382,
-          0.026241,
+          0.048172,
+          0.05448,
+          0.07036,
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.26
+        "roughness": 0.42
       },
       "parent": "phone",
       "pivot": null,
@@ -331,7 +349,7 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.back_glass"
       },
       "transform": {
@@ -360,42 +378,317 @@
       },
       "geometry": {
         "args": {
+          "crease_deg": 30.0,
+          "depth": 6e-05,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "holes": [
+            [
+              [
+                0.0225,
+                0.0
+              ],
+              [
+                0.0217,
+                0.0058
+              ],
+              [
+                0.0195,
+                0.0112
+              ],
+              [
+                0.0159,
+                0.0159
+              ],
+              [
+                0.0112,
+                0.0195
+              ],
+              [
+                0.0058,
+                0.0217
+              ],
+              [
+                0.0,
+                0.0225
+              ],
+              [
+                -0.0058,
+                0.0217
+              ],
+              [
+                -0.0112,
+                0.0195
+              ],
+              [
+                -0.0159,
+                0.0159
+              ],
+              [
+                -0.0195,
+                0.0112
+              ],
+              [
+                -0.0217,
+                0.0058
+              ],
+              [
+                -0.0225,
+                0.0
+              ],
+              [
+                -0.0217,
+                -0.0058
+              ],
+              [
+                -0.0195,
+                -0.0112
+              ],
+              [
+                -0.0159,
+                -0.0159
+              ],
+              [
+                -0.0112,
+                -0.0195
+              ],
+              [
+                -0.0058,
+                -0.0217
+              ],
+              [
+                0.0,
+                -0.0225
+              ],
+              [
+                0.0058,
+                -0.0217
+              ],
+              [
+                0.0112,
+                -0.0195
+              ],
+              [
+                0.0159,
+                -0.0159
+              ],
+              [
+                0.0195,
+                -0.0112
+              ],
+              [
+                0.0217,
+                -0.0058
+              ]
+            ]
+          ],
+          "profile": [
+            [
+              0.026,
+              0.0
+            ],
+            [
+              0.0251,
+              0.0067
+            ],
+            [
+              0.0225,
+              0.013
+            ],
+            [
+              0.0184,
+              0.0184
+            ],
+            [
+              0.013,
+              0.0225
+            ],
+            [
+              0.0067,
+              0.0251
+            ],
+            [
+              0.0,
+              0.026
+            ],
+            [
+              -0.0067,
+              0.0251
+            ],
+            [
+              -0.013,
+              0.0225
+            ],
+            [
+              -0.0184,
+              0.0184
+            ],
+            [
+              -0.0225,
+              0.013
+            ],
+            [
+              -0.0251,
+              0.0067
+            ],
+            [
+              -0.026,
+              0.0
+            ],
+            [
+              -0.0251,
+              -0.0067
+            ],
+            [
+              -0.0225,
+              -0.013
+            ],
+            [
+              -0.0184,
+              -0.0184
+            ],
+            [
+              -0.013,
+              -0.0225
+            ],
+            [
+              -0.0067,
+              -0.0251
+            ],
+            [
+              0.0,
+              -0.026
+            ],
+            [
+              0.0067,
+              -0.0251
+            ],
+            [
+              0.013,
+              -0.0225
+            ],
+            [
+              0.0184,
+              -0.0184
+            ],
+            [
+              0.0225,
+              -0.013
+            ],
+            [
+              0.0251,
+              -0.0067
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.026,
+            0.026,
+            0.0
+          ],
+          "min": [
+            -0.026,
+            -0.026,
+            -6e-05
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "extrude",
+        "part": "magsafe_ring",
+        "recipe_hash": "sha256:6ee048dcfe07a3b9a2007445ba349768bb76d77036c52024f87725353ebfad31",
+        "triangles": 192
+      },
+      "id": "phone.magsafe_ring",
+      "material": {
+        "color": [
+          0.095307,
+          0.107023,
+          0.135633,
+          1.0
+        ],
+        "metallic": 0.5,
+        "roughness": 0.34
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.magsafe_ring"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.004,
+          2e-05
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
           "cap_bevel": {
             "segments": 3,
-            "width": 0.00045
+            "width": 0.0005
           },
           "crease_deg": 30.0,
-          "depth": 0.0066,
-          "fillet": 0.0095,
-          "fillet_segments": 8,
+          "depth": 0.00705,
+          "fillet": 0.0115,
+          "fillet_segments": 10,
           "profile": [
             [
               -0.03575,
-              -0.07375
+              -0.0748
             ],
             [
               0.03575,
-              -0.07375
+              -0.0748
             ],
             [
               0.03575,
-              0.07375
+              0.0748
             ],
             [
               -0.03575,
-              0.07375
+              0.0748
             ]
           ]
         },
         "bounds": {
           "max": [
             0.03575,
-            0.07375,
-            0.0066
+            0.0748,
+            0.00705
           ],
           "min": [
             -0.03575,
-            -0.07375,
+            -0.0748,
             0.0
           ]
         },
@@ -409,22 +702,22 @@
         },
         "op": "extrude",
         "part": "frame",
-        "recipe_hash": "sha256:4edb82f272d5e76198930cacacc5be7825b3b8e3818e5e3625b25f34187eb0d6",
-        "triangles": 572
+        "recipe_hash": "sha256:c228c939126265abf45f63af3d3d84a45c58a22ccb2207c34f48e88339eeb1f4",
+        "triangles": 700
       },
       "id": "phone.frame",
       "material": {
         "anisotropy": 0.55,
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.94,
-        "roughness": 0.28,
+        "roughness": 0.26,
         "roughness_variation": {
-          "amount": 0.08,
+          "amount": 0.06,
           "scale": 5.0,
           "seed": 2574559494
         }
@@ -435,7 +728,7 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.frame"
       },
       "transform": {
@@ -465,30 +758,122 @@
       "geometry": {
         "args": {
           "crease_deg": 30.0,
+          "fillet_segments": 3,
+          "radius": 0.0003,
+          "size": [
+            0.0717,
+            0.0015,
+            0.00605
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.03585,
+            0.00075,
+            0.00605
+          ],
+          "min": [
+            -0.03585,
+            -0.11275,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              -0.112,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "antenna_bands",
+        "recipe_hash": "sha256:eb67cc6626627b83b046961761c01424fcdbb119d7dd65a591c801af83f59f76",
+        "triangles": 1176
+      },
+      "id": "phone.antenna_bands",
+      "material": {
+        "color": [
+          0.147027,
+          0.132868,
+          0.109462,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.48
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.antenna_bands"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.056,
+          0.0011
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
           "depth": 0.0012,
-          "fillet": 0.0011,
+          "fillet": 0.0012,
           "fillet_segments": 6,
           "pockets": [
             {
-              "depth": 0.0009,
-              "fillet": 0.0006,
+              "depth": 0.001,
+              "fillet": 0.0007,
               "fillet_segments": 4,
               "profile": [
                 [
-                  -0.0038,
-                  -0.0008
+                  -0.0039,
+                  -0.0009
                 ],
                 [
-                  0.0038,
-                  -0.0008
+                  0.0039,
+                  -0.0009
                 ],
                 [
-                  0.0038,
-                  0.0008
+                  0.0039,
+                  0.0009
                 ],
                 [
-                  -0.0038,
-                  0.0008
+                  -0.0039,
+                  0.0009
                 ]
               ],
               "side": "top"
@@ -497,19 +882,19 @@
           "profile": [
             [
               -0.0048,
-              -0.0014
+              -0.0015
             ],
             [
               0.0048,
-              -0.0014
+              -0.0015
             ],
             [
               0.0048,
-              0.0014
+              0.0015
             ],
             [
               -0.0048,
-              0.0014
+              0.0015
             ]
           ]
         },
@@ -517,12 +902,12 @@
           "max": [
             0.0048,
             0.0,
-            0.0014
+            0.0015
           ],
           "min": [
             -0.0048,
             -0.0012,
-            -0.0014
+            -0.0015
           ]
         },
         "kernel_version": "0.3.0",
@@ -536,19 +921,19 @@
         },
         "op": "extrude",
         "part": "usb_port_bezel",
-        "recipe_hash": "sha256:ad8d3020e6bf7e13098609565b1fd7164c01149eb9dd4bbf01005fa47b1426dc",
+        "recipe_hash": "sha256:f5ad521af66e8bf00b07bbf1efc6c693827e4c1a2e9e315efb2b8b29ca02952f",
         "triangles": 188
       },
       "id": "phone.usb_port_bezel",
       "material": {
         "color": [
-          0.042311,
-          0.045186,
-          0.05448,
+          0.059511,
+          0.064803,
+          0.078187,
           1.0
         ],
         "metallic": 0.9,
-        "roughness": 0.35
+        "roughness": 0.32
       },
       "parent": "phone",
       "pivot": null,
@@ -556,14 +941,94 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.usb_port_bezel"
       },
       "transform": {
         "location": [
           0.0,
-          -0.07305,
-          0.0039
+          -0.0741,
+          0.004125
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 2,
+          "radius": 0.00015,
+          "size": [
+            0.0052,
+            0.0007,
+            0.0004
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0026,
+            0.00035,
+            0.0004
+          ],
+          "min": [
+            -0.0026,
+            -0.00035,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "usb_tongue",
+        "recipe_hash": "sha256:0f4cd30bf7d3f015a8786471305e6126f0843adcd70771456ca4347a3f5bb65d",
+        "triangles": 300
+      },
+      "id": "phone.usb_tongue",
+      "material": {
+        "color": [
+          0.016807,
+          0.0185,
+          0.024158,
+          1.0
+        ],
+        "metallic": 0.5,
+        "roughness": 0.4
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.usb_tongue"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.0743,
+          0.003925
         ],
         "rotation_euler": [
           0.0,
@@ -587,70 +1052,76 @@
         "args": {
           "crease_deg": 30.0,
           "depth": 0.0008,
-          "fillet": 0.0008,
+          "fillet": 0.0007,
           "fillet_segments": 4,
           "pockets": [
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  -0.0056,
+                  -0.0037,
                   -0.0005
                 ],
                 [
-                  -0.0032,
+                  -0.0027,
                   -0.0005
                 ],
                 [
-                  -0.0032,
+                  -0.0027,
                   0.0005
                 ],
                 [
-                  -0.0056,
+                  -0.0037,
                   0.0005
                 ]
               ],
               "side": "top"
             },
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  -0.0012,
+                  -0.0005,
                   -0.0005
                 ],
                 [
-                  0.0012,
+                  0.0005,
                   -0.0005
                 ],
                 [
-                  0.0012,
+                  0.0005,
                   0.0005
                 ],
                 [
-                  -0.0012,
+                  -0.0005,
                   0.0005
                 ]
               ],
               "side": "top"
             },
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  0.0032,
+                  0.0027,
                   -0.0005
                 ],
                 [
-                  0.0056,
+                  0.0037,
                   -0.0005
                 ],
                 [
-                  0.0056,
+                  0.0037,
                   0.0005
                 ],
                 [
-                  0.0032,
+                  0.0027,
                   0.0005
                 ]
               ],
@@ -659,33 +1130,33 @@
           ],
           "profile": [
             [
-              -0.0072,
-              -0.001
+              -0.0052,
+              -0.0009
             ],
             [
-              0.0072,
-              -0.001
+              0.0052,
+              -0.0009
             ],
             [
-              0.0072,
-              0.001
+              0.0052,
+              0.0009
             ],
             [
-              -0.0072,
-              0.001
+              -0.0052,
+              0.0009
             ]
           ]
         },
         "bounds": {
           "max": [
-            0.0072,
+            0.0052,
             0.0,
-            0.001
+            0.0009
           ],
           "min": [
-            -0.0072,
+            -0.0052,
             -0.0008,
-            -0.001
+            -0.0009
           ]
         },
         "kernel_version": "0.3.0",
@@ -699,19 +1170,19 @@
         },
         "op": "extrude",
         "part": "speaker_left",
-        "recipe_hash": "sha256:37ac984dc617df72a1ed3aa1d6c3060a30ea8ba3fa2bec1eaf7ebbb20f3b7637",
-        "triangles": 124
+        "recipe_hash": "sha256:8cfe5d12b03a3e94b76a235bfe10201c67310398cebb083429b04e547b5d04dd",
+        "triangles": 316
       },
       "id": "phone.speaker_left",
       "material": {
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.92,
-        "roughness": 0.3
+        "roughness": 0.28
       },
       "parent": "phone",
       "pivot": null,
@@ -719,14 +1190,14 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.speaker_left"
       },
       "transform": {
         "location": [
-          -0.0175,
-          -0.07325,
-          0.0039
+          -0.0145,
+          -0.0743,
+          0.004125
         ],
         "rotation_euler": [
           0.0,
@@ -750,70 +1221,124 @@
         "args": {
           "crease_deg": 30.0,
           "depth": 0.0008,
-          "fillet": 0.0008,
+          "fillet": 0.0007,
           "fillet_segments": 4,
           "pockets": [
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  -0.0056,
+                  -0.0067,
                   -0.0005
                 ],
                 [
-                  -0.0032,
+                  -0.0057,
                   -0.0005
                 ],
                 [
-                  -0.0032,
+                  -0.0057,
                   0.0005
                 ],
                 [
-                  -0.0056,
+                  -0.0067,
                   0.0005
                 ]
               ],
               "side": "top"
             },
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  -0.0012,
+                  -0.0036,
                   -0.0005
                 ],
                 [
-                  0.0012,
+                  -0.0026,
                   -0.0005
                 ],
                 [
-                  0.0012,
+                  -0.0026,
                   0.0005
                 ],
                 [
-                  -0.0012,
+                  -0.0036,
                   0.0005
                 ]
               ],
               "side": "top"
             },
             {
-              "depth": 0.0005,
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
               "profile": [
                 [
-                  0.0032,
+                  -0.0005,
                   -0.0005
                 ],
                 [
-                  0.0056,
+                  0.0005,
                   -0.0005
                 ],
                 [
-                  0.0056,
+                  0.0005,
                   0.0005
                 ],
                 [
-                  0.0032,
+                  -0.0005,
+                  0.0005
+                ]
+              ],
+              "side": "top"
+            },
+            {
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
+              "profile": [
+                [
+                  0.0026,
+                  -0.0005
+                ],
+                [
+                  0.0036,
+                  -0.0005
+                ],
+                [
+                  0.0036,
+                  0.0005
+                ],
+                [
+                  0.0026,
+                  0.0005
+                ]
+              ],
+              "side": "top"
+            },
+            {
+              "depth": 0.0006,
+              "fillet": 0.00045,
+              "fillet_segments": 4,
+              "profile": [
+                [
+                  0.0057,
+                  -0.0005
+                ],
+                [
+                  0.0067,
+                  -0.0005
+                ],
+                [
+                  0.0067,
+                  0.0005
+                ],
+                [
+                  0.0057,
                   0.0005
                 ]
               ],
@@ -822,33 +1347,33 @@
           ],
           "profile": [
             [
-              -0.0072,
-              -0.001
+              -0.008,
+              -0.0009
             ],
             [
-              0.0072,
-              -0.001
+              0.008,
+              -0.0009
             ],
             [
-              0.0072,
-              0.001
+              0.008,
+              0.0009
             ],
             [
-              -0.0072,
-              0.001
+              -0.008,
+              0.0009
             ]
           ]
         },
         "bounds": {
           "max": [
-            0.0072,
+            0.008,
             0.0,
-            0.001
+            0.0009
           ],
           "min": [
-            -0.0072,
+            -0.008,
             -0.0008,
-            -0.001
+            -0.0009
           ]
         },
         "kernel_version": "0.3.0",
@@ -862,19 +1387,19 @@
         },
         "op": "extrude",
         "part": "speaker_right",
-        "recipe_hash": "sha256:37ac984dc617df72a1ed3aa1d6c3060a30ea8ba3fa2bec1eaf7ebbb20f3b7637",
-        "triangles": 124
+        "recipe_hash": "sha256:36aa95a983a98392df5ac2cb20db741b95b2b9da3d19232a8c9975329fd0c29a",
+        "triangles": 476
       },
       "id": "phone.speaker_right",
       "material": {
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.92,
-        "roughness": 0.3
+        "roughness": 0.28
       },
       "parent": "phone",
       "pivot": null,
@@ -882,14 +1407,14 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.speaker_right"
       },
       "transform": {
         "location": [
-          0.0175,
-          -0.07325,
-          0.0039
+          0.0165,
+          -0.0743,
+          0.004125
         ],
         "rotation_euler": [
           0.0,
@@ -917,36 +1442,36 @@
           },
           "crease_deg": 30.0,
           "depth": 0.0008,
-          "fillet": 0.0089,
-          "fillet_segments": 8,
+          "fillet": 0.0109,
+          "fillet_segments": 10,
           "profile": [
             [
               -0.03515,
-              -0.07315
+              -0.0742
             ],
             [
               0.03515,
-              -0.07315
+              -0.0742
             ],
             [
               0.03515,
-              0.07315
+              0.0742
             ],
             [
               -0.03515,
-              0.07315
+              0.0742
             ]
           ]
         },
         "bounds": {
           "max": [
             0.03515,
-            0.07315,
+            0.0742,
             0.0008
           ],
           "min": [
             -0.03515,
-            -0.07315,
+            -0.0742,
             0.0
           ]
         },
@@ -960,8 +1485,8 @@
         },
         "op": "extrude",
         "part": "front_glass",
-        "recipe_hash": "sha256:0987a7366f16318871471023295a9b40d7f43c77efcd33b658930f7bef320e5a",
-        "triangles": 428
+        "recipe_hash": "sha256:cc24f8d2587c231f454a0762bc1c2ed33cbc0af0fcccc74bafc4f556bac1e194",
+        "triangles": 524
       },
       "id": "phone.front_glass",
       "material": {
@@ -982,14 +1507,14 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.front_glass"
       },
       "transform": {
         "location": [
           0.0,
           0.0,
-          0.0071
+          0.00755
         ],
         "rotation_euler": [
           0.0,
@@ -1016,8 +1541,8 @@
         "kind": "decal",
         "roughness": 0.04,
         "size": [
-          0.0665,
-          0.1415
+          0.0669,
+          0.1442
         ]
       },
       "id": "phone.screen_decal",
@@ -1028,14 +1553,279 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.screen_decal"
       },
       "transform": {
         "location": [
           0.0,
           0.0,
-          0.008
+          0.00843
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.00025,
+          "fillet": 0.0024,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              -0.0102,
+              -0.0025
+            ],
+            [
+              0.0102,
+              -0.0025
+            ],
+            [
+              0.0102,
+              0.0025
+            ],
+            [
+              -0.0102,
+              0.0025
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0102,
+            0.0025,
+            0.00025
+          ],
+          "min": [
+            -0.0102,
+            -0.0025,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "dynamic_island",
+        "recipe_hash": "sha256:1d8f052d43e479846c1dfb5a07295e75dad9a5760fa0c77f26a93e2fb74c45ed",
+        "triangles": 108
+      },
+      "id": "phone.dynamic_island",
+      "material": {
+        "color": [
+          0.001518,
+          0.001821,
+          0.002428,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.04
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.dynamic_island"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.064,
+          0.0084
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.00015,
+          "radius": 0.0014,
+          "segments": 24
+        },
+        "bounds": {
+          "max": [
+            0.0014,
+            0.0014,
+            0.00015
+          ],
+          "min": [
+            -0.0014,
+            -0.0014,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "front_camera_lens",
+        "recipe_hash": "sha256:a3bce6f4dde91f6bf86650a41400f3bae02eada288dddcaef08197943366ffdb",
+        "triangles": 96
+      },
+      "id": "phone.front_camera_lens",
+      "material": {
+        "clearcoat": 1.0,
+        "color": [
+          0.008023,
+          0.017642,
+          0.06301,
+          1.0
+        ],
+        "metallic": 0.2,
+        "roughness": 0.05
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.front_camera_lens"
+      },
+      "transform": {
+        "location": [
+          0.0062,
+          0.064,
+          0.00857
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "depth": 0.0002,
+          "fillet": 0.0004,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              -0.0058,
+              -0.00045
+            ],
+            [
+              0.0058,
+              -0.00045
+            ],
+            [
+              0.0058,
+              0.00045
+            ],
+            [
+              -0.0058,
+              0.00045
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0058,
+            0.00045,
+            0.0002
+          ],
+          "min": [
+            -0.0058,
+            -0.00045,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "earpiece_slot",
+        "recipe_hash": "sha256:571de826a30b7d919bb1a97d12242850e427e6e53b6f356fdbf0f8e286735a0b",
+        "triangles": 76
+      },
+      "id": "phone.earpiece_slot",
+      "material": {
+        "color": [
+          0.009134,
+          0.01033,
+          0.014444,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.6
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.earpiece_slot"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0718,
+          0.0083
         ],
         "rotation_euler": [
           0.0,
@@ -1058,42 +1848,42 @@
       "geometry": {
         "args": {
           "cap_bevel": {
-            "segments": 2,
-            "width": 0.00035
+            "segments": 3,
+            "width": 0.0006
           },
           "crease_deg": 30.0,
-          "depth": 0.0014,
-          "fillet": 0.0065,
-          "fillet_segments": 6,
+          "depth": 0.0016,
+          "fillet": 0.0082,
+          "fillet_segments": 8,
           "profile": [
             [
-              -0.0175,
-              -0.0175
+              -0.01775,
+              -0.01825
             ],
             [
-              0.0175,
-              -0.0175
+              0.01775,
+              -0.01825
             ],
             [
-              0.0175,
-              0.0175
+              0.01775,
+              0.01825
             ],
             [
-              -0.0175,
-              0.0175
+              -0.01775,
+              0.01825
             ]
           ]
         },
         "bounds": {
           "max": [
-            0.0175,
-            0.0175,
+            0.01775,
+            0.01825,
             0.0
           ],
           "min": [
-            -0.0175,
-            -0.0175,
-            -0.0014
+            -0.01775,
+            -0.01825,
+            -0.0016
           ]
         },
         "kernel_version": "0.3.0",
@@ -1107,21 +1897,21 @@
         },
         "op": "extrude",
         "part": "camera_plateau",
-        "recipe_hash": "sha256:a5d93b382e60c98f2e85b5eba712f416a6e517fb6ff28daeee91878524f8cc96",
-        "triangles": 332
+        "recipe_hash": "sha256:a9c0fafe1d6fb679a7b5b2d4efdfdcb1695b64fa03bce2961e231d32dfd6093a",
+        "triangles": 572
       },
       "id": "phone.camera_plateau",
       "material": {
-        "clearcoat": 0.9,
+        "clearcoat": 0.95,
         "clearcoat_roughness": 0.04,
         "color": [
-          0.016807,
-          0.019382,
-          0.026241,
+          0.020289,
+          0.024158,
+          0.033105,
           1.0
         ],
         "metallic": 0.0,
-        "roughness": 0.14
+        "roughness": 0.12
       },
       "parent": "phone",
       "pivot": null,
@@ -1129,13 +1919,13 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.camera_plateau"
       },
       "transform": {
         "location": [
-          -0.01325,
-          0.05125,
+          0.01525,
+          0.0538,
           0.0001
         ],
         "rotation_euler": [
@@ -1167,38 +1957,42 @@
               0.0
             ],
             [
-              0.0064,
+              0.0076,
               0.0
             ],
             [
-              0.0064,
-              0.0012
+              0.0076,
+              0.0019
             ],
             [
-              0.005,
-              0.0015
+              0.007,
+              0.0023
             ],
             [
-              0.0046,
-              0.001
+              0.0056,
+              0.0023
+            ],
+            [
+              0.0056,
+              0.0008
             ],
             [
               0.0,
-              0.001
+              0.0008
             ]
           ],
-          "segments": 32
+          "segments": 40
         },
         "bounds": {
           "max": [
-            0.0064,
-            0.0064,
+            0.0076,
+            0.0076,
             0.0
           ],
           "min": [
-            -0.0064,
-            -0.0224,
-            -0.0015
+            -0.0076,
+            -0.0252,
+            -0.0023
           ]
         },
         "kernel_version": "0.3.0",
@@ -1210,7 +2004,7 @@
             "count": 2,
             "offset": [
               0.0,
-              -0.016,
+              -0.0176,
               0.0
             ],
             "rotate_deg": [
@@ -1223,19 +2017,138 @@
           "orient": "-z"
         },
         "op": "revolve",
-        "part": "lens_rings",
-        "recipe_hash": "sha256:f26abed681c1a54e2a22ddc3fe1e397ede43bc8585a273f272efda789a4848f9",
-        "triangles": 512
+        "part": "lens_outer_pair",
+        "recipe_hash": "sha256:cea32e56ede02933067951ab6cdade26a9e0e8db00cd6dddaf9c6cbb2d6e3f44",
+        "triangles": 800
       },
-      "id": "phone.lens_rings",
+      "id": "phone.lens_outer_pair",
       "material": {
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.96,
+        "roughness": 0.18
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.lens_outer_pair"
+      },
+      "transform": {
+        "location": [
+          0.02325,
+          0.0626,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.0008
+            ],
+            [
+              0.0055,
+              0.0008
+            ],
+            [
+              0.0055,
+              0.0019
+            ],
+            [
+              0.0046,
+              0.0019
+            ],
+            [
+              0.0036,
+              0.0013
+            ],
+            [
+              0.0036,
+              0.0011
+            ],
+            [
+              0.0,
+              0.0011
+            ]
+          ],
+          "segments": 36
+        },
+        "bounds": {
+          "max": [
+            0.0055,
+            0.0055,
+            -0.0008
+          ],
+          "min": [
+            -0.0055,
+            -0.0231,
+            -0.0019
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              -0.0176,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "revolve",
+        "part": "lens_barrel_pair",
+        "recipe_hash": "sha256:0677393840a0121d7c9b1d9e820c037ef1b3f2f2855d9b700b022244b214ca70",
+        "triangles": 720
+      },
+      "id": "phone.lens_barrel_pair",
+      "material": {
+        "color": [
+          0.007499,
+          0.008568,
+          0.011612,
+          1.0
+        ],
+        "metallic": 0.85,
         "roughness": 0.22
       },
       "parent": "phone",
@@ -1244,14 +2157,752 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
-        "yaml_path": "objects.phone.parts.lens_rings"
+        "line": 21,
+        "yaml_path": "objects.phone.parts.lens_barrel_pair"
       },
       "transform": {
         "location": [
-          -0.02125,
-          0.05925,
-          -0.0012
+          0.02325,
+          0.0626,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.00115
+            ],
+            [
+              0.0035,
+              0.00115
+            ],
+            [
+              0.0035,
+              0.00145
+            ],
+            [
+              0.002,
+              0.00175
+            ],
+            [
+              0.0,
+              0.00185
+            ]
+          ],
+          "segments": 32
+        },
+        "bounds": {
+          "max": [
+            0.0035,
+            0.0035,
+            -0.00115
+          ],
+          "min": [
+            -0.0035,
+            -0.0211,
+            -0.00185
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              -0.0176,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "revolve",
+        "part": "lens_glass_pair",
+        "recipe_hash": "sha256:cb7ab114453e4aad051e110530d92404dcaf511c69a9de3ffadea76818ac85f1",
+        "triangles": 384
+      },
+      "id": "phone.lens_glass_pair",
+      "material": {
+        "clearcoat": 1.0,
+        "clearcoat_roughness": 0.01,
+        "color": [
+          0.004391,
+          0.009721,
+          0.029557,
+          1.0
+        ],
+        "metallic": 0.15,
+        "roughness": 0.02
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.lens_glass_pair"
+      },
+      "transform": {
+        "location": [
+          0.02325,
+          0.0626,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0076,
+              0.0
+            ],
+            [
+              0.0076,
+              0.0019
+            ],
+            [
+              0.007,
+              0.0023
+            ],
+            [
+              0.0056,
+              0.0023
+            ],
+            [
+              0.0056,
+              0.0008
+            ],
+            [
+              0.0,
+              0.0008
+            ]
+          ],
+          "segments": 40
+        },
+        "bounds": {
+          "max": [
+            0.0076,
+            0.0076,
+            0.0
+          ],
+          "min": [
+            -0.0076,
+            -0.0076,
+            -0.0023
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "revolve",
+        "part": "tele_outer_ring",
+        "recipe_hash": "sha256:f0d58786ff7262e058df8205d43199df7e905195db5bd84951647ce179c18711",
+        "triangles": 400
+      },
+      "id": "phone.tele_outer_ring",
+      "material": {
+        "color": [
+          0.462077,
+          0.423268,
+          0.361307,
+          1.0
+        ],
+        "metallic": 0.96,
+        "roughness": 0.18
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.tele_outer_ring"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0538,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.0008
+            ],
+            [
+              0.0055,
+              0.0008
+            ],
+            [
+              0.0055,
+              0.0019
+            ],
+            [
+              0.0046,
+              0.0019
+            ],
+            [
+              0.0036,
+              0.0013
+            ],
+            [
+              0.0036,
+              0.0011
+            ],
+            [
+              0.0,
+              0.0011
+            ]
+          ],
+          "segments": 36
+        },
+        "bounds": {
+          "max": [
+            0.0055,
+            0.0055,
+            -0.0008
+          ],
+          "min": [
+            -0.0055,
+            -0.0055,
+            -0.0019
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "revolve",
+        "part": "tele_barrel",
+        "recipe_hash": "sha256:94e2c5997982a643d9138704951eb886b8ddcd867d2eacfc12851c25c6aa30d4",
+        "triangles": 360
+      },
+      "id": "phone.tele_barrel",
+      "material": {
+        "color": [
+          0.007499,
+          0.008568,
+          0.011612,
+          1.0
+        ],
+        "metallic": 0.85,
+        "roughness": 0.22
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.tele_barrel"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0538,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0,
+              0.00115
+            ],
+            [
+              0.0035,
+              0.00115
+            ],
+            [
+              0.0035,
+              0.00145
+            ],
+            [
+              0.002,
+              0.00175
+            ],
+            [
+              0.0,
+              0.00185
+            ]
+          ],
+          "segments": 32
+        },
+        "bounds": {
+          "max": [
+            0.0035,
+            0.0035,
+            -0.00115
+          ],
+          "min": [
+            -0.0035,
+            -0.0035,
+            -0.00185
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "revolve",
+        "part": "tele_glass",
+        "recipe_hash": "sha256:2a259bfe11a06e4955133bccb8d780cc33276be6000dccdb34d37e0485120177",
+        "triangles": 192
+      },
+      "id": "phone.tele_glass",
+      "material": {
+        "clearcoat": 1.0,
+        "clearcoat_roughness": 0.01,
+        "color": [
+          0.004391,
+          0.009721,
+          0.029557,
+          1.0
+        ],
+        "metallic": 0.15,
+        "roughness": 0.02
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.tele_glass"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0538,
+          -0.0014
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0004,
+          "radius": 0.0031,
+          "segments": 28
+        },
+        "bounds": {
+          "max": [
+            0.0031,
+            0.0031,
+            0.0
+          ],
+          "min": [
+            -0.0031,
+            -0.0031,
+            -0.0004
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "cylinder",
+        "part": "flash_bezel",
+        "recipe_hash": "sha256:25697a6f1f004f361adb8a9e477762036f72bde10202db3a9bdbd9439e6fe511",
+        "triangles": 112
+      },
+      "id": "phone.flash_bezel",
+      "material": {
+        "color": [
+          0.462077,
+          0.423268,
+          0.361307,
+          1.0
+        ],
+        "metallic": 0.9,
+        "roughness": 0.25
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.flash_bezel"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0653,
+          -0.00145
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0003,
+          "radius": 0.0025,
+          "segments": 28
+        },
+        "bounds": {
+          "max": [
+            0.0025,
+            0.0025,
+            0.0
+          ],
+          "min": [
+            -0.0025,
+            -0.0025,
+            -0.0003
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "cylinder",
+        "part": "flash_led",
+        "recipe_hash": "sha256:8324eb2d14a320edd3cf53ea5d7746362c0913a773fb7b595f5e231fe40d3061",
+        "triangles": 112
+      },
+      "id": "phone.flash_led",
+      "material": {
+        "clearcoat": 0.8,
+        "color": [
+          0.896269,
+          0.768151,
+          0.514918,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.22
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.flash_led"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0653,
+          -0.00165
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0004,
+          "radius": 0.0031,
+          "segments": 28
+        },
+        "bounds": {
+          "max": [
+            0.0031,
+            0.0031,
+            0.0
+          ],
+          "min": [
+            -0.0031,
+            -0.0031,
+            -0.0004
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "cylinder",
+        "part": "lidar_scanner",
+        "recipe_hash": "sha256:25697a6f1f004f361adb8a9e477762036f72bde10202db3a9bdbd9439e6fe511",
+        "triangles": 112
+      },
+      "id": "phone.lidar_scanner",
+      "material": {
+        "clearcoat": 0.9,
+        "color": [
+          0.005605,
+          0.006512,
+          0.009134,
+          1.0
+        ],
+        "metallic": 0.2,
+        "roughness": 0.08
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.lidar_scanner"
+      },
+      "transform": {
+        "location": [
+          0.00725,
+          0.0423,
+          -0.0015
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "height": 0.0003,
+          "radius": 0.0007,
+          "segments": 16
+        },
+        "bounds": {
+          "max": [
+            0.0007,
+            0.0007,
+            0.0
+          ],
+          "min": [
+            -0.0007,
+            -0.0007,
+            -0.0003
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null,
+          "orient": "-z"
+        },
+        "op": "cylinder",
+        "part": "rear_mic",
+        "recipe_hash": "sha256:3723135f3be54f1aca0c2503f0a0ee2a101a0663cfdfc149054766e48332856e",
+        "triangles": 64
+      },
+      "id": "phone.rear_mic",
+      "material": {
+        "color": [
+          0.003347,
+          0.003677,
+          0.004777,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.7
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.rear_mic"
+      },
+      "transform": {
+        "location": [
+          0.00225,
+          0.0483,
+          -0.00148
         ],
         "rotation_euler": [
           0.0,
@@ -1277,20 +2928,100 @@
           "fillet_segments": 3,
           "radius": 0.0004,
           "size": [
-            0.001,
-            0.011,
+            0.0012,
+            0.0072,
+            0.0026
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0006,
+            0.0036,
+            0.0026
+          ],
+          "min": [
+            -0.0006,
+            -0.0036,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "action_button",
+        "recipe_hash": "sha256:6a8cbd3d00e517bbae6106eedafebd82cba7c58fcaf84878c3fdd286dec1a323",
+        "triangles": 588
+      },
+      "id": "phone.action_button",
+      "material": {
+        "color": [
+          0.462077,
+          0.423268,
+          0.361307,
+          1.0
+        ],
+        "metallic": 0.94,
+        "roughness": 0.26
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.action_button"
+      },
+      "transform": {
+        "location": [
+          -0.03605,
+          0.0385,
+          0.002825
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 3,
+          "radius": 0.0004,
+          "size": [
+            0.0012,
+            0.0112,
             0.0028
           ]
         },
         "bounds": {
           "max": [
-            0.0005,
-            0.0055,
+            0.0006,
+            0.0056,
             0.0028
           ],
           "min": [
-            -0.0005,
-            -0.0205,
+            -0.0006,
+            -0.0201,
             0.0
           ]
         },
@@ -1303,7 +3034,7 @@
             "count": 2,
             "offset": [
               0.0,
-              -0.015,
+              -0.0145,
               0.0
             ],
             "rotate_deg": [
@@ -1316,19 +3047,19 @@
         },
         "op": "rounded_box",
         "part": "volume_rocker",
-        "recipe_hash": "sha256:ab7d92ee3aa544acc5925a7a57e5ffc77ebbc583c2b889f2ac749021ec52154f",
+        "recipe_hash": "sha256:4b193fa3a586123c84b92edc5cee8c65e019e43b5ca2a0aac705e510571f99f5",
         "triangles": 1176
       },
       "id": "phone.volume_rocker",
       "material": {
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.94,
-        "roughness": 0.28
+        "roughness": 0.26
       },
       "parent": "phone",
       "pivot": null,
@@ -1336,14 +3067,14 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.volume_rocker"
       },
       "transform": {
         "location": [
-          -0.03595,
-          0.022,
-          0.0025
+          -0.03605,
+          0.0215,
+          0.002725
         ],
         "rotation_euler": [
           0.0,
@@ -1369,20 +3100,20 @@
           "fillet_segments": 3,
           "radius": 0.0004,
           "size": [
-            0.001,
-            0.0155,
+            0.0012,
+            0.0175,
             0.0028
           ]
         },
         "bounds": {
           "max": [
-            0.0005,
-            0.00775,
+            0.0006,
+            0.00875,
             0.0028
           ],
           "min": [
-            -0.0005,
-            -0.00775,
+            -0.0006,
+            -0.00875,
             0.0
           ]
         },
@@ -1396,19 +3127,19 @@
         },
         "op": "rounded_box",
         "part": "power_button",
-        "recipe_hash": "sha256:140af7f1978f25abd93ee6e88256c1876c25922e78952ef411b87d2f6f625f30",
+        "recipe_hash": "sha256:6008e85de35824deb345c22fdc20a1c7f3b0b578055650025648f0074e78d645",
         "triangles": 588
       },
       "id": "phone.power_button",
       "material": {
         "color": [
           0.462077,
-          0.434154,
-          0.381326,
+          0.423268,
+          0.361307,
           1.0
         ],
         "metallic": 0.94,
-        "roughness": 0.28
+        "roughness": 0.26
       },
       "parent": "phone",
       "pivot": null,
@@ -1416,14 +3147,95 @@
       "src": {
         "column": 3,
         "file": "showcase_phone_v2.yaml",
-        "line": 15,
+        "line": 21,
         "yaml_path": "objects.phone.parts.power_button"
       },
       "transform": {
         "location": [
-          0.03595,
-          0.018,
-          0.0025
+          0.03605,
+          0.02,
+          0.002725
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 3,
+          "radius": 0.0003,
+          "size": [
+            0.0008,
+            0.0135,
+            0.0026
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0004,
+            0.00675,
+            0.0026
+          ],
+          "min": [
+            -0.0004,
+            -0.00675,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "iphone_v2",
+        "model_version": "2.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "camera_control",
+        "recipe_hash": "sha256:5cab110846882f788a2b81be34666f686bcae4cae93952311934c25216e9f344",
+        "triangles": 588
+      },
+      "id": "phone.camera_control",
+      "material": {
+        "clearcoat": 0.9,
+        "color": [
+          0.049707,
+          0.046665,
+          0.040915,
+          1.0
+        ],
+        "metallic": 0.3,
+        "roughness": 0.12
+      },
+      "parent": "phone",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "showcase_phone_v2.yaml",
+        "line": 21,
+        "yaml_path": "objects.phone.parts.camera_control"
+      },
+      "transform": {
+        "location": [
+          0.03585,
+          -0.028,
+          0.002825
         ],
         "rotation_euler": [
           0.0,
@@ -1464,9 +3276,85 @@
   "seed": 1,
   "source": {
     "entry": "showcase_phone_v2.yaml",
-    "sha256": "af7219141e8878b179c232c7248a457ad242b9e584dd0070f8539606b38de4ae"
+    "sha256": "b98b26e861007587d82884bed127829645cf1046b5f388e9bf8cb0972e999d32"
   },
-  "tracks": [],
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "showcase_phone_v2.yaml",
+        "line": 26,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.x",
+        "object": "phone"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 3.141593
+        },
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 3.141593
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "showcase_phone_v2.yaml",
+        "line": 26,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.y",
+        "object": "phone"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.0
+        },
+        {
+          "easing": "linear",
+          "frame": 48,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "showcase_phone_v2.yaml",
+        "line": 26,
+        "yaml_path": "story[0]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "phone"
+      }
+    }
+  ],
   "video": {
     "fps": 24,
     "frame_end": 48,
