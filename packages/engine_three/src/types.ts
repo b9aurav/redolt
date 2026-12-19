@@ -1,6 +1,7 @@
 export type RotationOrder = "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX";
 export type EasingName = "linear" | "ease_in" | "ease_out" | "ease_in_out" | "step";
 export type PrimitiveShape = "box" | "sphere" | "cylinder" | "cone";
+export type DecalFacing = "+z" | "-z" | "+x" | "-x" | "+y" | "-y";
 
 export interface TransformIR {
   location: [number, number, number];
@@ -42,6 +43,15 @@ export interface AssetGeometryIR {
   material_overrides?: Record<string, MaterialIR> | null;
 }
 
+export interface DecalGeometryIR {
+  kind: "decal";
+  asset_id: string;
+  size: [number, number];
+  facing: DecalFacing;
+  emission_strength: number;
+  roughness: number;
+}
+
 export interface CameraGeometryIR {
   kind: "camera";
   lens_mm: number;
@@ -55,6 +65,7 @@ export type GeometryIR =
   | PrimitiveGeometryIR
   | MeshRecipeGeometryIR
   | AssetGeometryIR
+  | DecalGeometryIR
   | CameraGeometryIR;
 
 export interface ObjectNodeIR {

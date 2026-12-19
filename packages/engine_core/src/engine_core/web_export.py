@@ -213,7 +213,7 @@ def export_web_bundle(
     for node in ir_dict.get("objects", []):
         geom = node.get("geometry") or {}
         kind = geom.get("kind")
-        if kind == "asset":
+        if kind in ("asset", "decal"):
             aid = str(geom.get("asset_id") or "")
             asset_entry = assets_by_id.get(aid)
             if asset_entry is None or aid in copied_asset_ids:
@@ -228,11 +228,12 @@ def export_web_bundle(
                 column=int(src.get("column", 1)),
                 yaml_path=str(src.get("yaml_path", node.get("id", "<node>"))),
             )
-            if ext not in (".glb", ".gltf"):
+            allowed_exts = (".glb", ".gltf") if kind == "asset" else (".png", ".jpg", ".jpeg")
+            if ext not in allowed_exts:
                 diags.append(
                     Stage1Diagnostic(
                         "E_UNSUPPORTED_BY_TARGET",
-                        f"Target '{target}' only supports .glb/.gltf assets, got '{rel_path}'",
+                        f"Target '{target}' only supports {'/'.join(allowed_exts)} {kind}s, got '{rel_path}'",
                         loc,
                     )
                 )

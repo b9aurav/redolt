@@ -11,13 +11,15 @@
     "mesh_recipe",
     "light_area",
     "shading_bevel",
-    "shape_keys"
+    "shape_keys",
+    "decal"
   ],
   "geometry_kinds": [
     "group",
     "primitive",
     "mesh_recipe",
     "asset",
+    "decal",
     "camera"
   ],
   "primitive_shapes": [

@@ -7,7 +7,7 @@ import {
   reverseRotationOrder,
 } from "./math.js";
 import { createPrimitiveGeometry } from "./primitives.js";
-import type { MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
+import type { DecalFacing, MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
 
 interface NodeBaseState {
   location: [number, number, number];
@@ -109,10 +109,33 @@ export function resolveActiveCameraId(ir: SceneIR, frame: number): string | null
   return chosen;
 }
 
+const DECAL_FACING_BASIS: Record<
+  DecalFacing,
+  (hw: number, hh: number, lift: number) => number[]
+> = {
+  "+z": (hw, hh, l) => [-hw, -hh, l, hw, -hh, l, hw, hh, l, -hw, hh, l],
+  "-z": (hw, hh, l) => [-hw, hh, -l, hw, hh, -l, hw, -hh, -l, -hw, -hh, -l],
+  "-y": (hw, hh, l) => [-hw, -l, -hh, hw, -l, -hh, hw, -l, hh, -hw, -l, hh],
+  "+y": (hw, hh, l) => [hw, l, -hh, -hw, l, -hh, -hw, l, hh, hw, l, hh],
+  "+x": (hw, hh, l) => [l, -hw, -hh, l, hw, -hh, l, hw, hh, l, -hw, hh],
+  "-x": (hw, hh, l) => [-l, hw, -hh, -l, -hw, -hh, -l, -hw, hh, -l, hw, hh],
+};
+
+function createDecalGeometry(w: number, h: number, facing: DecalFacing): THREE.BufferGeometry {
+  const vertsFn = DECAL_FACING_BASIS[facing] ?? DECAL_FACING_BASIS["+z"];
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertsFn(w / 2, h / 2, 0.00005)), 3));
+  geom.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geom.setIndex([0, 1, 2, 0, 2, 3]);
+  geom.computeVertexNormals();
+  return geom;
+}
+
 export function buildSceneFromIR(
   ir: SceneIR,
   meshesByHash: Map<string, ArrayBuffer>,
   gltfByAssetId?: Map<string, THREE.Object3D>,
+  textureByAssetId?: Map<string, THREE.Texture>,
 ): BuiltScene {
   const scene = new THREE.Scene();
   const worldRoot = new THREE.Group();
@@ -208,6 +231,27 @@ export function buildSceneFromIR(
         assetGroup.add(comp);
       }
       obj = assetGroup;
+    } else if (g.kind === "decal") {
+      const geom = createDecalGeometry(g.size[0], g.size[1], g.facing ?? "+z");
+      const tex = textureByAssetId?.get(g.asset_id) ?? null;
+      const matParams: THREE.MeshStandardMaterialParameters = {
+        map: tex,
+        transparent: true,
+        roughness: g.roughness ?? 0.5,
+        metalness: 0.0,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      };
+      if (g.emission_strength > 0) {
+        matParams.emissive = new THREE.Color(1, 1, 1);
+        matParams.emissiveMap = tex;
+        matParams.emissiveIntensity = g.emission_strength;
+      }
+      const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial(matParams));
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      obj = mesh;
     } else if (g.kind === "camera") {
       const fovDeg = horizontalToVerticalFovDeg(g.lens_mm, g.sensor_width_mm, aspect);
       const near = g.clip_start_m ?? 0.05;

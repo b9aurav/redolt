@@ -66,13 +66,18 @@ async function loadBundle(): Promise<void> {
 
   const meshesByHash = new Map<string, ArrayBuffer>();
   const gltfByAssetKey = new Map<string, THREE.Object3D>();
+  const textureByAssetKey = new Map<string, THREE.Texture>();
   const gltfLoader = new GLTFLoader();
+  const textureLoader = new THREE.TextureLoader();
 
   function emshFilename(recipeHash: string): string {
     return `${recipeHash.replace(/[:/\\]/g, "_")}.emsh`;
   }
 
-  async function syncSceneAssets(nextIr: SceneIR, forceHashes: Set<string>): Promise<Map<string, THREE.Object3D>> {
+  async function syncSceneAssets(
+    nextIr: SceneIR,
+    forceHashes: Set<string>,
+  ): Promise<{ gltfs: Map<string, THREE.Object3D>; textures: Map<string, THREE.Texture> }> {
     const neededHashes = new Set<string>();
     for (const node of nextIr.objects) {
       if (node.geometry.kind === "mesh_recipe" && node.geometry.recipe_hash) {
@@ -93,11 +98,12 @@ async function loadBundle(): Promise<void> {
     );
 
     const gltfs = new Map<string, THREE.Object3D>();
+    const textures = new Map<string, THREE.Texture>();
     if (nextIr.assets && nextIr.assets.length > 0) {
       await Promise.all(
         nextIr.assets.map(async (asset) => {
+          const key = `${asset.id}:${asset.sha256}`;
           if (/\.(glb|gltf)$/i.test(asset.path)) {
-            const key = `${asset.id}:${asset.sha256}`;
             let loaded = gltfByAssetKey.get(key);
             if (!loaded) {
               const gltf = await gltfLoader.loadAsync(`./${asset.path}?t=${Date.now()}`);
@@ -105,16 +111,24 @@ async function loadBundle(): Promise<void> {
               gltfByAssetKey.set(key, loaded);
             }
             gltfs.set(asset.id, loaded);
+          } else if (/\.(png|jpe?g)$/i.test(asset.path)) {
+            let tex = textureByAssetKey.get(key);
+            if (!tex) {
+              tex = await textureLoader.loadAsync(`./${asset.path}?t=${Date.now()}`);
+              tex.colorSpace = THREE.SRGBColorSpace;
+              textureByAssetKey.set(key, tex);
+            }
+            textures.set(asset.id, tex);
           }
         }),
       );
     }
-    return gltfs;
+    return { gltfs, textures };
   }
 
   let ir = await fetchJsonNoCache<SceneIR>("./scene_ir.json");
-  let gltfs = await syncSceneAssets(ir, new Set());
-  let built: BuiltScene = buildSceneFromIR(ir, meshesByHash, gltfs);
+  let sceneAssets = await syncSceneAssets(ir, new Set());
+  let built: BuiltScene = buildSceneFromIR(ir, meshesByHash, sceneAssets.gltfs, sceneAssets.textures);
 
   let fStart = ir.video.frame_start;
   let fEnd = ir.video.frame_end;
@@ -230,11 +244,11 @@ async function loadBundle(): Promise<void> {
   async function hotReload(changedHashes: string[], resetView = false): Promise<void> {
     const prevFrame = currentFrame;
     const nextIr = await fetchJsonNoCache<SceneIR>("./scene_ir.json");
-    const nextGltfs = await syncSceneAssets(nextIr, new Set(changedHashes));
-    const nextBuilt = buildSceneFromIR(nextIr, meshesByHash, nextGltfs);
+    const nextAssets = await syncSceneAssets(nextIr, new Set(changedHashes));
+    const nextBuilt = buildSceneFromIR(nextIr, meshesByHash, nextAssets.gltfs, nextAssets.textures);
 
     ir = nextIr;
-    gltfs = nextGltfs;
+    sceneAssets = nextAssets;
     built = nextBuilt;
     fStart = ir.video.frame_start;
     fEnd = ir.video.frame_end;
