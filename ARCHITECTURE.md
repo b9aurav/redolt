@@ -44,7 +44,7 @@ video.yaml -> [Stage 1: engine-core] -> scene_ir.json -> [Stage 2: engine-blende
 | Third-party packages | Yes (Pydantic, ruamel.yaml, ...) | **No. Standard library + `bpy` only** |
 | Input | YAML/JSON config, asset-info sidecars | `scene_ir.json` only |
 | Output | `scene_ir.json` | Frames and/or video |
-| License | TBD (see `OPEN_QUESTIONS.md`) | GPL-3.0-or-later |
+| License | MIT | GPL-3.0-or-later |
 
 Boundary rules:
 - The stages communicate **only** through files and CLI subprocess calls. Neither imports the other's code.

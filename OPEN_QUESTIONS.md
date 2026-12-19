@@ -4,7 +4,7 @@ Items listed in `ARCHITECTURE.md` section 17 that remain undecided and require o
 
 ## Product, Legal & Scope Decisions
 - **Project name:** Currently using placeholder `ENGINE` in `packages/engine_ir/src/engine_ir/branding.json`.
-- **License of Stage 1 (`engine_core`) and `engine_ir`:** Undecided (Stage 2 `engine_blender` is `GPL-3.0-or-later`).
+- **License of Stage 1 (`engine_core`), `engine_ir`, `engine_geometry`, and `engine_three`:** Decided — `MIT` (`engine_blender` is `GPL-3.0-or-later`; see `LICENSE`).
 - **Supported Blender version range:** Minimum and maximum supported Blender versions for Stage 2 executor compatibility.
 - **Plugin manifest format:** Reserved for post-v1 extensibility.
 - **Audio:** Reserved (`audio: []` in v1); track schema and sync rules undecided.
