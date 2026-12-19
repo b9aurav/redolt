@@ -210,6 +210,24 @@ async function loadBundle(): Promise<void> {
     syncUi();
   }
 
+  function resolveOrbitTarget(cam: THREE.PerspectiveCamera): THREE.Vector3 {
+    const camId = manualCamId ?? built.activeCameraId;
+    const trackTargetId = built.trackToByCamId.get(camId);
+    const trackedObj = trackTargetId ? built.objectsById.get(trackTargetId) : undefined;
+    if (trackedObj) {
+      const pos = new THREE.Vector3();
+      trackedObj.getWorldPosition(pos);
+      return pos;
+    }
+    if (ir.camera?.look_at) {
+      const t = new THREE.Vector3(...ir.camera.look_at);
+      built.worldRoot.localToWorld(t);
+      return t;
+    }
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    return cam.position.clone().addScaledVector(fwd, 2.5);
+  }
+
   function enterOrbitFromShot(): void {
     if (orbitMode) return;
     const srcCam = getRenderCamera();
@@ -220,8 +238,7 @@ async function loadBundle(): Promise<void> {
     orbitCam.far = srcCam.far;
     orbitCam.aspect = srcCam.aspect;
     orbitCam.updateProjectionMatrix();
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(orbitCam.quaternion);
-    controls.target.copy(orbitCam.position).addScaledVector(fwd, 2.5);
+    controls.target.copy(resolveOrbitTarget(srcCam));
     orbitMode = true;
     controls.enabled = true;
     controls.update();
@@ -539,6 +556,14 @@ async function loadBundle(): Promise<void> {
       enterOrbitFromShot();
     }
   });
+
+  const enableOrbitOnInteract = (): void => {
+    if (!orbitMode) {
+      enterOrbitFromShot();
+    }
+  };
+  renderer.domElement.addEventListener("pointerdown", enableOrbitOnInteract, { capture: true });
+  renderer.domElement.addEventListener("wheel", enableOrbitOnInteract, { capture: true, passive: true });
 
   camSelect.addEventListener("change", () => {
     manualCamId = camSelect.value;
