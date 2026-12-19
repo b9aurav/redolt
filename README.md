@@ -1,4 +1,4 @@
-# ENGINE
+# Redolt
 
 Config-driven 3D animation compiler and headless Blender executor.
 
@@ -6,12 +6,12 @@ Config-driven 3D animation compiler and headless Blender executor.
 
 ```bash
 pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core
-engine check examples/ball_bounce.yaml
-engine compile examples/ball_bounce.yaml
+redolt check examples/ball_bounce.yaml
+redolt compile examples/ball_bounce.yaml
 
 # Optional: interactive Three.js preview + split YAML editor
 cd packages/engine_three && npm install && npm run build && cd ../..
-engine export-web examples --approx --watch
+redolt export-web examples --approx --watch
 ```
 
 ## License

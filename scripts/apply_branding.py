@@ -54,7 +54,8 @@ def compute_expected_files(repo_root: str, brand: dict) -> dict[str, str]:
     with open(core_toml, "r", encoding="utf-8") as f:
         s = f.read()
     s = re.sub(r'(?m)^name = "[^"]+"', f'name = "{dist}-core"', s, count=1)
-    s = re.sub(r'(?m)^    "[^"]+-ir>=0\.1\.0",', f'    "{dist}-ir>=0.1.0",', s, count=1)
+    s = re.sub(r'(?m)^    "[^"]+-ir([^"]*)",', rf'    "{dist}-ir\1",', s, count=1)
+    s = re.sub(r'(?m)^    "[^"]+-geometry([^"]*)",', rf'    "{dist}-geometry\1",', s, count=1)
     s = re.sub(
         r'(?ms)(\[project\.scripts\]\n)[^\n]+ = "engine_core\.cli:main"',
         rf'\1{cli} = "engine_core.cli:main"',
@@ -69,6 +70,13 @@ def compute_expected_files(repo_root: str, brand: dict) -> dict[str, str]:
     s = re.sub(r'(?m)^name = "[^"]+"', f'name = "{dist}-blender"', s, count=1)
     expected[bl_toml] = s
 
+    geom_toml = os.path.join(repo_root, "packages", "engine_geometry", "pyproject.toml")
+    if os.path.isfile(geom_toml):
+        with open(geom_toml, "r", encoding="utf-8") as f:
+            s = f.read()
+        s = re.sub(r'(?m)^name = "[^"]+"', f'name = "{dist}-geometry"', s, count=1)
+        expected[geom_toml] = s
+
     tpl_dir = os.path.join(repo_root, "docs", "templates")
     for fn in sorted(os.listdir(tpl_dir)):
         if not fn.endswith(".md"):
@@ -82,9 +90,11 @@ def compute_expected_files(repo_root: str, brand: dict) -> dict[str, str]:
 
     ci_path = os.path.join(repo_root, ".github", "workflows", "ci.yml")
     if os.path.isfile(ci_path):
+        env_prefix = str(brand["env_prefix"])
         with open(ci_path, "r", encoding="utf-8") as f:
             ci_s = f.read()
         ci_s = re.sub(r"(?m)^name: .+$", f"name: {name} CI", ci_s, count=1)
+        ci_s = re.sub(r"\b[A-Z0-9_]+_BLENDER_BIN\b", f"{env_prefix}_BLENDER_BIN", ci_s)
         expected[ci_path] = ci_s
 
     return expected

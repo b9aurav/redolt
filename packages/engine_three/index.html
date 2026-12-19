@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Interactive Web Preview</title>
+    <title>redolt — Interactive Preview</title>
     <style>
       * {
         box-sizing: border-box;
@@ -126,6 +126,11 @@
         max-width: calc(100% - 24px);
         flex-wrap: wrap;
       }
+      #brand {
+        font-weight: 600;
+        color: #f4f7fb;
+        letter-spacing: 0.02em;
+      }
       #hud-timeline {
         left: 12px;
         right: 12px;
@@ -195,6 +200,7 @@
       <main id="viewport-pane">
         <div id="viewport"></div>
         <div id="hud-top" class="hud">
+          <span id="brand">redolt</span>
           <span id="status">Loading preview...</span>
           <select id="file-select" aria-label="YAML file"></select>
           <button id="editor-toggle-btn" type="button">Editor</button>

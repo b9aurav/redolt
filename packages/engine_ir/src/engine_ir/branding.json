@@ -1,10 +1,10 @@
 {
-  "name": "ENGINE",
-  "slug": "engine",
-  "cli_command": "engine",
-  "dist_prefix": "engine",
-  "env_prefix": "ENGINE",
+  "name": "Redolt",
+  "slug": "redolt",
+  "cli_command": "redolt",
+  "dist_prefix": "redolt",
+  "env_prefix": "REDOLT",
   "tagline": "Config-driven animation",
   "domain": null,
-  "repo_url": null
+  "repo_url": "https://github.com/b9aurav/redolt"
 }

@@ -3,14 +3,14 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "engine-core"
+name = "redolt-core"
 version = "0.1.0"
 description = "Config-driven animation — Stage 1 compiler and CLI"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 dependencies = [
-    "engine-ir",
-    "engine-geometry",
+    "redolt-ir",
+    "redolt-geometry",
     "pydantic>=2.0",
     "ruamel.yaml>=0.18",
 ]
@@ -21,7 +21,7 @@ sheet = [
 ]
 
 [project.scripts]
-engine = "engine_core.cli:main"
+redolt = "engine_core.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

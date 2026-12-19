@@ -1,4 +1,4 @@
-# ENGINE — Parametric Model Files (`*.model.yaml`)
+# Redolt — Parametric Model Files (`*.model.yaml`)
 
 Model files let you describe closed, manifold hard-surface and mechanical shapes with typed parameters instead of raw vertices.
 
@@ -282,7 +282,7 @@ A first attempt usually gives straight branches that fan out from one point and 
   ```yaml
   scene: {floor: {color: "#1e222a"}, background: "#141820", light: studio_soft}
   ```
-- **Box camera framing (`camera.fit: box` + optional `camera.fill`):** fits all 8 corners of the `look_at` bounding box to the frame (`close: 0.85`, `medium: 0.65`, `wide: 0.40`, or explicit `fill` in `0.2..0.95`) instead of the circumscribing sphere, which prevents wide/flat plinths from looking too small. Inspect distance `d` and achieved fill per axis with `engine check scene.yaml --json`.
+- **Box camera framing (`camera.fit: box` + optional `camera.fill`):** fits all 8 corners of the `look_at` bounding box to the frame (`close: 0.85`, `medium: 0.65`, `wide: 0.40`, or explicit `fill` in `0.2..0.95`) instead of the circumscribing sphere, which prevents wide/flat plinths from looking too small. Inspect distance `d` and achieved fill per axis with `redolt check scene.yaml --json`.
   ```yaml
   camera: {view: three_quarter, shot: medium, fit: box, fill: 0.72, look_at: plinth}
   ```
@@ -375,9 +375,9 @@ A `scale` on a `use` object that multiplies every length in the recipe (position
 - [ ] `array.rotate_deg` may be omitted when copies are not rotated.
 - [ ] `mirror` across the part origin gives the expected symmetric pair for an off-centre `extrude`.
 - [ ] A custom anchor from `anchors` works as `pivot` in a scene `controls` entry.
-- [ ] `W_SUBPIXEL_FEATURE` appears for sub-pixel parts in `engine check --json`.
+- [ ] `W_SUBPIXEL_FEATURE` appears for sub-pixel parts in `redolt check --json`.
 
 Verify any model or scene before rendering with:
 ```bash
-engine check scene.yaml --verify-geometry --json
+redolt check scene.yaml --verify-geometry --json
 ```
