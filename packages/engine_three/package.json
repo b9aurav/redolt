@@ -2,6 +2,7 @@
   "name": "engine-three",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Interactive Three.js preview player for scene_ir.json",
   "scripts": {
