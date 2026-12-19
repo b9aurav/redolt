@@ -516,3 +516,62 @@ console.log("PARITY_JSON " + JSON.stringify({{
     )
     assert vendor_res["hasTextureLoader"] is True
     assert vendor_res["hasNoToneMapping"] is True
+
+
+@requires_blender
+@requires_node
+@requires_engine_three_build
+def test_t1_parity_bend_deform_against_blender(tmp_path: Path) -> None:
+    compiled = compile_file(REPO_ROOT / "tests" / "fixtures" / "stem_bend.yaml", target="threejs")
+    ir_file = tmp_path / "stem_bend.ir.json"
+    ir_file.write_text(compiled.ir_json, encoding="utf-8")
+
+    bl_data = _run_blender_json(
+        f"""
+import bpy
+from engine_blender.build.scene_setup import build_scene_from_ir
+from engine_blender.build.primitives import ir_frame_to_blender
+ir = json.load(open({str(ir_file)!r}, encoding="utf-8"))
+built = build_scene_from_ir(ir)
+scene = built["scene"]
+stem = built["objects"]["plant.stem"]
+out = {{}}
+for f in (0, 18, 36):
+    scene.frame_set(ir_frame_to_blender(f))
+    bpy.context.view_layer.update()
+    ev = stem.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    ys = [v.co.y for v in ev.vertices]
+    zs = [v.co.z for v in ev.vertices]
+    out[str(f)] = {{"y_min": min(ys), "y_max": max(ys), "z_min": min(zs), "z_max": max(zs)}}
+print("PARITY_JSON " + json.dumps(out))
+"""
+    )
+
+    js_data = _run_node_json(
+        f"""
+import fs from "node:fs";
+import {{ buildSceneFromIR, evaluateSceneAtFrame }} from {ENGINE_THREE_BUILD.joinpath("scene.js").as_uri()!r};
+const ir = JSON.parse(fs.readFileSync({str(ir_file)!r}, "utf8"));
+const built = buildSceneFromIR(ir, new Map());
+const stem = built.objectsById.get("plant.stem");
+const out = {{}};
+for (const f of [0, 18, 36]) {{
+  evaluateSceneAtFrame(built, ir, f);
+  const pos = stem.geometry.getAttribute("position");
+  let yMin = Infinity, yMax = -Infinity, zMin = Infinity, zMax = -Infinity;
+  for (let i = 0; i < pos.count; i++) {{
+    const y = pos.getY(i), z = pos.getZ(i);
+    if (y < yMin) yMin = y;
+    if (y > yMax) yMax = y;
+    if (z < zMin) zMin = z;
+    if (z > zMax) zMax = z;
+  }}
+  out[String(f)] = {{ y_min: yMin, y_max: yMax, z_min: zMin, z_max: zMax }};
+}}
+console.log("PARITY_JSON " + JSON.stringify(out));
+"""
+    )
+
+    for f in ("0", "18", "36"):
+        for k in ("y_min", "y_max", "z_min", "z_max"):
+            assert js_data[f][k] == pytest.approx(bl_data[f][k], abs=5e-3)
