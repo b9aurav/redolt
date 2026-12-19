@@ -171,9 +171,9 @@ story:
   - {object: lantern_float_2, from: start, to: end,     time: 0.5-11.5s}
 
 scene:
-  floor: {color: "#1B2631"}
+  floor: {color: "white"}
   background: "#AED6F1"
-  light: sunset
+  light: studio
   sky: {type: nishita, sun_elevation: 12, sun_rotation: 35, air: 1.2, dust: 1.4}
   color_management: {view_transform: AgX, look: "None", exposure: 0.0}
 
