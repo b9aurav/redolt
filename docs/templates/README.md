@@ -4,14 +4,14 @@
 
 https://github.com/user-attachments/assets/78da837b-ae2d-49fb-8531-a9072aa2e158
 
-{{NAME}} compiles declarative YAML scene files into deterministic 3D scenes—giving you a fast, split-screen browser editor for iterating on geometry, PBR materials, lighting, and camera shots, and headless Blender 5.x execution for final studio renders.
+{{NAME}} compiles declarative YAML scene files into deterministic 3D scenes, giving you a fast, split-screen browser editor for iterating on geometry, PBR materials, lighting, and camera shots, and headless Blender 5.x execution for final studio renders.
 
 ## Highlights
 
-- **Parametric YAML scenes** — Define reusable `params`, hard-surface geometry, PBR materials, lighting presets, and multi-shot camera timelines in plain, Git-diffable text.
-- **Live browser preview** — Split-screen YAML editor + Three.js viewport with hot-reload and inline schema validation hints as you type.
-- **Reproducible Blender renders** — Render the exact same scene headlessly through Blender 5.x without manual GUI clicks.
-- **Clean MIT / GPL boundary** — Core compiler, geometry kernel, and web preview are MIT-licensed with zero `bpy` imports.
+- **Parametric YAML scenes:** Define reusable `params`, hard-surface geometry, PBR materials, lighting presets, and multi-shot camera timelines in plain, Git-diffable text.
+- **Live browser preview:** Split-screen YAML editor + Three.js viewport with hot-reload and inline schema validation hints as you type.
+- **Reproducible Blender renders:** Render the exact same scene headlessly through Blender 5.x without manual GUI clicks.
+- **Clean MIT / GPL boundary:** Core compiler, geometry kernel, and web preview are MIT-licensed with zero `bpy` imports.
 
 ## Example
 
@@ -43,8 +43,8 @@ camera:
 ## Requirements
 
 - **Python 3.11+** (for the YAML compiler and CLI)
-- **Node.js 20+** (optional — only needed to build the interactive Three.js preview)
-- **Blender 5.x** (optional — tested on 5.2 and 5.3; Blender 4.x and earlier are not supported. Install separately; only needed for final headless renders)
+- **Node.js 20+** (optional: only needed to build the interactive Three.js preview)
+- **Blender 5.x** (optional: tested on 5.2 and 5.3; Blender 4.x and earlier are not supported. Install separately; only needed for final headless renders)
 
 ## Quick Start
 
