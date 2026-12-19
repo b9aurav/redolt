@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e packages/engine_ir -e packages/engine_core pytest
+      - run: pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core pytest
       - name: Verify Stage 1 has no bpy imports
         run: '! grep -rnE "^[[:space:]]*(import|from)[[:space:]]+bpy(\b|\.)" packages/engine_ir packages/engine_core'
       - name: Verify no hard-coded brand name in Python packages
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e packages/engine_ir -e packages/engine_core pytest
+      - run: pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core pytest
       - name: Install Linux headless Blender runtime libraries
         run: |
           sudo apt-get update
