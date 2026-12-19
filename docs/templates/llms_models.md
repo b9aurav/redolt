@@ -2,7 +2,7 @@
 
 Model files let you describe closed, manifold hard-surface and mechanical shapes with typed parameters instead of raw vertices.
 
-> Sections 1 to 9 describe what the engine accepts. Sections 10 and 11 are authoring & scene look-dev advice that works today (including v0.9 framing, part/anchor DoF, and `studio_soft` lighting). **Section 12 lists future planned features that do not exist yet: do not use them.** Section 13 is a checklist for maintainers.
+> Sections 1 to 9 describe what the engine accepts. Sections 10 and 11 are authoring & scene look-dev advice that works today (including v0.9 framing, part/anchor DoF, `studio_soft` lighting, and `export-web`). **Section 12 lists future planned features that do not exist yet: do not use them.** Section 13 shows verification commands.
 
 ## 1. Quoting Rule (YAML 1.2)
 
@@ -24,9 +24,10 @@ Model files let you describe closed, manifold hard-surface and mechanical shapes
 | Limit | Value |
 |---|---|
 | Expression length / nesting depth | 256 chars / 16 levels |
-| `segments` | 3 to 128 |
+| `segments` | 3 to 128 (`tube`: 3 to 64; `tube.path_segments`: 1 to 32) |
 | `fillet_segments` | 1 to 16 |
 | `array.count` | 1 to 256 |
+| `extrude.holes` | max 64 |
 | Profile points / hole points | max 256 each |
 | Pockets per `extrude` | max 64 |
 | `tube` path points | max 64 |
@@ -45,27 +46,28 @@ Fixed order per part: **base `op`** -> optional **`orient`** / **`rotate_deg`** 
 - `cylinder`: `radius`, `height`, `segments`, optional `cap_bevel: {width, segments}`
 - `cone`: `radius`, optional `top_radius`, `height`, `segments`, optional `cap_bevel`
 - `revolve`: `profile: [[r, z], ...]` (first and last `r == 0`, all `z >= 0`), `segments`, optional `fillet`, `fillet_segments`
-- `extrude`: `profile: [[x, y], ...]`, optional `holes`, `depth`, optional `fillet`, `fillet_segments`, optional `scale_end`, optional `cap_bevel: {width, segments}` (convex profiles only), optional `pockets` (`[{profile, depth, fillet?, fillet_segments?}]`)
-- `tube`: `path: [[x, y, z], ...]`, `radius` or `radii: [...]`, `segments`, `path_segments`, `cap: flat|round|open`
-- `loft`: `sections: [{z, profile: [[x, y], ...]}, ...]` (strictly increasing `z`, consistent winding, no holes), `cap: true|false`, optional `fillet`, `fillet_segments`
-- `sdf`: `shapes` (`sphere`, `ellipsoid`, `capsule`, `rounded_box` with `pos`, optional `rotate_deg`), optional `subtract` shapes, `blend` (>= 0), `grid` (default 32, max 96). Pair low `grid` with `crease_deg: 0` for faceted sculpted forms.
-- `decal`: `image: <png>`, `size: [w, h]`, `facing: +z|-z|+x|-x|+y|-y` (or `orient` + `roll_deg`), `emission_strength`, `roughness`
+- `extrude`: `profile: [[x, y], ...]`, optional `holes`, `depth`, optional `fillet`, `fillet_segments`, optional `scale_end`, optional `cap_bevel: {width, segments}` (convex profiles only), optional `pockets` (`[{profile, depth, side?: top|bottom, fillet?, fillet_segments?}]`)
+- `tube`: `path: [[x, y, z], ...]`, `radius` or `radii: [...]`, `segments` (3–64), `path_segments` (1–32), `cap: flat|round`
+- `loft`: `sections: [{z, profile: [[x, y], ...]}, ...]` (strictly increasing `z`, consistent winding, no holes), optional `twist_deg`
+- `sdf`: `shapes` (`sphere`, `ellipsoid`, `capsule`, `rounded_box` with `pos`, optional `rotate_deg`, optional `op`), optional `subtract` shapes, `blend` (>= 0), `grid` (default 32, max 96). Pair low `grid` with `crease_deg: 0` for faceted sculpted forms.
+- `decal`: `image: <png>`, `size: [w, h]`, `facing: +z|-z|+x|-x|+y|-y` (or `orient`), `emission_strength`, `roughness` (`roll_deg` is not allowed on decals)
 - `orient`: `+x|-x|+y|-y|+z|-z` (plus optional `roll_deg: 0|90|180|270`) points local `+z` along the named axis
 - `rotate_deg`: `[rx, ry, rz]` Euler rotation baked after `orient`
 - `mirror`: `{axis: x|y|z, merge: true|false}`
-- `array`: `{count, offset: [dx, dy, dz], rotate_deg: [rx, ry, rz]}`
+- `array`: `{count, offset?: [dx, dy, dz], rotate_deg?: [rx, ry, rz]}`
 
 ### Stage 2 Boolean Difference (`cut`)
 When `pockets` and `orient` are insufficient, subtract cutter parts using Blender's exact solver:
 ```yaml
 cut: {from: body, with: [bore, slot]}
 ```
-Cutter parts listed in `with` are validated in Stage 1, subtracted in Stage 2 (`boolean` feature), and not rendered directly.
+Cutter parts listed in `with` are validated in Stage 1, subtracted in Stage 2 (`boolean` feature), and not rendered directly. Note: `cut` (`boolean`) is supported in Blender renders only and is not supported by `{{CLI}} export-web` (`threejs` target).
 
 ### PBR Materials v2 & Asset Controls
 - Extra material fields: `roughness_variation`, `anisotropy`, `anisotropy_rotation`, `clearcoat`, `clearcoat_roughness`, `sheen`, `subsurface`, `bump: {strength, scale, seed}`.
 - Extended presets: `anodized_aluminum`, `brushed_titanium`, `brushed_metal`, `matte_stone`, `clay`, `painted_metal`, `glass`, `glow`, `rubber`, `water`.
 - Assets with sidecar `shape_keys` / `materials` accept `shape: {key: value}`, `material_override: {slot: ...}`, and `shape_key.<name>` animation tracks.
+- For `{{CLI}} export-web` (`threejs` target), `material_pbr` (`color`, `roughness`, `metallic`, `emission`, `transmission`, `ior`) renders natively; `roughness_variation` (`material_noise`) and PBR2 fields (`anisotropy`, `clearcoat`, `sheen`, `subsurface`, `bump`) require passing `--approx`.
 
 Recipe parts never take node-level `bevel` or `smooth`. Objects using `use:` never take `size` or `scale`.
 
@@ -191,9 +193,9 @@ cut: {from: pod, with: [bore]}
 These patterns shorten files and make scenes look better without any engine change.
 
 ### 10.1 Keep files short
-- **Omit values that equal the default.** `metallic` defaults to `0.0` (and `roughness` to `0.5`); do not write `metallic: 0.0` on every part. A 24-part model that repeats it on every part carries 24 lines of noise.
-- **Name a preset instead of spelling a look.** `material: clay` gives a consistent roughness, bump and variation in one line. Presets: see section 4.
-- **Keep hand-set seeds to the cases where you need a different pattern.** Do not number seeds by habit.
+- **Omit values that equal the default.** `metallic` defaults to `0.0` and `roughness` defaults to `0.5` (`data/constants.json`); do not write `metallic: 0.0` on every part. In `array`, `rotate_deg` may be omitted when copies are only translated (`offset`).
+- **Name a preset instead of spelling a look.** `material: clay` gives a consistent roughness, bump, and variation in one line. To override a single field on a preset, write `material: {material: clay, color: "#9C523B"}` inside a model part (or sibling `material: clay` and `color: "#9C523B"` keys on a scene part). Presets: see section 4.
+- **Omit `seed` unless you need a custom pattern.** When `bump.seed` or `roughness_variation.seed` is omitted, Stage 1 derives a deterministic seed from `<video.seed>:<node_id>`.
 - **Share one definition for repeated copies.** Use `array` (below) instead of copy-pasting parts.
 
 ### 10.2 Symmetric pairs
@@ -296,6 +298,7 @@ A first attempt usually gives straight branches that fan out from one point and 
     dof: {focus_on: owl_fig.eyes_pupil, fstop: 2.2}
   ```
 - **Controls belong in the scene today.** Put `controls` and `states` in the scene file; they are not allowed inside a model file yet (section 12.2).
+- **Interactive web preview (`{{CLI}} export-web`):** Export a Three.js bundle or launch the live split-pane YAML editor with `{{CLI}} export-web scene.yaml --watch` (pass `--approx` if the scene uses `dof`, `material_noise`, `material_pbr2`, `post_glare`, or `sky_nishita`).
 
 ## 12. Planned Features (NOT AVAILABLE YET: using them raises `E_SCHEMA` or `E_RESERVED_KEY`)
 
@@ -367,17 +370,10 @@ Purpose: `tube` would expose `start` and `end` anchors with a direction, `revolv
 ### 12.7 Uniform recipe scale (needs an owner decision)
 A `scale` on a `use` object that multiplies every length in the recipe (positions, sizes, radii; not angles), baked into the geometry and not an IR rest scale. Today `size` and `scale` on a `use` object are an error.
 
-## 13. Maintainer Checklist (verify in your build, then move the item into section 10)
+## 13. Verification Commands
 
-- [ ] The default `metallic` is `0.0` and the default `roughness` is `0.5` (see `data/constants.json`).
-- [ ] The way to override a single field after naming a preset (for example the colour of `clay`). Document the exact syntax once confirmed.
-- [ ] `bump.seed` and `roughness_variation.seed` may be omitted, with a seed derived from the global seed and the node id.
-- [ ] `array.rotate_deg` may be omitted when copies are not rotated.
-- [ ] `mirror` across the part origin gives the expected symmetric pair for an off-centre `extrude`.
-- [ ] A custom anchor from `anchors` works as `pivot` in a scene `controls` entry.
-- [ ] `W_SUBPIXEL_FEATURE` appears for sub-pixel parts in `{{CLI}} check --json`.
-
-Verify any model or scene before rendering with:
+Verify any model or scene before rendering or exporting with:
 ```bash
 {{CLI}} check scene.yaml --verify-geometry --json
+{{CLI}} export-web scene.yaml --watch
 ```
