@@ -398,7 +398,9 @@ export function buildSceneFromIR(
       dirLight.add(dirLight.target);
       if (idx === 0) {
         dirLight.castShadow = true;
-        dirLight.shadow.mapSize.set(1024, 1024);
+        dirLight.shadow.mapSize.set(2048, 2048);
+        dirLight.shadow.bias = -0.0005;
+        dirLight.shadow.normalBias = 0.002;
       }
       worldRoot.add(dirLight);
     }
