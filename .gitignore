@@ -13,3 +13,6 @@ packages/engine_three/dist/
 venv/
 .env
 *.mp4
+.engine_cache/
+web_preview/
+views/
