@@ -314,7 +314,7 @@
         "font_asset": null,
         "kind": "text",
         "size_m": 0.55,
-        "text": "ENGINE 3D"
+        "text": "REDOLT 3D"
       },
       "id": "headline.title_3d",
       "material": {
@@ -481,7 +481,7 @@
   "seed": 404,
   "source": {
     "entry": "titles.yaml",
-    "sha256": "96c2f8e89cab04bee314e274b0e018fae8ec0adcd72ee06d12a9016dd0080c70"
+    "sha256": "1cd7c2549c3d31fb864f3b98b3b975f95d6f5b56414e29603779d1e91a4d911c"
   },
   "tracks": [
     {

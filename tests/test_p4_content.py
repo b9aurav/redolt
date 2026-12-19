@@ -43,7 +43,7 @@ def test_p4_titles_benchmark_compiles_with_text_feature() -> None:
     nodes = {n.id: n for n in ir.objects}
     t_node = nodes["headline.title_3d"]
     assert t_node.geometry.kind == "text"
-    assert t_node.geometry.text == "ENGINE 3D"
+    assert t_node.geometry.text == "REDOLT 3D"
     assert t_node.geometry.size_m == pytest.approx(0.55)
     assert t_node.geometry.extrude_m == pytest.approx(0.03)
     assert t_node.geometry.align == "center"

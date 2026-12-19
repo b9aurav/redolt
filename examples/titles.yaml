@@ -17,7 +17,7 @@ objects:
     position: [0.0, 0.0, 0.22]
     parts:
       title_3d:
-        text: "ENGINE 3D"
+        text: "REDOLT 3D"
         size: 0.55
         extrude: 0.03
         align: center
