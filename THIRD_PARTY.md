@@ -27,7 +27,7 @@ Declared in `packages/engine_three/package.json` (`devDependencies`) and `packag
 
 ## External Tools (Not Bundled)
 
-- **Blender 5.x** — GNU GPL (`GPL-3.0-or-later`, installed separately by the user; see https://www.blender.org/about/license/).
+- **Blender 5.x:** GNU GPL (`GPL-3.0-or-later`, installed separately by the user; see https://www.blender.org/about/license/).
 
 ## Example & Documentation Assets (`examples/`, `docs/`)
 

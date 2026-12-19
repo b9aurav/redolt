@@ -1,4 +1,4 @@
-# Redolt — Parametric Model Files (`*.model.yaml`)
+# Redolt: Parametric Model Files (`*.model.yaml`)
 
 Model files let you describe closed, manifold hard-surface and mechanical shapes with typed parameters instead of raw vertices.
 
@@ -71,12 +71,12 @@ Recipe parts never take node-level `bevel` or `smooth`. Objects using `use:` nev
 
 ## 5. Starter Built-in Library
 
-- `builtin:pedestal` — chamfered plinth + metallic cap disc
-- `builtin:bottle` — revolved glass bottle + cap (`anchors.mouth`)
-- `builtin:device_body` — rounded chassis + extruded faceplate with two cutouts
-- `builtin:gear` — extruded gear body with bore hole + radial `array` teeth
+- `builtin:pedestal`: chamfered plinth + metallic cap disc
+- `builtin:bottle`: revolved glass bottle + cap (`anchors.mouth`)
+- `builtin:device_body`: rounded chassis + extruded faceplate with two cutouts
+- `builtin:gear`: extruded gear body with bore hole + radial `array` teeth
 
-## 6. Worked Example 1 — Revolved Bottle
+## 6. Worked Example 1: Revolved Bottle
 
 ```yaml
 model: bottle
@@ -105,7 +105,7 @@ parts:
     material: {color: $glass, roughness: 0.05, transmission: 1.0, ior: 1.5}
 ```
 
-## 7. Worked Example 2 — Radial Array Gear
+## 7. Worked Example 2: Radial Array Gear
 
 ```yaml
 model: simple_gear
@@ -134,7 +134,7 @@ parts:
       rotate_deg: [0, 0, "360 / $teeth"]
 ```
 
-## 8. Worked Example 3 — Oriented Pocket, Tube Branch & Lofted Leaf
+## 8. Worked Example 3: Oriented Pocket, Tube Branch & Lofted Leaf
 
 ```yaml
 model: botanical_bot_parts
@@ -164,7 +164,7 @@ parts:
     rotate_deg: [20, 0, 35]
 ```
 
-## 9. Worked Example 4 — Organic SDF & Boolean Cut
+## 9. Worked Example 4: Organic SDF & Boolean Cut
 
 ```yaml
 model: sculpted_bracket

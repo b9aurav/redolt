@@ -27,7 +27,7 @@ This repository uses one license per package. Each package folder contains its o
 | `packages/engine_blender/` | GPL-3.0-or-later | Blender 5.x renderer adapter (all `import bpy` code) |
 | `examples/`, `docs/` | MIT, except third-party files listed in `THIRD_PARTY.md` | Sample scenes and documentation |
 
-This layout is designed so that the MIT packages stay free of `bpy`: the CLI runs `engine_blender` in a separate subprocess using the compiled scene file, and the GPL-3.0-or-later adapter imports the permissive MIT geometry kernel. Blender is not bundled—install Blender 5.x separately. If you only use the YAML toolchain and the web preview, only the MIT licenses apply.
+This layout is designed so that the MIT packages stay free of `bpy`: the CLI runs `engine_blender` in a separate subprocess using the compiled scene file, and the GPL-3.0-or-later adapter imports the permissive MIT geometry kernel. Blender is not bundled; install Blender 5.x separately. If you only use the YAML toolchain and the web preview, only the MIT licenses apply.
 
 - **Your renders belong to you:** Rendered images, videos, and 3D assets you create with this tool (including renders produced via Blender) are your own work and are not subject to the GPL.
 - **Contributions:** Contributions are accepted under the target package's license with a DCO `Signed-off-by` commit sign-off. See [`CONTRIBUTING.md`](CONTRIBUTING.md).

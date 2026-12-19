@@ -14,12 +14,12 @@ Never commit directly to `main` (or `master`). Always isolate work on a short-li
 ### Branch Naming Convention
 Format: `<type>/<short-kebab-description>`
 
-* `feat/<scope-or-feature>` — New capability or milestone implementation (e.g., `feat/m1-blender-executor`, `feat/ir-schema`)
-* `fix/<bug-summary>` — Bug fix or regression patch (e.g., `fix/camera-framing-math`)
-* `refactor/<target>` — Internal restructuring with zero behavior change (e.g., `refactor/stage1-layout`)
-* `test/<area>` — Adding or expanding test suites without changing production logic (e.g., `test/negative-error-codes`)
-* `docs/<topic>` — Documentation, architecture specs, or template updates (e.g., `docs/open-questions`)
-* `chore/<task>` — Tooling, CI, build scripts, or dependency updates (e.g., `chore/ci-boundary-check`)
+* `feat/<scope-or-feature>`: New capability or milestone implementation (e.g., `feat/m1-blender-executor`, `feat/ir-schema`)
+* `fix/<bug-summary>`: Bug fix or regression patch (e.g., `fix/camera-framing-math`)
+* `refactor/<target>`: Internal restructuring with zero behavior change (e.g., `refactor/stage1-layout`)
+* `test/<area>`: Adding or expanding test suites without changing production logic (e.g., `test/negative-error-codes`)
+* `docs/<topic>`: Documentation, architecture specs, or template updates (e.g., `docs/open-questions`)
+* `chore/<task>`: Tooling, CI, build scripts, or dependency updates (e.g., `chore/ci-boundary-check`)
 
 ### Starting a Task
 1. Check current branch and working tree status:
@@ -44,7 +44,7 @@ Every commit must represent **one logical, self-contained, passing unit of work*
 * **Never mix refactoring with behavior changes.** Commit structural code moves first (`refactor(...)`), then commit the new feature or bug fix (`feat(...)` / `fix(...)`).
 * **Separate core logic, tests, and generated artifacts when large:**
   1. Commit schema/IR or core module implementation (`feat(ir): ...`).
-  2. Commit corresponding unit/integration tests (`test(ir): ...`)—or keep tightly coupled unit tests in the same commit only when the feature is small (< ~150 lines).
+  2. Commit corresponding unit/integration tests (`test(ir): ...`), or keep tightly coupled unit tests in the same commit only when the feature is small (< ~150 lines).
   3. Commit regenerated golden files or branding outputs separately (`chore(golden): ...`) so reviewers can inspect hand-written logic without noise.
 * **Stage intentionally, never blindly:**
   * Avoid `git add .` or `git add -A` when unrelated edits exist in the working tree.
@@ -66,16 +66,16 @@ Use the Conventional Commits specification:
 ```
 
 ### Allowed Types
-* `feat` — New feature, milestone, or capability
-* `fix` — Bug fix
-* `refactor` — Code change that neither fixes a bug nor adds a feature
-* `test` — Adding or updating tests
-* `docs` — Documentation or spec changes
-* `chore` — Build scripts, CI, dependencies, golden file regeneration
-* `perf` — Performance optimization
+* `feat`: New feature, milestone, or capability
+* `fix`: Bug fix
+* `refactor`: Code change that neither fixes a bug nor adds a feature
+* `test`: Adding or updating tests
+* `docs`: Documentation or spec changes
+* `chore`: Build scripts, CI, dependencies, golden file regeneration
+* `perf`: Performance optimization
 
 ### Style Rules
-* Use **imperative mood** ("add", "fix", "enforce", "extract"—not "added", "fixes", "updating").
+* Use **imperative mood** ("add", "fix", "enforce", "extract"; not "added", "fixes", "updating").
 * Do not end the subject line with a period.
 * Keep the subject line **<= 72 characters**; wrap body lines at **72 characters**.
 * Never write vague messages like `update files`, `fix bug`, `wip`, or `changes`.

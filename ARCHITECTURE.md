@@ -1,4 +1,4 @@
-# ARCHITECTURE.md — Config-to-Animation Engine (working title: `ENGINE`)
+# ARCHITECTURE.md: Config-to-Animation Engine (working title: `ENGINE`)
 
 Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
@@ -490,7 +490,7 @@ Unknown top-level keys and wrong types are `E_SCHEMA`. Unknown names get their s
 
 Do not add codes without adding a test. CLI exit codes: `0` ok, `1` config errors, `2` internal error, `3` executor error.
 
-## 11. Stage 2 — Blender executor
+## 11. Stage 2: Blender executor
 
 Command:
 ```
@@ -1207,7 +1207,7 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 
 ### 31.5 Exact keyframe easing parity (`QUAD` / `LINEAR` / `CONSTANT`)
 
-- `engine_blender` (`tracks.py` -> `EASING_TO_BLENDER`) maps the 5 canonical IR easings to Blender's built-in interpolation and easing modes — **not** cubic Bézier handles:
+- `engine_blender` (`tracks.py` -> `EASING_TO_BLENDER`) maps the 5 canonical IR easings to Blender's built-in interpolation and easing modes (**not** cubic Bézier handles):
   - `"linear"` -> `("LINEAR", "AUTO")`
   - `"step"` -> `("CONSTANT", "AUTO")`
   - `"ease_in"` -> `("QUAD", "EASE_IN")`
@@ -1232,7 +1232,7 @@ Addresses three showcase quality gaps without changing any existing defaults or 
 
 ### 31.7 Phased rollout (T0 -> T1 -> T2)
 
-- **T0 — `engine export-web`, capabilities, binary mesh export, & parity tests:**
+- **T0: `engine export-web`, capabilities, binary mesh export, & parity tests**
   - Add `capabilities/threejs.json` and `engine export-web <config.yaml> [--out DIR]` in `engine_core` emitting a static web bundle (`index.html`, `scene_ir.json`, `meshes/<recipe_hash>.emsh`, and `engine_three` player assets).
   - Implement `engine_three` static scene assembly: `worldRoot`, extrinsic-to-intrinsic Euler conversion, `EMSH` v1 decoder, primitive builders (`box`, `sphere`, `cylinder`, `cone`), PBR materials, `SUN`/`AREA` lights, floor/background, `AgXToneMapping`, and camera `lookAt` up-vectors + FoV.
   - **Required T0 parity tests (verified against Blender / `engine_blender`):**
@@ -1240,8 +1240,8 @@ Addresses three showcase quality gaps without changing any existing defaults or 
     2. Camera `lookAt()` & up-vector parity for both a `track_to` camera and a static `top` camera (plus `fov` check).
     3. Easing parity sampling Blender F-curves at intermediate points (`25%`, `50%`, `75%`) across all 5 easings (`linear`, `step`, `ease_in`, `ease_out`, `ease_in_out`).
     4. `EMSH` v1 round-trip & `crease_deg: 0` vertex-splitting check verifying hard-edge corner normals are preserved.
-- **T1 — Timeline playback, cuts, pivots, & interactive controls:**
+- **T1: Timeline playback, cuts, pivots, & interactive controls**
   - Frame-accurate scrub bar, play/pause/loop over `[frame_start, frame_end]` at `video.fps`, `pivot` group evaluation, `cuts[]` active camera switching, camera track (`location`, `rotation_euler`, `camera.lens_mm`) evaluation, and shot-camera vs `OrbitControls` inspection toggle.
   - Optional `.glb` asset loading (`GLTFLoader` with `+Math.PI / 2` X compensation inside `worldRoot`) and `shape_key.*` morph-target tracks.
-- **T2 — Live reload (`engine export-web --watch`):**
+- **T2: Live reload (`engine export-web --watch`)**
   - Watch entry YAML, imported `.model.yaml` files, and assets; recompile Stage 1 on save, push delta updates (`scene_ir.json` + changed `.emsh` meshes) over WebSocket/SSE, preserve current scrub frame and user orbit camera across reloads, and show structured Stage 1 error overlays on invalid edits.
