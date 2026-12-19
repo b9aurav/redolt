@@ -1,0 +1,115 @@
+# Redolt Live Demo: Parametric Mechanical Studio Audio Dial
+import: [models/audio_console.model.yaml, models/audio_dial.model.yaml]
+video: {length: 8s, fps: 60, size: 1280x720, quality: high, seed: 1}
+
+objects:
+  rotary_dial:
+    use: audio_dial
+    attach_to: console_deck.halo_emitter.bottom
+    params:
+      # --- Hero Geometry Parameters ---
+      knurl_count: 24
+      dial_height: 0.038
+      bevel_width: 0.0045
+      # --- Hero PBR Material Finish ---
+      dial_color: "#262B34"
+      dial_metallic: 0.18
+      dial_roughness: 0.72
+      accent_color: "blue"
+
+  console_deck:
+    use: audio_console
+    on_top_of: studio_plinth
+    params:
+      deck_color: "#1B1F27"
+      metal_color: "#C4CBD4"
+      accent_color: "#FF551A"
+
+  studio_plinth:
+    position: center
+    parts:
+      base:
+        shape: cylinder
+        size: [0.26, 0.26, 0.012]
+        segments: 64
+        color: "#14171D"
+        metallic: 0.10
+        roughness: 0.85
+
+actions:
+  dial_sweep:
+    params: [deg]
+    steps:
+      - {at: 0%,   turn: 0}
+      - {at: 50%,  turn: $deg, ease: ease_in_out}
+      - {at: 100%, turn: 0,    ease: ease_in_out}
+
+  dial_press:
+    params: [depth]
+    steps:
+      - {at: 0%,   up: 0}
+      - {at: 35%,  up: $depth, ease: ease_out}
+      - {at: 100%, up: 0,      ease: ease_in_out}
+
+cameras:
+  hero_establish:
+    view: three_quarter
+    shot: medium
+    fit: box
+    fill: 0.70
+    look_at: studio_plinth
+    lens_mm: 50
+
+  dial_macro:
+    view: front
+    shot: close
+    fit: box
+    fill: 0.78
+    look_at: rotary_dial
+    lens_mm: 75
+
+  deck_profile:
+    view: left
+    shot: close
+    fit: box
+    fill: 0.72
+    look_at: console_deck
+    lens_mm: 65
+
+  hero_finale:
+    view: three_quarter
+    shot: close
+    fit: box
+    fill: 0.74
+    look_at: studio_plinth
+    lens_mm: 55
+
+story:
+  # Shot 1 (0.0-2.4s): Sweeping 3/4 reveal with slow dial rotation
+  - {cut: hero_establish, at: 0s}
+  - {camera: hero_establish, do: "orbit(-35)", time: 0-2.4s}
+  - {object: rotary_dial, do: "dial_sweep(120)", time: 0.3-2.3s}
+
+  # Shot 2 (2.4-4.4s): Tight macro on the knurled crown & bevel with rack zoom + tactile click
+  - {cut: dial_macro, at: 2.4s}
+  - {camera: dial_macro, do: "rack_zoom(95)", time: 2.4-4.4s}
+  - {object: rotary_dial, do: "dial_press(-0.0025)", time: 2.8-3.5s}
+  - {object: rotary_dial, do: "dial_sweep(-90)", time: 3.1-4.3s}
+
+  # Shot 3 (4.4-6.2s): Side profile crane showing chamfered chassis, side keys, and rear rail
+  - {cut: deck_profile, at: 4.4s}
+  - {camera: deck_profile, do: "crane_up(0.035)", time: 4.4-6.2s}
+  - {object: rotary_dial, do: "dial_sweep(180)", time: 4.5-6.1s}
+
+  # Shot 4 (6.2-8.0s): Hero 3/4 dolly-in lockup as the dial settles home
+  - {cut: hero_finale, at: 6.2s}
+  - {camera: hero_finale, do: "dolly_in(0.06)", time: 6.2-8.0s}
+  - {object: rotary_dial, do: "dial_sweep(240)", time: 6.2-7.8s}
+
+scene:
+  background: "#0B0E14"
+  floor: {color: "#0E1118"}
+  light: studio
+  color_management: {view_transform: AgX, look: "None", exposure: 0.15}
+
+output: demo_showcase.mp4
