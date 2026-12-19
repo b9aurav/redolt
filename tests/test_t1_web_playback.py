@@ -468,3 +468,17 @@ console.log("PARITY_JSON " + JSON.stringify({{
     assert js_res["hasEmissiveMap"] is True
     assert js_res["emissiveIntensity"] == pytest.approx(0.85, abs=1e-6)
     assert js_res["transparent"] is True
+
+    # Ensure built dist/vendor-three.js exports TextureLoader for runtime decal loading
+    vendor_js = REPO_ROOT / "packages" / "engine_three" / "dist" / "vendor-three.js"
+    vendor_res = _run_node_json(
+        f"""
+import * as vendor from {vendor_js.as_uri()!r};
+console.log("PARITY_JSON " + JSON.stringify({{
+  hasTextureLoader: typeof vendor.TextureLoader === "function",
+  hasNoToneMapping: typeof vendor.NoToneMapping === "number",
+}}));
+"""
+    )
+    assert vendor_res["hasTextureLoader"] is True
+    assert vendor_res["hasNoToneMapping"] is True
