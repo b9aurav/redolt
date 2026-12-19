@@ -1,6 +1,6 @@
 # Redolt
 
-**Write 3D product animations in YAML. Preview live in Three.js. Render reproducibly in Blender.**
+**Write parametric 3D scenes and animations in YAML. Preview live in Three.js, render reproducibly in headless Blender.**
 
 https://github.com/user-attachments/assets/78da837b-ae2d-49fb-8531-a9072aa2e158
 
@@ -44,7 +44,7 @@ camera:
 
 - **Python 3.11+** (for the YAML compiler and CLI)
 - **Node.js 20+** (optional — only needed to build the interactive Three.js preview)
-- **Blender 5.x** (optional — install separately; only needed for final headless renders)
+- **Blender 5.x** (optional — tested on 5.2 and 5.3; Blender 4.x and earlier are not supported. Install separately; only needed for final headless renders)
 
 ## Quick Start
 
@@ -56,6 +56,8 @@ cd redolt
 
 pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core
 ```
+
+*(`engine_core` provides the `redolt` CLI entry point.)*
 
 ### 2. Validate and compile a scene
 
