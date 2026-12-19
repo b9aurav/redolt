@@ -68,6 +68,13 @@ export type GeometryIR =
   | DecalGeometryIR
   | CameraGeometryIR;
 
+export interface BendDeformIR {
+  axis: "X" | "Y" | "Z";
+  angle: number;
+  pivot: [number, number, number];
+  limit?: [number, number] | null;
+}
+
 export interface ObjectNodeIR {
   id: string;
   parent: string | null;
@@ -76,6 +83,7 @@ export interface ObjectNodeIR {
   geometry: GeometryIR;
   material: MaterialIR | null;
   transform: TransformIR;
+  deform?: { bend?: BendDeformIR } | null;
 }
 
 export interface AssetIR {

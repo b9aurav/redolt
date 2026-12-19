@@ -7,7 +7,7 @@ import {
   reverseRotationOrder,
 } from "./math.js";
 import { createPrimitiveGeometry } from "./primitives.js";
-import type { DecalFacing, MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
+import type { BendDeformIR, DecalFacing, MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
 
 interface NodeBaseState {
   location: [number, number, number];
@@ -19,6 +19,21 @@ interface NodeBaseState {
   morphBases?: Array<{ mesh: THREE.Mesh; values: number[] }>;
 }
 
+interface BendTargetMesh {
+  geometry: THREE.BufferGeometry;
+  restPositions: Float32Array;
+  uSpan: number;
+}
+
+interface BendDeformState {
+  axis: "X" | "Y" | "Z";
+  baseAngle: number;
+  pivot: [number, number, number];
+  targets: BendTargetMesh[];
+  lastAngle: number;
+  currentAngle: number;
+}
+
 export interface BuiltScene {
   scene: THREE.Scene;
   worldRoot: THREE.Group;
@@ -28,6 +43,7 @@ export interface BuiltScene {
   trackToByCamId: Map<string, string>;
   baseStates: Map<string, NodeBaseState>;
   morphMeshesByNode: Map<string, THREE.Mesh[]>;
+  bendsByNode: Map<string, BendDeformState>;
   activeCameraId: string;
   activeCamera: THREE.PerspectiveCamera;
 }
@@ -131,6 +147,88 @@ function createDecalGeometry(w: number, h: number, facing: DecalFacing): THREE.B
   return geom;
 }
 
+function createBendState(obj: THREE.Object3D, spec: BendDeformIR): BendDeformState | null {
+  const targets: BendTargetMesh[] = [];
+  const [px, py, pz] = spec.pivot;
+  const collectMesh = (mesh: THREE.Mesh): void => {
+    const posAttr = mesh.geometry.getAttribute("position");
+    if (!posAttr) return;
+    const rest = new Float32Array(posAttr.array as ArrayLike<number>);
+    let uMin = Infinity;
+    let uMax = -Infinity;
+    for (let i = 0; i < rest.length; i += 3) {
+      const u = spec.axis === "Z" ? rest[i] - px : rest[i + 2] - pz;
+      if (u < uMin) uMin = u;
+      if (u > uMax) uMax = u;
+    }
+    const uSpan = uMax - uMin;
+    if (uSpan > 1e-8) {
+      targets.push({ geometry: mesh.geometry, restPositions: rest, uSpan });
+    }
+  };
+  if (obj instanceof THREE.Mesh) {
+    collectMesh(obj);
+  } else {
+    obj.traverse((child) => {
+      if (child instanceof THREE.Mesh) collectMesh(child);
+    });
+  }
+  if (targets.length === 0) return null;
+  return {
+    axis: spec.axis,
+    baseAngle: spec.angle ?? 0,
+    pivot: [px, py, pz],
+    targets,
+    lastAngle: 0,
+    currentAngle: spec.angle ?? 0,
+  };
+}
+
+function applyBendDeform(state: BendDeformState, angle: number): void {
+  const [px, py, pz] = state.pivot;
+  const nearZero = Math.abs(angle) < 1e-6;
+  for (const target of state.targets) {
+    const posAttr = target.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const dst = posAttr.array as Float32Array;
+    const src = target.restPositions;
+    if (nearZero) {
+      dst.set(src);
+    } else {
+      const radius = target.uSpan / angle;
+      for (let i = 0; i < src.length; i += 3) {
+        const rx = src[i] - px;
+        const ry = src[i + 1] - py;
+        const rz = src[i + 2] - pz;
+        const u = state.axis === "Z" ? rx : rz;
+        const v = state.axis === "X" ? ry : state.axis === "Y" ? rx : ry;
+        const w = state.axis === "X" ? rx : state.axis === "Y" ? ry : rz;
+        const theta = u / radius;
+        const arm = radius - v;
+        const vp = radius - arm * Math.cos(theta);
+        const up = arm * Math.sin(theta);
+        if (state.axis === "X") {
+          dst[i] = w + px;
+          dst[i + 1] = vp + py;
+          dst[i + 2] = up + pz;
+        } else if (state.axis === "Y") {
+          dst[i] = vp + px;
+          dst[i + 1] = w + py;
+          dst[i + 2] = up + pz;
+        } else {
+          dst[i] = up + px;
+          dst[i + 1] = vp + py;
+          dst[i + 2] = w + pz;
+        }
+      }
+    }
+    posAttr.needsUpdate = true;
+    target.geometry.computeVertexNormals();
+    target.geometry.computeBoundingBox();
+    target.geometry.computeBoundingSphere();
+  }
+  state.lastAngle = angle;
+}
+
 export function buildSceneFromIR(
   ir: SceneIR,
   meshesByHash: Map<string, ArrayBuffer>,
@@ -150,6 +248,7 @@ export function buildSceneFromIR(
   const trackToByCamId = new Map<string, string>();
   const baseStates = new Map<string, NodeBaseState>();
   const morphMeshesByNode = new Map<string, THREE.Mesh[]>();
+  const bendsByNode = new Map<string, BendDeformState>();
   const geometryCache = new Map<string, THREE.BufferGeometry>();
 
   for (const node of orderNodesParentsFirst(ir.objects)) {
@@ -183,6 +282,9 @@ export function buildSceneFromIR(
         geom = buildEmshGeometry(buf);
         geometryCache.set(g.recipe_hash, geom);
       }
+      if (node.deform?.bend) {
+        geom = geom.clone();
+      }
       const mat = node.material ? createMaterial(node.material) : new THREE.MeshStandardMaterial();
       const mesh = new THREE.Mesh(geom, mat);
       mesh.castShadow = true;
@@ -204,6 +306,9 @@ export function buildSceneFromIR(
         const morphBases: Array<{ mesh: THREE.Mesh; values: number[] }> = [];
         clone.traverse((child) => {
           if (child instanceof THREE.Mesh) {
+            if (node.deform?.bend) {
+              child.geometry = child.geometry.clone();
+            }
             child.castShadow = true;
             child.receiveShadow = true;
             if (g.material_overrides && child.material) {
@@ -284,6 +389,15 @@ export function buildSceneFromIR(
       reverseRotationOrder(tf.rotation_order),
     );
     obj.scale.set(tf.scale[0], tf.scale[1], tf.scale[2]);
+    if (node.deform?.bend) {
+      const bState = createBendState(obj, node.deform.bend);
+      if (bState) {
+        bendsByNode.set(node.id, bState);
+        if (Math.abs(bState.baseAngle) > 1e-6) {
+          applyBendDeform(bState, bState.baseAngle);
+        }
+      }
+    }
     objectsById.set(node.id, obj);
     baseStates.set(node.id, baseState);
   }
@@ -415,6 +529,7 @@ export function buildSceneFromIR(
     trackToByCamId,
     baseStates,
     morphMeshesByNode,
+    bendsByNode,
     activeCameraId,
     activeCamera,
   };
@@ -464,6 +579,10 @@ export function evaluateSceneAtFrame(
         }
       }
     }
+  }
+
+  for (const bendState of built.bendsByNode.values()) {
+    bendState.currentAngle = bendState.baseAngle;
   }
 
   // 2. Evaluate tracks
@@ -519,6 +638,17 @@ export function evaluateSceneAtFrame(
           m.morphTargetInfluences[idx] = val;
         }
       }
+    } else if (ch === "deform.bend.angle") {
+      const bendState = built.bendsByNode.get(objId);
+      if (bendState) {
+        bendState.currentAngle = val;
+      }
+    }
+  }
+
+  for (const bendState of built.bendsByNode.values()) {
+    if (Math.abs(bendState.currentAngle - bendState.lastAngle) > 1e-7) {
+      applyBendDeform(bendState, bendState.currentAngle);
     }
   }
 

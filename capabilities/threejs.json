@@ -41,9 +41,10 @@
     "material.color.r",
     "material.color.g",
     "material.color.b",
-    "camera.lens_mm"
+    "camera.lens_mm",
+    "deform.bend.angle"
   ],
-  "deform_types": [],
+  "deform_types": ["bend"],
   "attach_modes": [
     "rigid"
   ],
