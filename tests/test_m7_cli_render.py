@@ -14,7 +14,7 @@ from engine_core.executor import validate_frames_slice
 from test_m1_executor import BLENDER_BIN, _read_png_dimensions, requires_blender
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +57,7 @@ def test_cli_missing_blender_and_stage2_error_forwarding(
     import engine_core.executor as exec_mod
 
     monkeypatch.setattr(exec_mod, "find_blender_executable", lambda: None)
-    rc = cli_main(["preview", str(EXAMPLES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path)])
+    rc = cli_main(["preview", str(FIXTURES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path)])
     assert rc == 3
     err_txt = capsys.readouterr().err
     assert "X_BUILD_FAILED" in err_txt
@@ -80,13 +80,13 @@ def test_cli_missing_blender_and_stage2_error_forwarding(
         )
 
     monkeypatch.setattr(subprocess, "run", _fake_subproc_run)
-    rc2 = cli_main(["render", str(EXAMPLES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path)])
+    rc2 = cli_main(["render", str(FIXTURES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path)])
     assert rc2 == 3
     err2 = capsys.readouterr().err
     assert "X_KEYFRAME_MISMATCH" in err2
     assert "ball_bounce.yaml:24:5" in err2
 
-    rc3 = cli_main(["render", str(EXAMPLES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path), "--json"])
+    rc3 = cli_main(["render", str(FIXTURES_DIR / "ball_bounce.yaml"), "--out", str(tmp_path), "--json"])
     assert rc3 == 3
     err3 = json.loads(capsys.readouterr().err)
     assert err3["code"] == "X_KEYFRAME_MISMATCH"
@@ -104,7 +104,7 @@ def test_cli_preview_and_final_frame_slicing_on_ball_bounce(tmp_path: Path) -> N
     rc_prev = cli_main(
         [
             "preview",
-            str(EXAMPLES_DIR / "ball_bounce.yaml"),
+            str(FIXTURES_DIR / "ball_bounce.yaml"),
             "--out",
             str(prev_out),
             "--frames",
@@ -122,7 +122,7 @@ def test_cli_preview_and_final_frame_slicing_on_ball_bounce(tmp_path: Path) -> N
     rc_fin = cli_main(
         [
             "render",
-            str(EXAMPLES_DIR / "ball_bounce.yaml"),
+            str(FIXTURES_DIR / "ball_bounce.yaml"),
             "--out",
             str(final_out),
             "--frames",

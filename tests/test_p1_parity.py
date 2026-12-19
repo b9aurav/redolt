@@ -14,7 +14,13 @@ from test_p0_golden_images import _decode_png_rgb
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 QUALITY_TARGETS_DIR = REPO_ROOT / "docs" / "quality_targets"
+
+
+def _resolve_target_yaml(scene_name: str) -> Path:
+    ex_path = EXAMPLES_DIR / f"{scene_name}.yaml"
+    return ex_path if ex_path.is_file() else (FIXTURES_DIR / f"{scene_name}.yaml")
 
 P1_QUALITY_TARGETS: dict[str, set[str]] = {
     "pbr_showcase": {
@@ -67,8 +73,8 @@ def test_p1_quality_target_scenes_compile_with_expected_features() -> None:
     assert (QUALITY_TARGETS_DIR / "README.md").is_file()
 
     for scene_name, expected_features in P1_QUALITY_TARGETS.items():
-        yaml_path = EXAMPLES_DIR / f"{scene_name}.yaml"
-        compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+        yaml_path = _resolve_target_yaml(scene_name)
+        compiled = compile_file(yaml_path, project_root=yaml_path.parent)
         assert compiled.ir.ir_version == "0.2.0"
         assert set(compiled.ir.features) == expected_features
         assert compiled.ir.output.color_management is not None
@@ -79,8 +85,8 @@ def test_p1_quality_target_scenes_compile_with_expected_features() -> None:
 @requires_blender
 @pytest.mark.parametrize("scene_name", tuple(P1_QUALITY_TARGETS.keys()))
 def test_p1_eevee_vs_cycles_single_frame_parity(scene_name: str, tmp_path: Path) -> None:
-    yaml_path = EXAMPLES_DIR / f"{scene_name}.yaml"
-    compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+    yaml_path = _resolve_target_yaml(scene_name)
+    compiled = compile_file(yaml_path, project_root=yaml_path.parent)
 
     ir_dict = json.loads(compiled.ir_json)
     ir_dict["output"]["preview"]["width"] = 320
@@ -98,7 +104,7 @@ def test_p1_eevee_vs_cycles_single_frame_parity(scene_name: str, tmp_path: Path)
         parity_ir_json,
         mode="preview",
         out_dir=eevee_dir,
-        project_root=EXAMPLES_DIR,
+        project_root=yaml_path.parent,
         frames="0-0",
     )
     assert rc_prev == 0, f"EEVEE preview failed for {scene_name}: {err_prev}"
@@ -107,7 +113,7 @@ def test_p1_eevee_vs_cycles_single_frame_parity(scene_name: str, tmp_path: Path)
         parity_ir_json,
         mode="final",
         out_dir=cycles_dir,
-        project_root=EXAMPLES_DIR,
+        project_root=yaml_path.parent,
         frames="0-0",
     )
     assert rc_fin == 0, f"Cycles final failed for {scene_name}: {err_fin}"

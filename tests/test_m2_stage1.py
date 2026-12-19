@@ -20,6 +20,7 @@ from test_m1_executor import BLENDER_BIN, WORKER_PY
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 def _assert_ir_approx_equal(actual: object, expected: object, path: str = "") -> None:
@@ -46,11 +47,11 @@ def _assert_ir_approx_equal(actual: object, expected: object, path: str = "") ->
 
 
 def test_examples_golden_ir(update_golden: bool) -> None:
-    yaml_files = sorted(EXAMPLES_DIR.glob("*.yaml"))
-    assert yaml_files, "Expected at least one example YAML under examples/"
+    yaml_files = sorted(EXAMPLES_DIR.glob("*.yaml")) + sorted(FIXTURES_DIR.glob("*.yaml"))
+    assert yaml_files, "Expected at least one example YAML under examples/ or tests/fixtures/"
 
     for yaml_path in yaml_files:
-        compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+        compiled = compile_file(yaml_path, project_root=yaml_path.parent)
         golden_path = yaml_path.with_suffix(".ir.json")
         if update_golden:
             golden_path.write_text(compiled.ir_json, encoding="utf-8", newline="\n")
@@ -62,12 +63,12 @@ def test_examples_golden_ir(update_golden: bool) -> None:
         _assert_ir_approx_equal(actual_dict, expected_dict)
 
         # Determinism: compiling twice yields byte-identical output
-        compiled_again = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+        compiled_again = compile_file(yaml_path, project_root=yaml_path.parent)
         assert compiled.ir_json == compiled_again.ir_json
 
 
 def test_ball_bounce_matches_section_6_spec() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "ball_bounce.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "ball_bounce.yaml", project_root=FIXTURES_DIR)
     ir = json.loads(compiled.ir_json)
 
     assert set(ir.keys()) == set(SECTION_6_EXAMPLE_IR.keys()) | {"features"}
@@ -440,11 +441,11 @@ def test_unsupported_by_target_raises_error(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_cli_check_and_compile_and_json_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc_ok = cli_main(["check", str(EXAMPLES_DIR / "ball_bounce.yaml")])
+    rc_ok = cli_main(["check", str(FIXTURES_DIR / "ball_bounce.yaml")])
     assert rc_ok == 0
 
     out_ir = tmp_path / "compiled.ir.json"
-    rc_comp = cli_main(["compile", str(EXAMPLES_DIR / "ball_bounce.yaml"), "-o", str(out_ir)])
+    rc_comp = cli_main(["compile", str(FIXTURES_DIR / "ball_bounce.yaml"), "-o", str(out_ir)])
     assert rc_comp == 0
     assert out_ir.is_file()
 
@@ -469,7 +470,7 @@ def test_cli_check_and_compile_and_json_errors(tmp_path: Path, capsys: pytest.Ca
 @pytest.mark.skipif(BLENDER_BIN is None, reason="blender binary not installed")
 def test_stage1_to_stage2_end_to_end(tmp_path: Path) -> None:
     out_ir = tmp_path / "ball_bounce.ir.json"
-    assert cli_main(["compile", str(EXAMPLES_DIR / "ball_bounce.yaml"), "-o", str(out_ir)]) == 0
+    assert cli_main(["compile", str(FIXTURES_DIR / "ball_bounce.yaml"), "-o", str(out_ir)]) == 0
     assert BLENDER_BIN is not None
     res = subprocess.run(
         [

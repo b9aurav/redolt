@@ -12,7 +12,7 @@ from engine_core.compile import compile_file, compile_text
 from test_m1_executor import BLENDER_SRC, _run_blender_expr, requires_blender
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 def _reference_camera_framing(
@@ -75,7 +75,7 @@ def _reference_camera_framing(
 
 
 def test_worked_check_7_2_ball_on_table() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "ball_bounce.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "ball_bounce.yaml", project_root=FIXTURES_DIR)
     nodes = {n.id: n for n in compiled.ir.objects}
 
     assert nodes["table"].transform.location == (0.0, 0.0, 0.0)
@@ -185,7 +185,7 @@ output: out.mp4
 
 
 def test_worked_check_7_4_independent_reference() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "ball_bounce.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "ball_bounce.yaml", project_root=FIXTURES_DIR)
 
     # Combined world AABB of table [-1..1, -0.5..0.5, 0.9..1.0] and ball [-0.65..-0.35, -0.15..0.15, 1.0..1.3]
     # Union: min=(-1.0, -0.5, 0.9), max=(1.0, 0.5, 1.3)
@@ -334,7 +334,7 @@ def test_emit_expands_single_and_multi_light_presets() -> None:
 
 @requires_blender
 def test_blender_ball_sits_exactly_on_table_top_and_top_view_up_vector(tmp_path: Path) -> None:
-    compiled = compile_file(EXAMPLES_DIR / "ball_bounce.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "ball_bounce.yaml", project_root=FIXTURES_DIR)
     ir_path = tmp_path / "ball_bounce.ir.json"
     ir_path.write_text(compiled.ir_json, encoding="utf-8")
 

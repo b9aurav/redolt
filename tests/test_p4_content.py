@@ -15,7 +15,7 @@ from engine_core.compile import compile_file
 from test_m1_executor import BLENDER_SRC, _run_blender_expr, requires_blender
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 def _write_sine_wav(path: Path, duration_s: float = 1.0, freq_hz: float = 440.0, sample_rate: int = 22050) -> None:
@@ -34,7 +34,7 @@ def _write_sine_wav(path: Path, duration_s: float = 1.0, freq_hz: float = 440.0,
 
 
 def test_p4_titles_benchmark_compiles_with_text_feature() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "titles.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "titles.yaml", project_root=FIXTURES_DIR)
     ir = compiled.ir
     assert ir.ir_version == "0.2.0"
     assert "text" in ir.features

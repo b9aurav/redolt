@@ -17,7 +17,13 @@ from test_m2_stage1 import _assert_ir_approx_equal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 GOLDEN_IMAGES_DIR = REPO_ROOT / "tests" / "golden_images"
+
+
+def _resolve_benchmark_yaml(scene_name: str) -> Path:
+    ex_path = EXAMPLES_DIR / f"{scene_name}.yaml"
+    return ex_path if ex_path.is_file() else (FIXTURES_DIR / f"{scene_name}.yaml")
 
 BENCHMARK_SCENES: tuple[str, ...] = (
     "stage_test",
@@ -119,9 +125,9 @@ def _mean_normalized_pixel_diff(img_a: Path, img_b: Path) -> float:
 
 def test_five_benchmarks_compile_to_committed_golden_ir(update_golden: bool) -> None:
     for scene_name in BENCHMARK_SCENES:
-        yaml_path = EXAMPLES_DIR / f"{scene_name}.yaml"
+        yaml_path = _resolve_benchmark_yaml(scene_name)
         assert yaml_path.is_file(), f"Missing benchmark config: {yaml_path}"
-        compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+        compiled = compile_file(yaml_path, project_root=yaml_path.parent)
         golden_ir_path = yaml_path.with_suffix(".ir.json")
 
         if update_golden:
@@ -139,7 +145,7 @@ def test_benchmark_single_frame_golden_images(update_golden: bool, tmp_path: Pat
     GOLDEN_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
     for scene_name in BENCHMARK_SCENES:
-        yaml_path = EXAMPLES_DIR / f"{scene_name}.yaml"
+        yaml_path = _resolve_benchmark_yaml(scene_name)
         out_dir = tmp_path / scene_name
         rc = cli_main(["preview", str(yaml_path), "--frame", "0", "--out", str(out_dir)])
         assert rc == 0, f"Single-frame preview failed for {scene_name}"

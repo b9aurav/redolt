@@ -15,7 +15,7 @@ from engine_core.errors import Stage1Error
 from test_m1_executor import BLENDER_SRC, _run_blender_expr, requires_blender
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 # ---------------------------------------------------------------------------
@@ -37,7 +37,7 @@ def test_srgb_to_linear_piecewise() -> None:
 
 
 def test_door_example_compiles_with_left_edge_pivot() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "door_swing.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "door_swing.yaml", project_root=FIXTURES_DIR)
     nodes = {n.id: n for n in compiled.ir.objects}
 
     assert nodes["door.panel"].pivot == pytest.approx((-0.5, 0.0, 0.0), abs=1e-6)
@@ -190,7 +190,7 @@ def test_control_and_state_error_codes() -> None:
 
 @requires_blender
 def test_blender_door_pivot_animates_correctly(tmp_path: Path) -> None:
-    compiled = compile_file(EXAMPLES_DIR / "door_swing.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "door_swing.yaml", project_root=FIXTURES_DIR)
     ir_path = tmp_path / "door.ir.json"
     ir_path.write_text(compiled.ir_json, encoding="utf-8")
 

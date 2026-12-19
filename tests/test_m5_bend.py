@@ -17,7 +17,7 @@ from test_m0_ir_schema import SECTION_6_EXAMPLE_IR
 from test_m1_executor import BLENDER_SRC, _run_blender_expr, requires_blender
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 # ---------------------------------------------------------------------------
@@ -26,7 +26,7 @@ EXAMPLES_DIR = REPO_ROOT / "examples"
 
 
 def test_stem_bend_example_compiles() -> None:
-    compiled = compile_file(EXAMPLES_DIR / "stem_bend.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "stem_bend.yaml", project_root=FIXTURES_DIR)
     nodes = {n.id: n for n in compiled.ir.objects}
     stem = nodes["plant.stem"]
 
@@ -189,7 +189,7 @@ output: out.mp4
 
 @requires_blender
 def test_blender_stem_bend_and_pre_subdivide(tmp_path: Path) -> None:
-    compiled = compile_file(EXAMPLES_DIR / "stem_bend.yaml", project_root=EXAMPLES_DIR)
+    compiled = compile_file(FIXTURES_DIR / "stem_bend.yaml", project_root=FIXTURES_DIR)
     ir_path = tmp_path / "stem_bend.ir.json"
     ir_path.write_text(compiled.ir_json, encoding="utf-8")
 

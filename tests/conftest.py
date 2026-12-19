@@ -10,7 +10,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--update-golden",
         action="store_true",
         default=False,
-        help="Regenerate committed *.ir.json golden files from examples/*.yaml via Stage 1",
+        help="Regenerate committed *.ir.json golden files from examples/*.yaml and tests/fixtures/*.yaml via Stage 1",
     )
 
 

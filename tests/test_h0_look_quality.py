@@ -19,7 +19,7 @@ from test_p0_golden_images import _decode_png_rgb
 from test_p1_parity import PARITY_MEAN_LUMINANCE_TOLERANCE, _mean_rec709_luminance
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
 def _write_png_rgba(path: Path, width: int, height: int, rgba_fn) -> None:
@@ -444,8 +444,8 @@ output: out.mp4
 
 @requires_blender
 def test_h0_iphone_demo_luminance_acceptance(tmp_path: Path) -> None:
-    yaml_path = EXAMPLES_DIR / "iphone.yaml"
-    compiled = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+    yaml_path = FIXTURES_DIR / "iphone.yaml"
+    compiled = compile_file(yaml_path, project_root=FIXTURES_DIR)
     assert len(compiled.ir.lights) == 3
 
     ir_dict = json.loads(compiled.ir_json)
@@ -460,12 +460,12 @@ def test_h0_iphone_demo_luminance_acceptance(tmp_path: Path) -> None:
     eevee_dir = tmp_path / "eevee"
     cycles_dir = tmp_path / "cycles"
     rc_p, err_p, _, _ = run_blender_executor(
-        test_ir_json, mode="preview", out_dir=eevee_dir, project_root=EXAMPLES_DIR, frames="0-0"
+        test_ir_json, mode="preview", out_dir=eevee_dir, project_root=FIXTURES_DIR, frames="0-0"
     )
     assert rc_p == 0, f"iphone preview failed: {err_p}"
 
     rc_f, err_f, _, _ = run_blender_executor(
-        test_ir_json, mode="final", out_dir=cycles_dir, project_root=EXAMPLES_DIR, frames="0-0"
+        test_ir_json, mode="final", out_dir=cycles_dir, project_root=FIXTURES_DIR, frames="0-0"
     )
     assert rc_f == 0, f"iphone final failed: {err_f}"
 

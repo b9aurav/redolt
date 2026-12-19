@@ -14,7 +14,7 @@ from test_m1_executor import BLENDER_SRC, _run_blender_expr, requires_blender
 from test_p0_golden_images import GOLDEN_PIXEL_MEAN_TOLERANCE, _mean_normalized_pixel_diff
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 GOLDEN_PNG = REPO_ROOT / "tests" / "golden_images" / "studio_soft_showcase.png"
 
 
@@ -74,8 +74,8 @@ output: out.mp4
 
 @requires_blender
 def test_v09_blender_area_lights_and_golden_preview_match(tmp_path: Path) -> None:
-    scene_yaml = EXAMPLES_DIR / "studio_soft_showcase.yaml"
-    compiled = compile_file(scene_yaml, project_root=EXAMPLES_DIR)
+    scene_yaml = FIXTURES_DIR / "studio_soft_showcase.yaml"
+    compiled = compile_file(scene_yaml, project_root=FIXTURES_DIR)
     ir_path = tmp_path / "soft_ir.json"
     ir_path.write_text(compiled.ir_json, encoding="utf-8")
 
@@ -128,7 +128,7 @@ def _plinth_shadow_max_edge_jump(png_path: Path) -> float:
 
 @requires_blender
 def test_v09_studio_soft_views_luminance_and_shadow_softness(tmp_path: Path) -> None:
-    soft_yaml = EXAMPLES_DIR / "studio_soft_showcase.yaml"
+    soft_yaml = FIXTURES_DIR / "studio_soft_showcase.yaml"
     soft_out = tmp_path / "soft_views"
     rc_soft = cli_main(
         [

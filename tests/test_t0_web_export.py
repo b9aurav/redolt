@@ -95,12 +95,12 @@ def test_capabilities_threejs_allows_core_and_rejects_unsupported() -> None:
 
     # Supported scenes compile cleanly for threejs target
     for example_name in ("stage_test.yaml", "ball_bounce.yaml"):
-        out = compile_file(REPO_ROOT / "examples" / example_name, target="threejs")
+        out = compile_file(REPO_ROOT / "tests" / "fixtures" / example_name, target="threejs")
         assert out.ir.objects
 
     # Bend track is unsupported and must raise E_UNSUPPORTED_BY_TARGET
     with pytest.raises(Stage1Error) as exc_info:
-        compile_file(REPO_ROOT / "examples" / "stem_bend.yaml", target="threejs")
+        compile_file(REPO_ROOT / "tests" / "fixtures" / "stem_bend.yaml", target="threejs")
     assert any(d.code == "E_UNSUPPORTED_BY_TARGET" for d in exc_info.value.items)
 
     # post.glare is unsupported in T0
@@ -128,7 +128,7 @@ output: preview.mp4
     # Structural deform (bend) still fails loudly even under allow_preview_approximations=True
     with pytest.raises(Stage1Error) as exc_bend_approx:
         compile_file(
-            REPO_ROOT / "examples" / "stem_bend.yaml",
+            REPO_ROOT / "tests" / "fixtures" / "stem_bend.yaml",
             target="threejs",
             allow_preview_approximations=True,
         )

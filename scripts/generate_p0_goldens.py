@@ -12,6 +12,7 @@ from engine_core.executor import find_blender_executable, run_blender_executor
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 GOLDEN_IMAGES_DIR = REPO_ROOT / "tests" / "golden_images"
 QUALITY_TARGETS_DIR = REPO_ROOT / "docs" / "quality_targets"
 
@@ -40,16 +41,16 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    yaml_files = sorted(EXAMPLES_DIR.glob("*.yaml"))
+    yaml_files = sorted(EXAMPLES_DIR.glob("*.yaml")) + sorted(FIXTURES_DIR.glob("*.yaml"))
     if not yaml_files:
-        raise SystemExit(f"No YAML files found in {EXAMPLES_DIR}")
+        raise SystemExit(f"No YAML files found in {EXAMPLES_DIR} or {FIXTURES_DIR}")
 
-    compiled_by_stem: dict[str, str] = {}
+    compiled_by_stem: dict[str, tuple[Path, str]] = {}
     for yaml_path in yaml_files:
-        out = compile_file(yaml_path, project_root=EXAMPLES_DIR)
+        out = compile_file(yaml_path, project_root=yaml_path.parent)
         ir_path = yaml_path.with_suffix(".ir.json")
         ir_path.write_text(out.ir_json, encoding="utf-8", newline="\n")
-        compiled_by_stem[yaml_path.stem] = out.ir_json
+        compiled_by_stem[yaml_path.stem] = (yaml_path.parent, out.ir_json)
         warn_suffix = f" ({len(out.warnings)} warning(s))" if out.warnings else ""
         print(f"[IR] {yaml_path.name} -> {ir_path.name}{warn_suffix}")
 
@@ -67,16 +68,17 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="p0_goldens_") as tmp:
         tmp_dir = Path(tmp)
         for scene_name in BENCHMARK_SCENES:
-            ir_json = compiled_by_stem.get(scene_name)
-            if ir_json is None:
-                print(f"[WARN] Missing benchmark YAML: examples/{scene_name}.yaml")
+            entry = compiled_by_stem.get(scene_name)
+            if entry is None:
+                print(f"[WARN] Missing benchmark YAML for {scene_name}")
                 continue
+            project_root, ir_json = entry
             scene_out = tmp_dir / scene_name
             rc, err, _stdout, _stderr = run_blender_executor(
                 ir_json,
                 mode="preview",
                 out_dir=scene_out,
-                project_root=EXAMPLES_DIR,
+                project_root=project_root,
                 frames="0-0",
             )
             if rc != 0:

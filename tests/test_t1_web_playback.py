@@ -85,7 +85,7 @@ def _c2w(v: list[float] | tuple[float, float, float]) -> tuple[float, float, flo
 @requires_node
 @requires_engine_three_build
 def test_t1_parity_pivot_rotation_door_swing_against_blender(tmp_path: Path) -> None:
-    compiled = compile_file(REPO_ROOT / "examples" / "door_swing.yaml", target="threejs")
+    compiled = compile_file(REPO_ROOT / "tests" / "fixtures" / "door_swing.yaml", target="threejs")
     ir_file = tmp_path / "door_swing.ir.json"
     ir_file.write_text(compiled.ir_json, encoding="utf-8")
     sample_frames = [0, 12, 24, 36, 48, 72]
@@ -344,9 +344,9 @@ console.log("PARITY_JSON " + JSON.stringify({{ at20, at10, at0 }}));
 def test_t1_export_web_copies_glb_and_rejects_blend(tmp_path: Path) -> None:
     out_dir = tmp_path / "glb_web"
     res = export_web_bundle(
-        REPO_ROOT / "examples" / "glb_test.yaml",
+        REPO_ROOT / "tests" / "fixtures" / "glb_test.yaml",
         out_dir,
-        project_root=REPO_ROOT / "examples",
+        project_root=REPO_ROOT / "tests" / "fixtures",
         target="threejs",
     )
     assert (out_dir / "scene_ir.json").is_file()
