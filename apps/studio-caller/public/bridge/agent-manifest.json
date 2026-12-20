@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "scene_brief_caller"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

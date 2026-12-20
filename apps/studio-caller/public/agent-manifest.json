@@ -1,0 +1,78 @@
+{
+  "brand": "Scene Brief Caller Assistant",
+  "networks": [
+    {
+      "name": "scene_brief_caller",
+      "front_man": "brief_coordinator",
+      "hocon": "./scene_brief_caller.network.json",
+      "description": "Prepare a product-shot brief and ask Redolt Studio across origins to validate YAML, list parametric models, or prepare a confirmed scene update.",
+      "tags": [
+        "agentified-website",
+        "partner-caller"
+      ],
+      "sample_queries": [
+        "What product-shot brief and starter YAML are on this page?",
+        "Validate and preview a brushed-aluminum audio dial scene on Redolt Studio.",
+        "Ask Redolt Studio which parametric models it supports and return its scene metadata.",
+        "Can this brief page render a Cycles MP4 locally?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://b9aurav.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers, after the visitor agrees, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "scene_brief_caller",
+    "front_man": "brief_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "scene_brief_caller",
+        "front_man": "brief_coordinator",
+        "aliases": [
+          "scene_brief_caller",
+          "brief_coordinator"
+        ],
+        "url": "scene_brief_caller"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_scene_brief"
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scene Brief Caller — Cross-Origin Redolt Studio Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="caller-header">
+      <div>
+        <h1 class="caller-title">Scene Brief Caller</h1>
+        <p class="caller-sub">
+          Minimal cross-origin Open Agentic Website calling Redolt Studio as a partner network
+        </p>
+      </div>
+      <a
+        id="partner-studio-link"
+        class="partner-link"
+        href="https://b9aurav.github.io/redolt/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open Redolt Studio
+      </a>
+    </header>
+
+    <main class="caller-workspace">
+      <section id="assistant" class="assistant-card" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Brief Coordinator Assistant</h2>
+        <p class="brief-note">
+          Contacts Redolt Studio only after you approve the consent card. Scene YAML edits open Redolt Studio's confirmation window on its own origin.
+        </p>
+        <p id="assistant-status" role="status">
+          Connecting the assistant...
+        </p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+
+      <section class="brief-card" aria-labelledby="brief-heading">
+        <h2 id="brief-heading">Sample Product-Shot Brief</h2>
+        <p class="brief-note">
+          This external site holds a product brief and starter YAML, and delegates validation, model inspection, and confirmed updates to Redolt Studio.
+        </p>
+        <label for="brief-input" class="brief-note">Shot brief</label>
+        <textarea id="brief-input" class="brief-textarea">Validate and preview a brushed-aluminum audio dial scene on Redolt Studio.</textarea>
+        <div class="brief-actions">
+          <button type="button" id="ask-brief-btn" class="btn-primary">
+            Copy brief to assistant input
+          </button>
+        </div>
+        <pre id="starter-yaml" class="starter-pre"># Product-shot brief starter scene (Z-up meters)
+import: [models/audio_console.model.yaml, models/audio_dial.model.yaml]
+video: {length: 4s, fps: 24, size: 1280x720, quality: low}
+scene:
+  preset: studio_soft
+  background: [0.04, 0.05, 0.07]
+objects:
+  console_deck:
+    model: audio_console
+    params: {width: 0.24, depth: 0.16, height: 0.04}
+    location: [0, 0, 0]
+  hero_dial:
+    model: audio_dial
+    parent: console_deck
+    location: [0, 0, 0.04]
+output: out.mp4</pre>
+      </section>
+    </main>
+
+    <script type="module" src="./site.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "scene_brief_caller",
+      "front_man": "brief_coordinator",
+      "aliases": [
+        "scene_brief_caller",
+        "brief_coordinator"
+      ],
+      "url": "scene_brief_caller"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

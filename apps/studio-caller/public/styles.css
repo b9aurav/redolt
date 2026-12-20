@@ -1,0 +1,242 @@
+:root {
+  --caller-bg: #f8fafc;
+  --caller-surface: #ffffff;
+  --caller-border: #d0d7de;
+  --caller-fg: #0f172a;
+  --caller-muted: #475569;
+  --caller-accent: #0f766e;
+  --caller-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --caller-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--caller-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--caller-fg);
+  background: var(--caller-bg);
+}
+
+.caller-header {
+  padding: 14px 20px;
+  background: var(--caller-surface);
+  border-bottom: 1px solid var(--caller-border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.caller-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.caller-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--caller-muted);
+}
+
+.caller-workspace {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(300px, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.assistant-card {
+  order: 2;
+  background: var(--caller-surface);
+  border: 1px solid var(--caller-border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.brief-card {
+  order: 1;
+  background: var(--caller-surface);
+  border: 1px solid var(--caller-border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.brief-card h2,
+.assistant-card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.brief-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--caller-muted);
+}
+
+.brief-textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px;
+  border: 1px solid var(--caller-border);
+  border-radius: 6px;
+  font-family: var(--caller-sans);
+  font-size: 14px;
+  resize: vertical;
+}
+
+.brief-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.btn-primary {
+  background: var(--caller-accent);
+  color: #ffffff;
+  border: 1px solid var(--caller-accent);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: 600 13px var(--caller-sans);
+  cursor: pointer;
+}
+
+.partner-link {
+  color: var(--caller-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.partner-link:hover {
+  text-decoration: underline;
+}
+
+.starter-pre {
+  margin: 12px 0 0;
+  padding: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 6px;
+  font-family: var(--caller-mono);
+  font-size: 12px;
+  overflow: auto;
+  white-space: pre;
+}
+
+#agent-app {
+  --ns-font: var(--caller-sans);
+  --ns-bg: #ffffff;
+  --ns-fg: #0f172a;
+  --ns-primary: #0f766e;
+  --ns-accent: #0f766e;
+  --ns-border: #d0d7de;
+  --ns-panelbg: #ffffff;
+  --ns-msgbg: #f1f5f9;
+  --ns-muted: #475569;
+}
+
+.assistant-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+#agent-app.ns-composed-app [data-ns-slot="chat"] {
+  height: 520px;
+}
+
+#agent-app .ns-chat {
+  background: var(--ns-bg);
+}
+
+#agent-app input[type="checkbox"],
+#agent-app input[type="radio"] {
+  width: auto;
+}
+
+#agent-app .ns-header {
+  flex-wrap: wrap;
+}
+
+#agent-app .ns-settings-body label {
+  margin: 4px 0;
+  font-weight: 400;
+}
+
+#agent-app .ns-w-label {
+  font-family: inherit;
+}
+
+#agent-app .ns-widget label {
+  margin: 0;
+}
+
+#agent-app .ns-w-radio label,
+#agent-app .ns-w-multi label,
+#agent-app .ns-w-toggle {
+  font-weight: 400;
+}
+
+#agent-app .ns-w-toggle {
+  font-size: 13px;
+}
+
+#agent-app button {
+  margin: 0;
+}
+
+#agent-app .ns-w-choice {
+  color: var(--ns-fg);
+}
+
+#agent-app .ns-devtoggle:not(.on):hover,
+#agent-app .ns-modal-close:hover {
+  background: transparent;
+}
+
+#agent-app .ns-w-choice:disabled:hover {
+  background: #fafbfc;
+}
+
+#agent-app .ns-consent {
+  background: #fffbeb;
+}
+
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status {
+  display: none;
+}
+
+#agent-app .ns-msg {
+  overflow-wrap: break-word;
+}
+
+#agent-app .ns-consent-actions {
+  flex-wrap: wrap;
+}
+
+#agent-app .ns-consent-actions button {
+  white-space: nowrap;
+}
+
+#assistant-status {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--caller-muted);
+}
+
+@media (max-width: 900px) {
+  .caller-workspace {
+    grid-template-columns: 1fr;
+  }
+}
