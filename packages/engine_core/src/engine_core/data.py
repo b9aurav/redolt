@@ -44,12 +44,15 @@ def get_material_presets() -> dict[str, Any]:
 
 @lru_cache(maxsize=4)
 def get_capabilities(target: str = "blender") -> dict[str, Any]:
-    """Loads target capabilities from `<repo_root>/capabilities/<target>.json`."""
+    """Loads target capabilities from `<repo_root>/capabilities/<target>.json` or packaged data."""
     here = Path(__file__).resolve()
     for parent in here.parents:
         cand = parent / "capabilities" / f"{target}.json"
         if cand.is_file():
             return json.loads(cand.read_text(encoding="utf-8"))
+    pkg_cand = resources.files("engine_core").joinpath("data", "capabilities", f"{target}.json")
+    if pkg_cand.is_file():
+        return json.loads(pkg_cand.read_text(encoding="utf-8"))
     raise FileNotFoundError(f"Capabilities manifest for target '{target}' not found")
 
 

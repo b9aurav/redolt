@@ -1,0 +1,65 @@
+{
+  "target": "threejs",
+  "ir_version_major": 0,
+  "features": [
+    "material_pbr",
+    "color_management",
+    "camera_nodes",
+    "camera_cuts",
+    "camera_clip",
+    "rest_scale",
+    "mesh_recipe",
+    "light_area",
+    "shading_bevel",
+    "shape_keys",
+    "decal"
+  ],
+  "geometry_kinds": [
+    "group",
+    "primitive",
+    "mesh_recipe",
+    "asset",
+    "decal",
+    "camera"
+  ],
+  "primitive_shapes": [
+    "box",
+    "sphere",
+    "cylinder",
+    "cone"
+  ],
+  "channels": [
+    "location.x",
+    "location.y",
+    "location.z",
+    "rotation_euler.x",
+    "rotation_euler.y",
+    "rotation_euler.z",
+    "scale.x",
+    "scale.y",
+    "scale.z",
+    "material.color.r",
+    "material.color.g",
+    "material.color.b",
+    "camera.lens_mm",
+    "deform.bend.angle"
+  ],
+  "deform_types": ["bend"],
+  "attach_modes": [
+    "rigid"
+  ],
+  "engines": [
+    "fast"
+  ],
+  "output_formats": [
+    "mp4",
+    "png_sequence",
+    "web_bundle"
+  ],
+  "engine_notes": {
+    "preview": "Real-time interactive WebGL preview; not a second Cycles renderer.",
+    "euler_order": "Canonical rotation_order is extrinsic; Three.js reverses the 3-character order string.",
+    "easing": "Evaluates LINEAR, CONSTANT (step), and QUAD (ease_in, ease_out, ease_in_out) matching engine_blender.",
+    "shading_bevel": "Honors smooth shading on primitives; edge bevel chamfer is omitted in real-time WebGL preview."
+  }
+}

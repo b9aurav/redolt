@@ -22,7 +22,15 @@ from .views import build_contact_sheet, parse_views_arg, render_diagnostic_views
 from .web_export import export_web_bundle
 from .web_watch import WebPreviewWatchSession
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+def _default_repo_root() -> Path:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py").is_file():
+            return parent
+    return here.parents[4] if len(here.parents) > 4 else here.parents[-1]
+
+
+REPO_ROOT = _default_repo_root()
 INSPECT_ASSET_SCRIPT = REPO_ROOT / "packages" / "engine_blender" / "src" / "engine_blender" / "tools" / "inspect_asset.py"
 
 

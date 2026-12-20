@@ -25,3 +25,8 @@ redolt = "engine_core.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+engine_core = ["data/*.json", "data/capabilities/*.json"]
+"engine_core.builtin_models" = ["*.model.yaml"]
+"engine_core.schema" = ["*.json"]

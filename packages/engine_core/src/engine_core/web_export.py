@@ -34,7 +34,8 @@ def _default_player_dist_dir() -> Path:
         cand = parent / "packages" / "engine_three" / "dist"
         if cand.is_dir():
             return cand
-    return here.parents[4] / "packages" / "engine_three" / "dist"
+    root = here.parents[4] if len(here.parents) > 4 else here.parents[-1]
+    return root / "packages" / "engine_three" / "dist"
 
 
 def split_and_pack_emsh(mesh: MeshData) -> bytes:
