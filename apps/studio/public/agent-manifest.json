@@ -1,0 +1,84 @@
+{
+  "brand": "Redolt Studio Assistant",
+  "networks": [
+    {
+      "name": "redolt_studio",
+      "front_man": "studio_director",
+      "hocon": "./redolt_studio.network.json",
+      "description": "Inspect Redolt 3D scenes, check bundled parametric models, frame the preview camera, and prepare confirmed YAML updates.",
+      "tags": [
+        "agentified-website",
+        "3d",
+        "parametric-cad"
+      ],
+      "sample_queries": [
+        "What objects and cameras are in the current scene?",
+        "List the available parametric models and their parameters.",
+        "Switch the 3D preview camera to the front view.",
+        "Load the pedestal example scene into the editor.",
+        "Render this scene to an MP4 using Blender."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "redolt_studio",
+    "front_man": "studio_director",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "redolt_studio",
+        "front_man": "studio_director",
+        "aliases": [
+          "redolt_studio",
+          "studio_director"
+        ],
+        "url": "redolt_studio"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_scene_yaml",
+      "check_scene",
+      "list_available_models",
+      "get_scene_metadata",
+      "set_camera_view",
+      "update_scene_yaml",
+      "load_example_scene"
+    ]
+  }
+}

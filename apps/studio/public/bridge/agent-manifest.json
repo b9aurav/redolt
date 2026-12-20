@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "redolt_studio"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
