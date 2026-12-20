@@ -9,6 +9,7 @@ Verified directly from `packages/*/pyproject.toml`, `packages/engine_three/packa
 | Component | Version / Spec | License | Source / Notes |
 | :--- | :--- | :--- | :--- |
 | Three.js (`three`) | `^0.187.0` (`0.187.0`) | MIT | https://github.com/mrdoob/three.js (`packages/engine_three/package.json`; WebGL preview, `OrbitControls`, `GLTFLoader`) |
+| `cognizant-ai-labs/agentic-web` (`runtime/`) | Commit `588a6b150af31d513a3a8df1be2349d51eabeb58` | Apache-2.0 | https://github.com/cognizant-ai-labs/agentic-web (copied unchanged into `apps/studio/public/runtime/`, pinned in `apps/studio/public/runtime/PIN`; license in `LICENSES/Apache-2.0.txt`) |
 | Web YAML Editor | Built-in | MIT (first-party) | Native `<textarea>` in `packages/engine_three/index.html` and `src/main.ts`; no third-party web editor library is used |
 | Pydantic (`pydantic`) | `>=2.0` (`2.14.1`) | MIT | https://github.com/pydantic/pydantic (`packages/engine_ir/pyproject.toml`, `packages/engine_core/pyproject.toml`; transitive runtime deps: `pydantic-core` `2.50.1` MIT, `annotated-types` `0.7.0` MIT, `typing-inspection` `0.4.4` MIT, `typing-extensions` `4.16.0` PSF-2.0) |
 | `ruamel.yaml` | `>=0.18` (`0.18.16`) | MIT | https://sourceforge.net/p/ruamel-yaml/ (`packages/engine_core/pyproject.toml`; C extension `ruamel.yaml.clib` `0.2.14` MIT) |
