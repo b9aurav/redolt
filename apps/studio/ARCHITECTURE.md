@@ -1,6 +1,6 @@
 # ARCHITECTURE.md: Redolt Studio (`apps/studio/`)
 
-Status: Phase S1 (Conformance-First Minimal Deploy) and Phase S2 (Self-Hosted Pyodide Compiler, Guardrails, Inline Diagnostics & Scripted Replay) implemented; Phase S3 (cross-origin `apps/studio-caller/`) pending.
+Status: Phases S1 (Conformance-First Minimal Deploy), S2 (Self-Hosted Pyodide Compiler, Guardrails, Inline Diagnostics & Scripted Replay), and S3 (Bridge Action Sharing & Cross-Origin Caller `apps/studio-caller/`) implemented.
 Written for contributors and AI coding agents. Read both the root `ARCHITECTURE.md` and this file before modifying `apps/studio/`.
 
 ## 0. Rules for Implementation
