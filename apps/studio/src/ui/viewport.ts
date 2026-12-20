@@ -2,40 +2,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildSceneFromIR, evaluateSceneAtFrame, type BuiltScene } from "@engine-three/scene";
 import type { SceneIR } from "@engine-three/types";
+import {
+  buildSceneMetadataSnapshot,
+  type CameraViewPreset,
+  type SceneMetadataSnapshot,
+} from "../catalog/metadata";
 
-export type CameraViewPreset =
-  | "front"
-  | "back"
-  | "left"
-  | "right"
-  | "top"
-  | "three_quarter"
-  | "close"
-  | "medium"
-  | "wide"
-  | "reset";
-
-export interface SceneMetadataSnapshot {
-  scene_name: string;
-  video: SceneIR["video"];
-  active_camera: string;
-  camera_mode: "shot" | "orbit";
-  active_view_preset: CameraViewPreset;
-  object_count: number;
-  objects: Array<{
-    id: string;
-    kind: string;
-    parent: string | null;
-    location: [number, number, number];
-  }>;
-  cameras: string[];
-  lights: Array<{ type: string; preset?: string; energy: number }>;
-  bounds_m: {
-    min: [number, number, number];
-    max: [number, number, number];
-    size: [number, number, number];
-  } | null;
-}
+export type { CameraViewPreset, SceneMetadataSnapshot };
 
 function emshFilename(recipeHash: string): string {
   return `${recipeHash.replace(/[:/\\]/g, "_")}.emsh`;
@@ -392,30 +365,13 @@ export class StudioViewport {
       }
     }
 
-    const cameras = this.built ? Array.from(this.built.camerasById.keys()) : [];
-    const activeCamera = this.built ? this.built.activeCameraId : "camera";
-
-    return {
-      scene_name: this.sceneName,
-      video: this.ir.video,
-      active_camera: activeCamera,
-      camera_mode: this.orbitMode ? "orbit" : "shot",
-      active_view_preset: this.activePreset,
-      object_count: this.ir.objects.length,
-      objects: this.ir.objects.map((o) => ({
-        id: o.id,
-        kind: o.geometry.kind,
-        parent: o.parent,
-        location: o.transform.location,
-      })),
-      cameras,
-      lights: this.ir.lights.map((l) => ({
-        type: l.type,
-        preset: l.preset,
-        energy: l.energy,
-      })),
-      bounds_m: bounds,
-    };
+    return buildSceneMetadataSnapshot(this.sceneName, this.ir, {
+      activeCamera: this.built ? this.built.activeCameraId : "camera",
+      cameraMode: this.orbitMode ? "orbit" : "shot",
+      activeViewPreset: this.activePreset,
+      cameras: this.built ? Array.from(this.built.camerasById.keys()) : undefined,
+      boundsM: bounds,
+    });
   }
 
   private getRenderCamera(): THREE.PerspectiveCamera | null {

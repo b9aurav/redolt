@@ -19,5 +19,19 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
+    rollupOptions: {
+      preserveEntrySignatures: "exports-only",
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        bridge: fileURLToPath(new URL("./src/bridge/bridge-actions.ts", import.meta.url)),
+      },
+      output: {
+        entryFileNames: (chunkInfo) =>
+          chunkInfo.name === "bridge"
+            ? "assets/bridge-actions-bundle.js"
+            : "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
+      },
+    },
   },
 });

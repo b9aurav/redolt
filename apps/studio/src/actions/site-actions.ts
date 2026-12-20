@@ -19,6 +19,7 @@ export interface ActionDefinition {
   name: string;
   description: string;
   effect: "read" | "write" | "irreversible";
+  availability?: "local-only" | "bridge";
   inputSchema: Record<string, unknown>;
   execute: (args: Record<string, unknown>, context?: { callerOrigin?: string }) => unknown | Promise<unknown>;
 }
@@ -422,7 +423,10 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
 }
 
 export function bindStudioActions(ctx: StudioActionContext): ActionDefinition[] {
-  const defs = createStudioActions(ctx);
+  const defs = createStudioActions(ctx).map((def) => ({
+    ...def,
+    availability: def.availability ?? ("local-only" as const),
+  }));
   (globalThis as Record<string, unknown>).__redoltStudioRegisterActions = (
     actions: ActionRegistryFacade,
   ) => {

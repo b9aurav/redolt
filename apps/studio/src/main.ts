@@ -5,6 +5,10 @@ import {
   type ActionDefinition,
   type ModelCatalogEntry,
 } from "./actions/site-actions";
+import {
+  STUDIO_SYNC_CHANNEL,
+} from "./bridge/update-window";
+import { loadFallbackModelCatalog } from "./catalog/models";
 import { StudioTransport } from "./transport/studio-transport";
 import { AgentReplayPanel } from "./ui/agent-panel";
 import { BenchPanel } from "./ui/bench-panel";
@@ -57,71 +61,6 @@ const DIALOGS: Record<string, DialogCopy> = {
 
 const GREETING =
   "I can inspect or validate Redolt YAML with the client-side Pyodide Stage 1 compiler, list bundled parametric models, frame the 3D camera, and apply confirmed YAML or example scene updates.";
-
-const BUNDLED_MODEL_FILES = [
-  "audio_console",
-  "audio_dial",
-  "iphone_v2",
-  "lowpoly_owl",
-  "potted_plant",
-  "robot",
-  "studio_plinth",
-];
-
-const BUILTIN_MODELS: ModelCatalogEntry[] = [
-  { name: "builtin:bottle", source: "builtin", path: "builtin:bottle", params: ["radius", "height"] },
-  { name: "builtin:device_body", source: "builtin", path: "builtin:device_body", params: ["width", "depth", "height"] },
-  { name: "builtin:gear", source: "builtin", path: "builtin:gear", params: ["teeth", "module", "thickness"] },
-  { name: "builtin:pedestal", source: "builtin", path: "builtin:pedestal", params: ["radius", "height"] },
-];
-
-function parseModelParams(yamlText: string): string[] {
-  const params: string[] = [];
-  const lines = yamlText.split(/\r?\n/);
-  let inParams = false;
-  for (const line of lines) {
-    if (/^params:\s*$/.test(line)) {
-      inParams = true;
-      continue;
-    }
-    if (inParams) {
-      if (/^\S/.test(line) && !/^\s*#/.test(line)) {
-        break;
-      }
-      const match = line.match(/^\s{2}([A-Za-z_][A-Za-z0-9_]*)\s*:/);
-      if (match) {
-        params.push(match[1]);
-      }
-    }
-  }
-  return params;
-}
-
-async function loadFallbackModelCatalog(baseUrl: string): Promise<ModelCatalogEntry[]> {
-  const entries = await Promise.all(
-    BUNDLED_MODEL_FILES.map(async (name): Promise<ModelCatalogEntry> => {
-      const relPath = `preload/models/${name}.model.yaml`;
-      try {
-        const res = await fetch(`${baseUrl}${relPath}`, { cache: "no-store" });
-        const text = res.ok ? await res.text() : "";
-        return {
-          name,
-          source: "bundled",
-          path: `models/${name}.model.yaml`,
-          params: text ? parseModelParams(text) : [],
-        };
-      } catch {
-        return {
-          name,
-          source: "bundled",
-          path: `models/${name}.model.yaml`,
-          params: [],
-        };
-      }
-    }),
-  );
-  return [...entries, ...BUILTIN_MODELS];
-}
 
 function reviewDetails(action: string, args: Record<string, unknown>): Record<string, string> & { refusal?: string } {
   if (action === "update_scene_yaml") {
@@ -472,6 +411,24 @@ async function main(): Promise<void> {
         message: String(error),
       },
     ]);
+  }
+
+  // Sync confirmed YAML updates arriving from Redolt Studio's bridge confirmation popup
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(STUDIO_SYNC_CHANNEL);
+      ch.addEventListener("message", (event) => {
+        const msg = event.data as { type?: string; yaml?: string } | null;
+        if (msg?.type === "CONFIRMED_YAML" && typeof msg.yaml === "string") {
+          editor.setYaml(msg.yaml);
+          if (transport.getState() === "READY") {
+            void runCompileNow();
+          }
+        }
+      });
+    }
+  } catch {
+    // Ignore BroadcastChannel limitations.
   }
 
   // Start background Pyodide worker boot after assistant & preload begin

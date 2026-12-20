@@ -39,9 +39,16 @@ export interface TransportCompileResult {
   elapsedMs?: number;
 }
 
+export interface CallerStorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
 export interface StudioTransportOptions {
   baseUrl: string;
   workerFactory?: () => WorkerLike;
+  callerStorage?: CallerStorageLike;
+  callerStoragePrefix?: string;
   checkTimeoutMs?: number;
   compileTimeoutMs?: number;
   externalMaxChecksPerMinute?: number;
@@ -75,6 +82,8 @@ export const BACKOFF_MAX_MS = 60_000;
 export class StudioTransport {
   private readonly baseUrl: string;
   private readonly workerFactory: () => WorkerLike;
+  private readonly callerStorage?: CallerStorageLike;
+  private readonly callerStoragePrefix: string;
   private readonly checkTimeoutMs: number;
   private readonly compileTimeoutMs: number;
   private readonly externalMaxChecksPerMinute: number;
@@ -102,6 +111,8 @@ export class StudioTransport {
         new Worker(new URL("../worker/compiler.worker.ts", import.meta.url), {
           type: "module",
         }));
+    this.callerStorage = options.callerStorage;
+    this.callerStoragePrefix = options.callerStoragePrefix ?? "redolt:caller_guard:";
     this.checkTimeoutMs = options.checkTimeoutMs ?? CHECK_TIMEOUT_MS;
     this.compileTimeoutMs = options.compileTimeoutMs ?? COMPILE_TIMEOUT_MS;
     this.externalMaxChecksPerMinute =
@@ -312,6 +323,25 @@ export class StudioTransport {
   }
 
   private getOrCreateCaller(caller: string): CallerTracker {
+    if (this.callerStorage && caller !== "local") {
+      try {
+        const raw = this.callerStorage.getItem(`${this.callerStoragePrefix}${caller}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<CallerTracker>;
+          const loaded: CallerTracker = {
+            checkTimestamps: Array.isArray(parsed.checkTimestamps)
+              ? parsed.checkTimestamps.filter((n): n is number => typeof n === "number")
+              : [],
+            timeoutStreak: typeof parsed.timeoutStreak === "number" ? parsed.timeoutStreak : 0,
+            cooldownUntil: typeof parsed.cooldownUntil === "number" ? parsed.cooldownUntil : 0,
+          };
+          this.callers.set(caller, loaded);
+          return loaded;
+        }
+      } catch {
+        // Fallback cleanly to in-memory map if storage is unavailable or corrupt.
+      }
+    }
     let tracker = this.callers.get(caller);
     if (!tracker) {
       tracker = { checkTimestamps: [], timeoutStreak: 0, cooldownUntil: 0 };
@@ -320,7 +350,22 @@ export class StudioTransport {
     return tracker;
   }
 
-  private checkCallerGuard(caller: string): { ok: true } | { ok: false; reason: "E_RATE_LIMITED"; retry_after_ms: number; detail: string } {
+  private saveCaller(caller: string, tracker: CallerTracker): void {
+    this.callers.set(caller, tracker);
+    if (this.callerStorage && caller !== "local") {
+      try {
+        this.callerStorage.setItem(
+          `${this.callerStoragePrefix}${caller}`,
+          JSON.stringify(tracker),
+        );
+      } catch {
+        // Ignore storage quota / privacy mode restrictions cleanly.
+      }
+    }
+  }
+
+  /** Inspect rate limit and cooldown state without recording a new attempt. */
+  peekCallerAccess(caller: string): { ok: true } | { ok: false; reason: "E_RATE_LIMITED"; retry_after_ms: number; detail: string } {
     if (caller === "local") {
       return { ok: true };
     }
@@ -337,9 +382,9 @@ export class StudioTransport {
       };
     }
 
-    tracker.checkTimestamps = tracker.checkTimestamps.filter((ts) => nowMs - ts < this.rateWindowMs);
-    if (tracker.checkTimestamps.length >= this.externalMaxChecksPerMinute) {
-      const oldest = tracker.checkTimestamps[0];
+    const recent = tracker.checkTimestamps.filter((ts) => nowMs - ts < this.rateWindowMs);
+    if (recent.length >= this.externalMaxChecksPerMinute) {
+      const oldest = recent[0];
       const retryMs = Math.max(1, this.rateWindowMs - (nowMs - oldest));
       return {
         ok: false,
@@ -348,8 +393,23 @@ export class StudioTransport {
         detail: `Rate limit (${this.externalMaxChecksPerMinute} checks/minute) exceeded for '${caller}'.`,
       };
     }
+    return { ok: true };
+  }
 
+  private checkCallerGuard(caller: string): { ok: true } | { ok: false; reason: "E_RATE_LIMITED"; retry_after_ms: number; detail: string } {
+    if (caller === "local") {
+      return { ok: true };
+    }
+    const nowMs = this.now();
+    const tracker = this.getOrCreateCaller(caller);
+    const peek = this.peekCallerAccess(caller);
+    if (!peek.ok) {
+      return peek;
+    }
+
+    tracker.checkTimestamps = tracker.checkTimestamps.filter((ts) => nowMs - ts < this.rateWindowMs);
     tracker.checkTimestamps.push(nowMs);
+    this.saveCaller(caller, tracker);
     return { ok: true };
   }
 
@@ -361,12 +421,14 @@ export class StudioTransport {
       this.backoffBaseMs * Math.pow(2, tracker.timeoutStreak - 1),
     );
     tracker.cooldownUntil = this.now() + cooldownMs;
+    this.saveCaller(caller, tracker);
   }
 
   private clearTimeoutStreak(caller: string): void {
-    const tracker = this.callers.get(caller);
-    if (tracker) {
+    const tracker = this.callers.get(caller) ?? this.getOrCreateCaller(caller);
+    if (tracker.timeoutStreak !== 0) {
       tracker.timeoutStreak = 0;
+      this.saveCaller(caller, tracker);
     }
   }
 
