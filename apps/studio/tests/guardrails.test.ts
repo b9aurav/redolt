@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  MAX_ACTIONS,
+  MAX_NESTING_DEPTH,
+  MAX_OBJECTS,
+  MAX_PARTS_PER_OBJECT,
+  MAX_YAML_BYTES,
+  MAX_YAML_LINES,
+  validateYamlLimits,
+} from "../src/worker/limits";
+import {
+  StudioTransport,
+  type WorkerLike,
+} from "../src/transport/studio-transport";
+import type { WorkerRequest, WorkerResponse } from "../src/worker/protocol";
+
+class FakeWorker implements WorkerLike {
+  onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
+  onerror: ((event: ErrorEvent | Event) => void) | null = null;
+  posted: WorkerRequest[] = [];
+  terminated = false;
+
+  postMessage(message: WorkerRequest): void {
+    this.posted.push(message);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+
+  emit(data: WorkerResponse): void {
+    this.onmessage?.({ data } as MessageEvent<WorkerResponse>);
+  }
+}
+
+test("limits: accepts valid small YAML", () => {
+  const res = validateYamlLimits(
+    "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects:\n  box:\n    parts:\n      p: {shape: box, size: 1}\noutput: out.mp4\n",
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.objectCount, 1);
+});
+
+test("limits: rejects payload exceeding 64 KB", () => {
+  const big = `objects:\n  a:\n    note: "${"x".repeat(MAX_YAML_BYTES + 100)}"\n`;
+  const res = validateYamlLimits(big);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "E_LIMIT_EXCEEDED");
+  assert.match(res.detail ?? "", /byte limit/i);
+});
+
+test("limits: rejects payload exceeding 1,500 lines", () => {
+  const lines = Array.from({ length: MAX_YAML_LINES + 1 }, (_, i) => `# line ${i}`).join("\n");
+  const res = validateYamlLimits(lines);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "E_LIMIT_EXCEEDED");
+  assert.match(res.detail ?? "", /line limit/i);
+});
+
+test("limits: rejects deeply nested YAML beyond 32 levels", () => {
+  const deep = `${"{".repeat(MAX_NESTING_DEPTH + 2)}${"}".repeat(MAX_NESTING_DEPTH + 2)}`;
+  const res = validateYamlLimits(deep);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "E_LIMIT_EXCEEDED");
+  assert.match(res.detail ?? "", /nesting depth/i);
+});
+
+test("limits: rejects object, part, and action counts exceeding caps", () => {
+  const tooManyObjects = [
+    "objects:",
+    ...Array.from({ length: MAX_OBJECTS + 1 }, (_, i) => `  o${i}: {}`),
+  ].join("\n");
+  assert.equal(validateYamlLimits(tooManyObjects).reason, "E_LIMIT_EXCEEDED");
+
+  const tooManyParts = [
+    "objects:",
+    "  hero:",
+    "    parts:",
+    ...Array.from({ length: MAX_PARTS_PER_OBJECT + 1 }, (_, i) => `      p${i}: {}`),
+  ].join("\n");
+  assert.equal(validateYamlLimits(tooManyParts).reason, "E_LIMIT_EXCEEDED");
+
+  const tooManyActions = [
+    "actions:",
+    ...Array.from({ length: MAX_ACTIONS + 1 }, (_, i) => `  a${i}: {}`),
+  ].join("\n");
+  assert.equal(validateYamlLimits(tooManyActions).reason, "E_LIMIT_EXCEEDED");
+});
+
+test("transport: gates calls with E_NOT_READY during BOOTING and succeeds after READY", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8080/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+
+  const startPromise = transport.start();
+  assert.equal(transport.getState(), "BOOTING");
+  assert.equal(workers.length, 1);
+
+  const gated = await transport.check("video: {}", { caller: "local" });
+  assert.equal(gated.ok, false);
+  assert.equal(gated.reason, "E_NOT_READY");
+  assert.equal(gated.retry_after_ms, 2000);
+  // Only INIT was sent to the worker; gated check never reached worker
+  assert.equal(workers[0].posted.length, 1);
+
+  const initMsg = workers[0].posted[0];
+  assert.equal(initMsg.type, "INIT");
+  workers[0].emit({ id: initMsg.id, type: "READY", ok: true, pyodideVersion: "0.29.5", models: [] });
+  await startPromise;
+  assert.equal(transport.getState(), "READY");
+
+  const checkPromise = transport.check("video: {}", { caller: "local" });
+  const checkMsg = workers[0].posted[1];
+  assert.equal(checkMsg.type, "CHECK");
+  workers[0].emit({ id: checkMsg.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  const res = await checkPromise;
+  assert.equal(res.ok, true);
+  assert.equal(res.valid, true);
+  transport.dispose();
+});
+
+test("transport: terminates hung worker on timeout, restarts, and applies exponential backoff", async () => {
+  let clock = 1000;
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8080/redolt/",
+    checkTimeoutMs: 25,
+    compileTimeoutMs: 40,
+    backoffBaseMs: 15_000,
+    backoffMaxMs: 60_000,
+    now: () => clock,
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+
+  const boot1 = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot1;
+
+  // Trigger timeout #1 from external caller -> terminates worker[0], restarts worker[1], sets 15s cooldown
+  const res1 = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(res1.ok, false);
+  assert.equal(res1.reason, "E_COMPILE_TIMEOUT");
+  assert.equal(workers[0].terminated, true);
+  assert.equal(transport.getState(), "RESTARTING");
+  assert.equal(workers.length, 2);
+
+  // Immediately calling again from same peer hits 15s exponential backoff cooldown
+  const cooled = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(cooled.ok, false);
+  assert.equal(cooled.reason, "E_RATE_LIMITED");
+  assert.equal(cooled.retry_after_ms, 15_000);
+
+  // Ready worker[1] and advance clock past 15s cooldown -> timeout #2 triggers 30s cooldown
+  workers[1].emit({ id: workers[1].posted[0].id, type: "READY", ok: true });
+  assert.equal(transport.getState(), "READY");
+  clock += 15_001;
+
+  const res2 = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(res2.reason, "E_COMPILE_TIMEOUT");
+  assert.equal(workers[1].terminated, true);
+
+  const cooled2 = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(cooled2.reason, "E_RATE_LIMITED");
+  assert.equal(cooled2.retry_after_ms, 30_000);
+
+  // Ready worker[2] and advance clock past 30s -> timeout #3 triggers 60s cooldown
+  workers[2].emit({ id: workers[2].posted[0].id, type: "READY", ok: true });
+  clock += 30_001;
+  const res3 = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(res3.reason, "E_COMPILE_TIMEOUT");
+
+  const cooled3 = await transport.check("video: {}", { caller: "https://peer.example" });
+  assert.equal(cooled3.reason, "E_RATE_LIMITED");
+  assert.equal(cooled3.retry_after_ms, 60_000);
+
+  transport.dispose();
+});
+
+test("transport: enforces 6 checks/minute rate limit per external caller", async () => {
+  let clock = 10_000;
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8080/redolt/",
+    externalMaxChecksPerMinute: 6,
+    rateWindowMs: 60_000,
+    now: () => clock,
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  for (let i = 0; i < 6; i += 1) {
+    const p = transport.check("video: {}", { caller: "https://caller.example" });
+    const lastMsg = workers[0].posted[workers[0].posted.length - 1];
+    workers[0].emit({ id: lastMsg.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+    const r = await p;
+    assert.equal(r.ok, true);
+  }
+
+  // 7th check within 60s is rate-limited
+  const blocked = await transport.check("video: {}", { caller: "https://caller.example" });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "E_RATE_LIMITED");
+  assert.ok((blocked.retry_after_ms ?? 0) > 0);
+
+  // Local caller is not blocked by external caller's rate limit
+  const localP = transport.check("video: {}", { caller: "local" });
+  const localMsg = workers[0].posted[workers[0].posted.length - 1];
+  workers[0].emit({ id: localMsg.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  assert.equal((await localP).ok, true);
+
+  // Advancing 60s resets sliding window for external caller
+  clock += 60_001;
+  const afterWindowP = transport.check("video: {}", { caller: "https://caller.example" });
+  const afterMsg = workers[0].posted[workers[0].posted.length - 1];
+  workers[0].emit({ id: afterMsg.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  assert.equal((await afterWindowP).ok, true);
+
+  transport.dispose();
+});
