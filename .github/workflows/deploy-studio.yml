@@ -35,6 +35,9 @@ jobs:
           path: apps/studio/.cache
           key: pyodide-core-0.29.5-v1
 
+      - name: Install Python build & validation dependencies
+        run: python -m pip install --upgrade pip "setuptools>=68.0" "pydantic>=2.0" "ruamel.yaml>=0.18"
+
       - name: Bundle self-hosted Pyodide & Python wheels
         run: python apps/studio/scripts/prepare_pyodide.py
 
@@ -49,6 +52,7 @@ jobs:
         working-directory: apps/studio
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Verify generated Open Agentic Web & Pyodide artifacts in dist/
