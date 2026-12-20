@@ -1,5 +1,13 @@
 import "./styles.css";
-import { bindStudioActions, type ModelCatalogEntry } from "./actions/site-actions";
+import {
+  BUNDLED_EXAMPLES,
+  bindStudioActions,
+  type ActionDefinition,
+  type ModelCatalogEntry,
+} from "./actions/site-actions";
+import { StudioTransport } from "./transport/studio-transport";
+import { AgentReplayPanel } from "./ui/agent-panel";
+import { BenchPanel } from "./ui/bench-panel";
 import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
 import { validateYamlLimits } from "./worker/limits";
@@ -35,20 +43,20 @@ interface RuntimeEngine {
 const DIALOGS: Record<string, DialogCopy> = {
   update_scene_yaml: {
     title: "Apply scene YAML update?",
-    sentence: "This will replace the current YAML text in the Redolt Studio editor.",
+    sentence: "This will validate, compile, and replace the current YAML text in Redolt Studio.",
     confirm: "Apply YAML update",
     decline: "Keep current YAML",
   },
   load_example_scene: {
     title: "Load bundled example scene?",
-    sentence: "This will replace your current editor YAML and reload the 3D viewport with the selected example.",
+    sentence: "This will replace your current editor YAML and compile the selected example into the 3D viewport.",
     confirm: "Load example scene",
     decline: "Keep current scene",
   },
 };
 
 const GREETING =
-  "I can inspect the active Redolt YAML, list bundled parametric models, frame the 3D camera, and propose confirmed YAML or example scene updates.";
+  "I can inspect or validate Redolt YAML with the client-side Pyodide Stage 1 compiler, list bundled parametric models, frame the 3D camera, and apply confirmed YAML or example scene updates.";
 
 const BUNDLED_MODEL_FILES = [
   "audio_console",
@@ -89,7 +97,7 @@ function parseModelParams(yamlText: string): string[] {
   return params;
 }
 
-async function loadModelCatalog(baseUrl: string): Promise<ModelCatalogEntry[]> {
+async function loadFallbackModelCatalog(baseUrl: string): Promise<ModelCatalogEntry[]> {
   const entries = await Promise.all(
     BUNDLED_MODEL_FILES.map(async (name): Promise<ModelCatalogEntry> => {
       const relPath = `preload/models/${name}.model.yaml`;
@@ -120,7 +128,7 @@ function reviewDetails(action: string, args: Record<string, unknown>): Record<st
     const yaml = typeof args.yaml === "string" ? args.yaml : "";
     const limit = validateYamlLimits(yaml);
     if (!limit.ok) {
-      return { refusal: limit.message ?? "YAML payload exceeds Studio limits." };
+      return { refusal: limit.detail ?? limit.message ?? "YAML payload exceeds Studio limits." };
     }
     const details: Record<string, string> = {
       "Payload size": `${limit.bytes} bytes (${limit.lines} lines)`,
@@ -138,7 +146,7 @@ function reviewDetails(action: string, args: Record<string, unknown>): Record<st
     }
     return {
       Example: example,
-      Effect: "Replaces current editor YAML and reloads viewport",
+      Effect: "Replaces current editor YAML and compiles example into viewport",
     };
   }
   return {};
@@ -205,6 +213,24 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
   });
 }
 
+function confirmStudioAction(action: string, args: Record<string, unknown>): Promise<boolean> {
+  const details = reviewDetails(action, args);
+  if (details.refusal) {
+    throw new Error(details.refusal);
+  }
+  const copy = DIALOGS[action] ?? {
+    title: `Confirm ${action}?`,
+    sentence: "Confirm this scene mutation before applying it.",
+    confirm: "Confirm",
+    decline: "Decline",
+  };
+  return openConfirmationDialog({
+    ...copy,
+    details,
+    exact: `${action} on ${window.location.origin} (irreversible)\n${JSON.stringify(args, null, 2)}`,
+  });
+}
+
 function keepFocusInChat(): void {
   if (document.activeElement === document.body || document.activeElement === null) {
     document.querySelector<HTMLElement>("#ns-input")?.focus();
@@ -245,16 +271,7 @@ async function bootAssistant(siteBase: string): Promise<void> {
       const own = items.length === 1 && items[0].origin === pageOrigin;
       if (own && Object.hasOwn(DIALOGS, items[0].action)) {
         const item = items[0];
-        const details = reviewDetails(item.action, item.arguments || {});
-        if (details.refusal) {
-          throw new Error(details.refusal);
-        }
-        const copy = DIALOGS[item.action];
-        confirmed = await openConfirmationDialog({
-          ...copy,
-          details,
-          exact: `${item.action} on ${item.origin} (${item.effect})\n${JSON.stringify(item.arguments, null, 2)}`,
-        });
+        confirmed = await confirmStudioAction(item.action, item.arguments || {});
       } else {
         confirmed = await defaultReview(items);
       }
@@ -271,7 +288,7 @@ async function bootAssistant(siteBase: string): Promise<void> {
     const needsKey = needsByokKey(engine);
     if (statusEl) {
       statusEl.textContent = needsKey
-        ? "Assistant needs your AI provider key. Add it in AI model settings below."
+        ? "Assistant needs your AI provider key. Add it in AI model settings below, or run Scripted replay above."
         : "Assistant connected to this page.";
     }
     if (!needsKey) {
@@ -283,7 +300,7 @@ async function bootAssistant(siteBase: string): Promise<void> {
   } catch (error) {
     if (statusEl) {
       statusEl.textContent =
-        "The assistant could not load. You can still use the editor and viewport directly.";
+        "The assistant could not load. You can still use the editor, Pyodide compiler, and viewport directly.";
     }
     console.error("Assistant startup failed", error);
   }
@@ -291,6 +308,8 @@ async function bootAssistant(siteBase: string): Promise<void> {
 
 async function main(): Promise<void> {
   const siteBase = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+
+  const transport = new StudioTransport({ baseUrl: siteBase });
 
   const viewport = new StudioViewport({
     container: document.getElementById("viewport-wrap")!,
@@ -302,6 +321,9 @@ async function main(): Promise<void> {
     modeBtnEl: document.getElementById("mode-btn") as HTMLButtonElement,
   });
 
+  let runCheckNow: () => Promise<void> = async () => {};
+  let runCompileNow: () => Promise<void> = async () => {};
+
   const editor = new StudioEditor({
     textarea: document.getElementById("yaml-editor") as HTMLTextAreaElement,
     compilerStatusEl: document.getElementById("compiler-status")!,
@@ -309,6 +331,58 @@ async function main(): Promise<void> {
     cursorEl: document.getElementById("editor-cursor")!,
     exportBtn: document.getElementById("export-blender-btn") as HTMLButtonElement,
     exportHintEl: document.getElementById("export-hint")!,
+    approxNoticeEl: document.getElementById("approx-notice"),
+    checkBtn: document.getElementById("check-btn") as HTMLButtonElement,
+    compileBtn: document.getElementById("compile-btn") as HTMLButtonElement,
+    onCheck: () => void runCheckNow(),
+    onCompile: () => void runCompileNow(),
+  });
+
+  transport.onStateChange((state, detail) => {
+    editor.setCompilerState(state, detail);
+  });
+
+  runCheckNow = async () => {
+    const res = await transport.check(editor.getYaml(), {
+      verifyGeometry: false,
+      fileLabel: editor.getFilename(),
+      caller: "local",
+    });
+    if (res.ok) {
+      editor.setDiagnostics(res.diagnostics, `Compiler Ready (checked in ${res.elapsedMs ?? 0} ms)`);
+    } else if (res.diagnostics.length > 0) {
+      editor.setDiagnostics(res.diagnostics);
+    }
+  };
+
+  runCompileNow = async () => {
+    const yaml = editor.getYaml();
+    const res = await transport.compile(yaml, {
+      fileLabel: editor.getFilename(),
+      caller: "local",
+    });
+    if (res.ok && res.ir && res.meshes) {
+      await viewport.loadCompiledScene(
+        editor.getFilename().replace(/\.ya?ml$/i, ""),
+        res.ir,
+        res.meshes,
+      );
+      editor.setDiagnostics(res.diagnostics, `Compiler Ready (compiled in ${res.elapsedMs ?? 0} ms)`);
+    } else if (res.diagnostics.length > 0) {
+      editor.setDiagnostics(res.diagnostics);
+    }
+  };
+
+  // Debounced live check when user edits YAML while compiler is READY
+  let editTimer: ReturnType<typeof setTimeout> | null = null;
+  editor.onEdit(() => {
+    if (transport.getState() !== "READY") return;
+    if (editTimer !== null) clearTimeout(editTimer);
+    editTimer = setTimeout(() => {
+      if (transport.getState() === "READY") {
+        void runCheckNow();
+      }
+    }, 550);
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-cam-preset]").forEach((btn) => {
@@ -320,15 +394,56 @@ async function main(): Promise<void> {
     });
   });
 
-  const models = await loadModelCatalog(siteBase);
-  bindStudioActions({
+  const fallbackModels = await loadFallbackModelCatalog(siteBase);
+  const actionDefs = bindStudioActions({
     editor,
     viewport,
+    transport,
     baseUrl: siteBase,
-    models,
+    fallbackModels,
+  });
+  const actionsByName = new Map<string, ActionDefinition>(
+    actionDefs.map((def) => [def.name, def]),
+  );
+
+  // Wire example loader button
+  const exampleSelect = document.getElementById("example-select") as HTMLSelectElement;
+  const loadExampleBtn = document.getElementById("load-example-btn") as HTMLButtonElement;
+  loadExampleBtn.addEventListener("click", async () => {
+    const key = exampleSelect.value;
+    if (!Object.hasOwn(BUNDLED_EXAMPLES, key)) return;
+    const loadAction = actionsByName.get("load_example_scene");
+    if (!loadAction) return;
+    await loadAction.execute({ example: key }, { callerOrigin: "local" });
   });
 
-  // Load precompiled audio_dial scene + YAML immediately
+  // Mount Scripted Replay (real validator) & Benchmark Evidence drawer
+  const replayMount = document.getElementById("replay-mount");
+  if (replayMount) {
+    new AgentReplayPanel({
+      container: replayMount,
+      depsFactory: ({ onLog, onStatus }) => ({
+        transport,
+        editor,
+        actionsByName,
+        confirmIrreversible: confirmStudioAction,
+        onLog,
+        onStatus,
+      }),
+    });
+  }
+
+  const benchMount = document.getElementById("bench-mount");
+  if (benchMount) {
+    new BenchPanel({
+      container: benchMount,
+      baseUrl: siteBase,
+    });
+  }
+
+  // Start background Pyodide worker boot while loading instant preload at T=0
+  void transport.start();
+
   try {
     const [yamlRes] = await Promise.all([
       fetch(`${siteBase}preload/audio_dial.yaml`, { cache: "no-store" }),
@@ -343,10 +458,16 @@ async function main(): Promise<void> {
     }
   } catch (error) {
     console.error("Failed to load preload scene", error);
-    editor.setDiagnostics(
-      [{ code: "E_PRELOAD", message: String(error), line: 1, column: 1 }],
-      "Compiler: preload failed",
-    );
+    editor.setDiagnostics([
+      {
+        code: "E_PRELOAD",
+        severity: "error",
+        line: 1,
+        column: 1,
+        path: "<preload>",
+        message: String(error),
+      },
+    ]);
   }
 
   await bootAssistant(siteBase);

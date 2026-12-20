@@ -1,6 +1,6 @@
 # ARCHITECTURE.md: Redolt Studio (`apps/studio/`)
 
-Status: Phase S1 (Conformance-First Minimal Deploy) implemented; Phase S2 (Pyodide Web Worker) and Phase S3 (cross-origin caller) pending.
+Status: Phase S1 (Conformance-First Minimal Deploy) and Phase S2 (Self-Hosted Pyodide Compiler, Guardrails, Inline Diagnostics & Scripted Replay) implemented; Phase S3 (cross-origin `apps/studio-caller/`) pending.
 Written for contributors and AI coding agents. Read both the root `ARCHITECTURE.md` and this file before modifying `apps/studio/`.
 
 ## 0. Rules for Implementation
@@ -231,17 +231,22 @@ redolt render scene.yaml
 node "$AGENTIC_WEB_DIR/skills/agentify-website/scripts/build_network.mjs" \
   agent/redolt_studio.hocon \
   --manifest public/agent-manifest.json \
+  --runtime public/runtime \
+  --out public/redolt_studio.network.json \
   --check
 ```
 2. **Spec Conformance Check (`Result: PASS`):**
 ```bash
-node "$AGENTIC_WEB_DIR/conformance/check_site.mjs" [https://b9aurav.github.io/redolt/](https://b9aurav.github.io/redolt/)
+node "$AGENTIC_WEB_DIR/conformance/check_site.mjs" https://b9aurav.github.io/redolt/
 ```
 3. **Live HTTP & CORS Verification:**
 ```bash
-curl -sI [https://b9aurav.github.io/redolt/agent-manifest.json](https://b9aurav.github.io/redolt/agent-manifest.json)
-curl -sI [https://b9aurav.github.io/redolt/redolt_studio.network.json](https://b9aurav.github.io/redolt/redolt_studio.network.json)
-curl -sI [https://b9aurav.github.io/redolt/.well-known/agent-card.json](https://b9aurav.github.io/redolt/.well-known/agent-card.json)
+curl -sI https://b9aurav.github.io/redolt/agent-manifest.json
+curl -sI https://b9aurav.github.io/redolt/redolt_studio.network.json
+curl -sI https://b9aurav.github.io/redolt/links.json
+curl -sI https://b9aurav.github.io/redolt/agent-mcp.json
+curl -sI https://b9aurav.github.io/redolt/.well-known/nsdeploy.json
+curl -sI https://b9aurav.github.io/redolt/.well-known/nsdeploy-agent.json
 ```
 Confirm `200 OK` and `access-control-allow-origin: *` on all public agent artifacts.
 4. **Default Egress Check:** Open the deployed URL in an incognito window with DevTools Network tab open. Before configuring BYOK or approving a peer call, confirm **no third-party origins are contacted** (no Pyodide CDN, no PyPI, no external fonts, no analytics).

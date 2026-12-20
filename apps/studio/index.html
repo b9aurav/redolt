@@ -10,16 +10,32 @@
     <header class="topbar">
       <div class="brand-group">
         <strong class="brand-title">Redolt Studio</strong>
-        <span id="compiler-status" class="status-badge">Compiler: Phase S1 preload mode</span>
+        <span id="compiler-status" class="status-badge">Booting Pyodide...</span>
       </div>
       <div class="topbar-actions">
+        <div class="example-picker">
+          <label for="example-select" class="sr-only">Example scene</label>
+          <select id="example-select" class="select-input" aria-label="Example scene">
+            <option value="audio_dial">audio_dial (Demo Showcase)</option>
+            <option value="owl_and_plant_cinematic">owl_and_plant_cinematic</option>
+            <option value="showcase_phone_v2">showcase_phone_v2</option>
+            <option value="showcase_robot">showcase_robot</option>
+            <option value="rocket_launch">rocket_launch</option>
+            <option value="zen_courtyard">zen_courtyard</option>
+            <option value="pedestal">pedestal</option>
+          </select>
+          <button type="button" id="load-example-btn" class="btn-secondary">Load Example</button>
+        </div>
         <div class="cam-presets" role="group" aria-label="Camera presets">
           <button type="button" class="btn-secondary" data-cam-preset="three_quarter">3/4</button>
           <button type="button" class="btn-secondary" data-cam-preset="front">Front</button>
           <button type="button" class="btn-secondary" data-cam-preset="top">Top</button>
           <button type="button" id="reset-view-btn" class="btn-secondary" data-cam-preset="reset">Reset View</button>
         </div>
-        <button type="button" id="export-blender-btn" class="btn-primary">Export for Blender</button>
+        <div class="export-group">
+          <span id="approx-notice" class="approx-badge" hidden></span>
+          <button type="button" id="export-blender-btn" class="btn-primary">Export for Blender</button>
+        </div>
       </div>
     </header>
 
@@ -46,8 +62,14 @@
 
         <div class="pane-card editor-card">
           <div class="pane-header">
-            <span class="pane-title">Scene YAML</span>
-            <span id="editor-cursor" class="pane-meta">audio_dial.yaml · Ln 1, Col 1 · v1</span>
+            <div class="editor-header-left">
+              <span class="pane-title">Scene YAML</span>
+              <span id="editor-cursor" class="pane-meta">audio_dial.yaml · Ln 1, Col 1 · v1</span>
+            </div>
+            <div class="editor-header-actions">
+              <button type="button" id="check-btn" class="btn-secondary" disabled>Check</button>
+              <button type="button" id="compile-btn" class="btn-primary" disabled>Compile &amp; Preview</button>
+            </div>
           </div>
           <textarea
             id="yaml-editor"
@@ -55,18 +77,23 @@
             spellcheck="false"
             aria-label="Scene YAML editor"
           ></textarea>
-          <pre id="diagnostics-panel" class="diagnostics-panel">No diagnostics. Preloaded scene IR is active.</pre>
+          <div id="diagnostics-panel" class="diagnostics-panel" aria-live="polite">
+            <div class="diag-empty">0 errors, 0 warnings.</div>
+          </div>
         </div>
+
+        <div id="bench-mount"></div>
       </section>
 
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask Redolt Studio</h2>
         <p class="assistant-intro">
-          Inspect the active scene YAML, check bundled parametric models, frame the 3D preview camera, or confirm YAML edits.
+          Inspect or validate YAML with the client-side Pyodide Stage 1 compiler, frame the 3D preview camera, or confirm scene edits.
         </p>
         <p class="assistant-note">
           Your messages and this page's scene data go to the LLM provider you choose in the settings below. You confirm any scene edit or example load before it happens.
         </p>
+        <div id="replay-mount"></div>
         <p id="assistant-status" role="status">
           Connecting the assistant… If this message stays, the assistant could not load. You can still use the editor and viewport directly.
         </p>

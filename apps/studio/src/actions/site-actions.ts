@@ -1,19 +1,17 @@
+import { StudioTransport } from "../transport/studio-transport";
 import { StudioEditor } from "../ui/editor";
 import { CameraViewPreset, StudioViewport } from "../ui/viewport";
 import { validateYamlLimits } from "../worker/limits";
+import type { Diagnostic, ModelInfo } from "../worker/protocol";
 
-export interface ModelCatalogEntry {
-  name: string;
-  source: "bundled" | "builtin";
-  path: string;
-  params: string[];
-}
+export type ModelCatalogEntry = ModelInfo;
 
 export interface StudioActionContext {
   editor: StudioEditor;
   viewport: StudioViewport;
+  transport: StudioTransport;
   baseUrl: string;
-  models: ModelCatalogEntry[];
+  fallbackModels: ModelCatalogEntry[];
   onSceneLoaded?: (name: string) => void;
 }
 
@@ -22,7 +20,7 @@ export interface ActionDefinition {
   description: string;
   effect: "read" | "write" | "irreversible";
   inputSchema: Record<string, unknown>;
-  execute: (args: Record<string, unknown>) => unknown | Promise<unknown>;
+  execute: (args: Record<string, unknown>, context?: { callerOrigin?: string }) => unknown | Promise<unknown>;
 }
 
 export interface ActionRegistryFacade {
@@ -42,16 +40,41 @@ const CAMERA_PRESETS: CameraViewPreset[] = [
   "reset",
 ];
 
-const EXAMPLES: Record<string, { yamlPath: string; irPath: string; filename: string }> = {
+export const BUNDLED_EXAMPLES: Record<string, { yamlPath: string; filename: string; preloadIrPath?: string }> = {
   audio_dial: {
     yamlPath: "preload/audio_dial.yaml",
-    irPath: "preload/audio_dial.ir.json",
     filename: "audio_dial.yaml",
+    preloadIrPath: "preload/audio_dial.ir.json",
+  },
+  demo_showcase: {
+    yamlPath: "preload/examples/demo_showcase.yaml",
+    filename: "demo_showcase.yaml",
+    preloadIrPath: "preload/audio_dial.ir.json",
+  },
+  owl_and_plant_cinematic: {
+    yamlPath: "preload/examples/owl_and_plant_cinematic.yaml",
+    filename: "owl_and_plant_cinematic.yaml",
+  },
+  showcase_phone_v2: {
+    yamlPath: "preload/examples/showcase_phone_v2.yaml",
+    filename: "showcase_phone_v2.yaml",
+  },
+  showcase_robot: {
+    yamlPath: "preload/examples/showcase_robot.yaml",
+    filename: "showcase_robot.yaml",
+  },
+  rocket_launch: {
+    yamlPath: "preload/examples/rocket_launch.yaml",
+    filename: "rocket_launch.yaml",
+  },
+  zen_courtyard: {
+    yamlPath: "preload/examples/zen_courtyard.yaml",
+    filename: "zen_courtyard.yaml",
   },
   pedestal: {
     yamlPath: "preload/pedestal.yaml",
-    irPath: "preload/pedestal.ir.json",
     filename: "pedestal.yaml",
+    preloadIrPath: "preload/pedestal.ir.json",
   },
 };
 
@@ -84,7 +107,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const checkScene: ActionDefinition = {
     name: "check_scene",
     description:
-      "Validate Redolt YAML (enforces 64 KB / 1,500-line / nesting limits and returns line:col diagnostics). Does not modify the editor. In Phase S1 preload mode returns E_NOT_READY until the Phase S2 Pyodide worker is wired.",
+      "Run deterministic Stage 1 Redolt YAML validation in the Pyodide worker (enforces 64 KB / 1,500-line / nesting limits and returns exact line:col diagnostics). Does not modify editor or viewport state.",
     effect: "read",
     inputSchema: {
       type: "object",
@@ -95,39 +118,45 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           maxLength: 65536,
           description: "Optional YAML text to validate. Defaults to the active editor YAML when omitted.",
         },
+        verify_geometry: {
+          type: "boolean",
+          description: "When true, also verify mesh_recipe manifold geometry.",
+        },
       },
       additionalProperties: false,
     },
-    execute: (args) => {
+    execute: async (args, callCtx) => {
       const candidate = typeof args.yaml === "string" ? args.yaml : ctx.editor.getYaml();
-      const limitCheck = validateYamlLimits(candidate);
-      if (!limitCheck.ok) {
-        ctx.editor.setDiagnostics(
-          [
-            {
-              code: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
-              message: limitCheck.message ?? "YAML input limit exceeded.",
-              line: 1,
-              column: 1,
-            },
-          ],
-          "Compiler: input limit exceeded",
-        );
+      const caller = callCtx?.callerOrigin || "local";
+      const res = await ctx.transport.check(candidate, {
+        verifyGeometry: Boolean(args.verify_geometry),
+        fileLabel: ctx.editor.getFilename(),
+        caller,
+      });
+
+      if (!res.ok) {
+        if (caller === "local" && res.diagnostics.length > 0) {
+          ctx.editor.setDiagnostics(res.diagnostics);
+        }
         return {
           ok: false,
-          reason: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
-          message: limitCheck.message,
-          bytes: limitCheck.bytes,
-          lines: limitCheck.lines,
+          valid: false,
+          reason: res.reason ?? "E_INTERNAL",
+          retry_after_ms: res.retry_after_ms,
+          message: res.detail ?? res.diagnostics[0]?.message ?? "Check did not complete.",
+          diagnostics: res.diagnostics,
         };
       }
+
+      if (caller === "local") {
+        ctx.editor.setDiagnostics(res.diagnostics);
+      }
+
       return {
-        ok: false,
-        reason: "E_NOT_READY",
-        retry_after_ms: 2000,
-        message: "Phase S1 preload mode: live Pyodide Stage 1 compiler arrives in Phase S2.",
-        checked_bytes: limitCheck.bytes,
-        checked_lines: limitCheck.lines,
+        ok: true,
+        valid: Boolean(res.valid),
+        diagnostics: res.diagnostics,
+        elapsed_ms: res.elapsedMs,
       };
     },
   };
@@ -142,10 +171,16 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       properties: {},
       additionalProperties: false,
     },
-    execute: () => ({
-      ok: true,
-      models: ctx.models,
-    }),
+    execute: async () => {
+      const models =
+        ctx.transport.getState() === "READY"
+          ? await ctx.transport.listModels()
+          : ctx.fallbackModels;
+      return {
+        ok: true,
+        models: models.length > 0 ? models : ctx.fallbackModels,
+      };
+    },
   };
 
   const getSceneMetadata: ActionDefinition = {
@@ -165,7 +200,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           ok: false,
           reason: "E_NOT_READY",
           retry_after_ms: 1000,
-          message: "Preloaded scene IR is still loading.",
+          message: "Scene IR is still loading.",
         };
       }
       return {
@@ -208,7 +243,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const updateSceneYaml: ActionDefinition = {
     name: "update_scene_yaml",
     description:
-      "Replace the editor YAML with updated scene YAML after visitor confirmation. Enforces 64 KB / 1,500-line / nesting limits.",
+      "Validate, compile, and apply updated scene YAML to the editor and live 3D viewport after visitor confirmation. Enforces 64 KB / 1,500-line / nesting limits.",
     effect: "irreversible",
     inputSchema: {
       type: "object",
@@ -229,27 +264,54 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         },
       },
     },
-    execute: (args) => {
+    execute: async (args, callCtx) => {
       const nextYaml = String(args.yaml ?? "");
       const limitCheck = validateYamlLimits(nextYaml);
       if (!limitCheck.ok) {
         return {
           ok: false,
           reason: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
-          message: limitCheck.message,
+          message: limitCheck.detail ?? limitCheck.message,
         };
       }
+
+      const caller = callCtx?.callerOrigin || "local";
+      const compiled = await ctx.transport.compile(nextYaml, {
+        fileLabel: ctx.editor.getFilename(),
+        caller,
+      });
+
+      if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+        ctx.editor.setDiagnostics(compiled.diagnostics);
+        return {
+          ok: false,
+          reason: compiled.reason ?? "E_SCHEMA",
+          retry_after_ms: compiled.retry_after_ms,
+          message:
+            compiled.detail ??
+            compiled.diagnostics[0]?.message ??
+            "Scene YAML failed compilation.",
+          diagnostics: compiled.diagnostics,
+        };
+      }
+
       const version = ctx.editor.setYaml(nextYaml);
-      ctx.editor.setDiagnostics(
-        [],
-        "Compiler: Phase S1 preload mode (YAML updated; live re-compile arrives in Phase S2)",
+      await ctx.viewport.loadCompiledScene(
+        ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
+        compiled.ir,
+        compiled.meshes,
       );
+      ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+
       return {
         ok: true,
         filename: ctx.editor.getFilename(),
         version,
         line_count: limitCheck.lines,
         byte_length: limitCheck.bytes,
+        object_count: compiled.ir.objects.length,
+        diagnostics: compiled.diagnostics,
+        elapsed_ms: compiled.elapsedMs,
         summary: typeof args.summary === "string" ? args.summary : null,
       };
     },
@@ -258,7 +320,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const loadExampleScene: ActionDefinition = {
     name: "load_example_scene",
     description:
-      "Load a bundled precompiled example scene ('audio_dial' or 'pedestal') into both the editor and 3D viewport after visitor confirmation.",
+      "Load and compile a bundled example scene into the editor and live 3D viewport after visitor confirmation.",
     effect: "irreversible",
     inputSchema: {
       type: "object",
@@ -267,14 +329,14 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       properties: {
         example: {
           type: "string",
-          enum: Object.keys(EXAMPLES),
+          enum: Object.keys(BUNDLED_EXAMPLES),
           description: "Bundled example scene identifier.",
         },
       },
     },
     execute: async (args) => {
       const key = String(args.example ?? "");
-      const spec = EXAMPLES[key];
+      const spec = BUNDLED_EXAMPLES[key];
       if (!spec) {
         return {
           ok: false,
@@ -282,6 +344,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           message: `Unknown example scene '${key}'.`,
         };
       }
+
       const yamlRes = await fetch(`${ctx.baseUrl}${spec.yamlPath}`, { cache: "no-store" });
       if (!yamlRes.ok) {
         return {
@@ -291,19 +354,58 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         };
       }
       const yamlText = await yamlRes.text();
-      await ctx.viewport.loadPreload(
-        key,
-        `${ctx.baseUrl}${spec.irPath}`,
-        `${ctx.baseUrl}preload/meshes/`,
-      );
-      const version = ctx.editor.setYaml(yamlText, spec.filename);
-      ctx.editor.setDiagnostics([], "Compiler: Phase S1 preload mode");
-      ctx.onSceneLoaded?.(key);
+
+      if (ctx.transport.getState() === "READY") {
+        const compiled = await ctx.transport.compile(yamlText, {
+          fileLabel: spec.filename,
+          caller: "local",
+        });
+        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+          ctx.editor.setDiagnostics(compiled.diagnostics);
+          return {
+            ok: false,
+            reason: compiled.reason ?? "E_SCHEMA",
+            message: compiled.detail ?? compiled.diagnostics[0]?.message ?? "Failed to compile example.",
+            diagnostics: compiled.diagnostics,
+          };
+        }
+        const version = ctx.editor.setYaml(yamlText, spec.filename);
+        await ctx.viewport.loadCompiledScene(key, compiled.ir, compiled.meshes);
+        ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+        ctx.onSceneLoaded?.(key);
+        return {
+          ok: true,
+          example: key,
+          filename: spec.filename,
+          version,
+          object_count: compiled.ir.objects.length,
+          diagnostics: compiled.diagnostics as Diagnostic[],
+          elapsed_ms: compiled.elapsedMs,
+        };
+      }
+
+      if (spec.preloadIrPath) {
+        await ctx.viewport.loadPreload(
+          key,
+          `${ctx.baseUrl}${spec.preloadIrPath}`,
+          `${ctx.baseUrl}preload/meshes/`,
+        );
+        const version = ctx.editor.setYaml(yamlText, spec.filename);
+        ctx.editor.setDiagnostics([]);
+        ctx.onSceneLoaded?.(key);
+        return {
+          ok: true,
+          example: key,
+          filename: spec.filename,
+          version,
+        };
+      }
+
       return {
-        ok: true,
-        example: key,
-        filename: spec.filename,
-        version,
+        ok: false,
+        reason: "E_NOT_READY",
+        retry_after_ms: 2000,
+        message: "Pyodide compiler is still booting; retry in 2 seconds.",
       };
     },
   };
@@ -319,7 +421,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   ];
 }
 
-export function bindStudioActions(ctx: StudioActionContext): void {
+export function bindStudioActions(ctx: StudioActionContext): ActionDefinition[] {
   const defs = createStudioActions(ctx);
   (globalThis as Record<string, unknown>).__redoltStudioRegisterActions = (
     actions: ActionRegistryFacade,
@@ -328,4 +430,5 @@ export function bindStudioActions(ctx: StudioActionContext): void {
       actions.register(def);
     }
   };
+  return defs;
 }

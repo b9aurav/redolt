@@ -54,6 +54,24 @@ function applyToneMapping(renderer: THREE.WebGLRenderer, ir: SceneIR): void {
     cm && typeof cm.exposure === "number" ? Math.pow(2, cm.exposure) : 1.0;
 }
 
+function disposeBuiltScene(built: BuiltScene | null): void {
+  if (!built) return;
+  built.scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && typeof mesh.geometry.dispose === "function") {
+      mesh.geometry.dispose();
+    }
+    if (mesh.material) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat && typeof mat.dispose === "function") {
+          mat.dispose();
+        }
+      }
+    }
+  });
+}
+
 export class StudioViewport {
   private readonly container: HTMLElement;
   private readonly baseUrl: string;
@@ -68,6 +86,9 @@ export class StudioViewport {
   private ir: SceneIR | null = null;
   private sceneName = "audio_dial";
   private meshesByHash = new Map<string, ArrayBuffer>();
+  private textureByAssetKey = new Map<string, THREE.Texture>();
+  private textureLoader = new THREE.TextureLoader();
+  private objectUrls = new Set<string>();
   private orbitCam: THREE.PerspectiveCamera | null = null;
   private controls: OrbitControls | null = null;
 
@@ -115,7 +136,6 @@ export class StudioViewport {
       }
       window.addEventListener("resize", () => this.resize());
     } catch (error) {
-      // Allow Studio UI and agent runtime to stay usable when WebGL is disabled (e.g. headless CI)
       console.warn("WebGL viewport unavailable; running in metadata-only mode:", error);
       if (this.statusEl) {
         this.statusEl.textContent = "Viewport: WebGL unavailable (scene IR loaded)";
@@ -142,6 +162,80 @@ export class StudioViewport {
         this.enterOrbitFromShot();
       }
     });
+  }
+
+  private revokeObjectUrls(): void {
+    for (const url of this.objectUrls) {
+      URL.revokeObjectURL(url);
+    }
+    this.objectUrls.clear();
+  }
+
+  private async loadSceneTextures(ir: SceneIR): Promise<Map<string, THREE.Texture>> {
+    const textures = new Map<string, THREE.Texture>();
+    if (!ir.assets || ir.assets.length === 0) {
+      return textures;
+    }
+    await Promise.all(
+      ir.assets.map(async (asset) => {
+        if (!/\.(png|jpe?g)$/i.test(asset.path)) return;
+        const key = `${asset.id}:${asset.sha256}`;
+        let tex = this.textureByAssetKey.get(key);
+        if (!tex) {
+          const cleanPath = asset.path.replace(/^\/+/, "");
+          const res = await fetch(`${this.baseUrl}preload/${cleanPath}`, { cache: "no-store" });
+          if (!res.ok) return;
+          const blobUrl = URL.createObjectURL(await res.blob());
+          this.objectUrls.add(blobUrl);
+          tex = await this.textureLoader.loadAsync(blobUrl);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          this.textureByAssetKey.set(key, tex);
+        }
+        textures.set(asset.id, tex);
+      }),
+    );
+    return textures;
+  }
+
+  private async mountBuiltScene(
+    sceneName: string,
+    nextIr: SceneIR,
+    meshMap: Map<string, ArrayBuffer>,
+    labelPrefix: string,
+    meshCount: number,
+  ): Promise<void> {
+    this.revokeObjectUrls();
+    const textures = await this.loadSceneTextures(nextIr);
+    const nextBuilt = buildSceneFromIR(nextIr, meshMap, new Map(), textures);
+    disposeBuiltScene(this.built);
+
+    this.sceneName = sceneName;
+    this.ir = nextIr;
+    this.built = nextBuilt;
+    this.currentFrame = nextIr.video.frame_start;
+    this.playing = nextIr.tracks.length > 0 || (nextIr.cuts?.length ?? 0) > 1;
+    this.orbitMode = false;
+    this.activePreset = "reset";
+    this.accumSec = 0;
+
+    if (this.renderer && this.built) {
+      applyToneMapping(this.renderer, nextIr);
+      this.orbitCam = this.built.activeCamera.clone();
+      this.controls?.dispose();
+      this.controls = new OrbitControls(this.orbitCam, this.renderer.domElement);
+      this.controls.enableDamping = true;
+      this.controls.enabled = false;
+      this.controls.target.copy(this.computeSceneCenter());
+      this.controls.update();
+    }
+
+    this.resize();
+    this.applyFrame(nextIr.video.frame_start);
+
+    if (this.statusEl) {
+      this.statusEl.textContent = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} EMSH)`;
+    }
+    this.startLoop();
   }
 
   async loadPreload(sceneName: string, irUrl: string, meshBaseUrl: string): Promise<void> {
@@ -171,33 +265,22 @@ export class StudioViewport {
       }),
     );
 
-    this.sceneName = sceneName;
-    this.ir = nextIr;
-    this.built = buildSceneFromIR(nextIr, this.meshesByHash, new Map(), new Map());
-    this.currentFrame = nextIr.video.frame_start;
-    this.playing = nextIr.tracks.length > 0 || (nextIr.cuts?.length ?? 0) > 1;
-    this.orbitMode = false;
-    this.activePreset = "reset";
-    this.accumSec = 0;
+    await this.mountBuiltScene(sceneName, nextIr, this.meshesByHash, "Preloaded", hashes.size);
+  }
 
-    if (this.renderer && this.built) {
-      applyToneMapping(this.renderer, nextIr);
-      this.orbitCam = this.built.activeCamera.clone();
-      this.controls?.dispose();
-      this.controls = new OrbitControls(this.orbitCam, this.renderer.domElement);
-      this.controls.enableDamping = true;
-      this.controls.enabled = false;
-      this.controls.target.copy(this.computeSceneCenter());
-      this.controls.update();
+  async loadCompiledScene(
+    sceneName: string,
+    nextIr: SceneIR,
+    meshes: Record<string, ArrayBuffer>,
+  ): Promise<void> {
+    const meshMap = new Map<string, ArrayBuffer>();
+    let count = 0;
+    for (const [recipeHash, buf] of Object.entries(meshes)) {
+      meshMap.set(recipeHash, buf);
+      this.meshesByHash.set(recipeHash, buf);
+      count += 1;
     }
-
-    this.resize();
-    this.applyFrame(nextIr.video.frame_start);
-
-    if (this.statusEl) {
-      this.statusEl.textContent = `Preloaded: ${sceneName} (${nextIr.objects.length} nodes, ${hashes.size} EMSH)`;
-    }
-    this.startLoop();
+    await this.mountBuiltScene(sceneName, nextIr, meshMap, "Live", count);
   }
 
   private computeSceneCenter(): THREE.Vector3 {
