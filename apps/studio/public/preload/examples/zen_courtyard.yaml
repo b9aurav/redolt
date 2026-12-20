@@ -1,0 +1,184 @@
+video: {length: 12s, fps: 24, size: 1920x1080, quality: high, seed: 12}
+
+actions:
+  water_bob:
+    params: [height, times]
+    repeat: $times
+    steps:
+      - {at: 0%,   up: 0}
+      - {at: 50%,  up: $height, ease: ease_in_out}
+      - {at: 100%, up: 0,       ease: ease_in_out}
+
+objects:
+  # Dark stone reflection pond and central moss island
+  courtyard:
+    position: center
+    parts:
+      pond_frame:   {shape: box,      size: [5.8, 3.8, 0.16], elevation: 0.00, material: matte_stone, color: "#2C3E50"}
+      water:        {shape: box,      size: [5.4, 3.4, 0.04], elevation: 0.14, material: water}
+      island_stone: {shape: cylinder, size: [3.4, 2.2, 0.12], elevation: 0.16, material: matte_stone}
+      moss:         {shape: cylinder, size: [3.1, 1.9, 0.06], elevation: 0.28, material: matte_stone, color: "#3E6B48", roughness: 0.92}
+
+  # Vermilion Torii Gate (pillars + tiered crossbeams)
+  torii_left:
+    position: [-0.85, 0.15, 0.34]
+    parts:
+      base:  {shape: cylinder, size: [0.24, 0.24, 0.18], elevation: 0.00, material: matte_stone, color: "#1C2833"}
+      shaft: {shape: cylinder, size: [0.16, 0.16, 1.85], elevation: 0.18, color: "#C0392B", roughness: 0.35}
+
+  torii_right:
+    position: [0.85, 0.15, 0.34]
+    parts:
+      base:  {shape: cylinder, size: [0.24, 0.24, 0.18], elevation: 0.00, material: matte_stone, color: "#1C2833"}
+      shaft: {shape: cylinder, size: [0.16, 0.16, 1.85], elevation: 0.18, color: "#C0392B", roughness: 0.35}
+
+  torii_beams:
+    position: [0.0, 0.15, 1.95]
+    parts:
+      nuki:    {shape: box, size: [2.25, 0.10, 0.12], elevation: 0.00, color: "#C0392B", roughness: 0.35}
+      plaque:  {shape: box, size: [0.24, 0.14, 0.28], elevation: 0.12, color: "#1C2833", roughness: 0.4}
+      shimaki: {shape: box, size: [2.45, 0.18, 0.12], elevation: 0.38, color: "#C0392B", roughness: 0.35}
+      kasagi:  {shape: box, size: [2.75, 0.24, 0.10], elevation: 0.50, color: "#1C2833", roughness: 0.4}
+
+  # Layered Stone Lantern (Toro) on the left bank
+  stone_lantern:
+    position: [-1.95, -0.35, 0.18]
+    parts:
+      plinth:    {shape: cylinder, size: [0.68, 0.68, 0.16], elevation: 0.00, material: matte_stone, color: "#566573"}
+      pedestal:  {shape: cylinder, size: [0.42, 0.42, 0.14], elevation: 0.16, material: matte_stone, color: "#7F8C8D"}
+      post:      {shape: cylinder, size: [0.18, 0.18, 0.68], elevation: 0.30, material: matte_stone, color: "#95A5A6"}
+      platform:  {shape: box,      size: [0.48, 0.48, 0.10], elevation: 0.98, material: matte_stone, color: "#7F8C8D"}
+      glow_core: {shape: box,      size: [0.28, 0.28, 0.30], elevation: 1.08, material: glow, color: "#F4D03F", emission: {color: "#FFCC66", strength: 4.5}}
+      roof:      {shape: cone,     size: [0.78, 0.78, 0.30], elevation: 1.38, material: matte_stone, color: "#566573"}
+      finial:    {shape: sphere,   size: [0.12, 0.12, 0.12], elevation: 1.66, material: matte_stone, color: "#7F8C8D"}
+
+  # Shishi-odoshi (tilting bamboo water fountain) on the front-right
+  fountain_base:
+    position: [1.65, -0.55, 0.18]
+    parts:
+      basin:      {shape: cylinder, size: [0.72, 0.72, 0.16], elevation: 0.00, material: matte_stone, color: "#4D5656"}
+      water_fill: {shape: cylinder, size: [0.58, 0.58, 0.04], elevation: 0.14, material: water}
+      post:       {shape: cylinder, size: [0.08, 0.08, 0.62], elevation: 0.16, color: "#5D4037", roughness: 0.65}
+
+  fountain_arm:
+    position: [1.65, -0.55, 0.80]
+    parts:
+      tube: {shape: box, size: [0.80, 0.10, 0.10], elevation: 0.0, color: "#7D9D52", roughness: 0.45}
+    controls:
+      tip: {part: tube, type: rotate, axis: y, pivot: center}
+    states:
+      filling: {tip: -18}
+      dumped:  {tip: 34}
+
+  # Wind-swept bamboo grove (4 stalks bending in a traveling wind wave)
+  bamboo_1:
+    position: [1.50, 0.85, 0.34]
+    parts:
+      stalk: {shape: cylinder, size: [0.09, 0.09, 2.55], elevation: 0.0, color: "#1E8449", roughness: 0.38}
+    controls:
+      sway: {part: stalk, type: bend, axis: y}
+    states:
+      calm:    {sway: 4}
+      gust:    {sway: 26}
+      rebound: {sway: -8}
+
+  bamboo_2:
+    position: [1.80, 0.60, 0.34]
+    parts:
+      stalk: {shape: cylinder, size: [0.10, 0.10, 2.25], elevation: 0.0, color: "#27AE60", roughness: 0.38}
+    controls:
+      sway: {part: stalk, type: bend, axis: y}
+    states:
+      calm:    {sway: 2}
+      gust:    {sway: 30}
+      rebound: {sway: -10}
+
+  bamboo_3:
+    position: [2.10, 0.35, 0.34]
+    parts:
+      stalk: {shape: cylinder, size: [0.08, 0.08, 1.90], elevation: 0.0, color: "#2ECC71", roughness: 0.38}
+    controls:
+      sway: {part: stalk, type: bend, axis: y}
+    states:
+      calm:    {sway: 0}
+      gust:    {sway: 34}
+      rebound: {sway: -12}
+
+  bamboo_4:
+    position: [-1.75, 0.75, 0.34]
+    parts:
+      stalk: {shape: cylinder, size: [0.09, 0.09, 2.20], elevation: 0.0, color: "#229954", roughness: 0.38}
+    controls:
+      sway: {part: stalk, type: bend, axis: y}
+    states:
+      calm:    {sway: 3}
+      gust:    {sway: 24}
+      rebound: {sway: -7}
+
+  # Floating paper lanterns gently bobbing and drifting on the pond
+  lantern_float_1:
+    position: [-0.75, -1.15, 0.18]
+    parts:
+      raft:  {shape: box,      size: [0.30, 0.30, 0.04], elevation: 0.00, color: "#5D4037", roughness: 0.7}
+      paper: {shape: cylinder, size: [0.18, 0.18, 0.24], elevation: 0.04, material: glow, color: "#FAD7A0", emission: {color: "#FFD27D", strength: 2.5}}
+      rim:   {shape: cylinder, size: [0.20, 0.20, 0.03], elevation: 0.28, color: "#A93226", roughness: 0.5}
+    controls:
+      drift: {part: paper, type: rotate, axis: z, pivot: center}
+    states:
+      start: {drift: 0}
+      end:   {drift: 90}
+
+  lantern_float_2:
+    position: [0.40, -1.30, 0.18]
+    parts:
+      raft:  {shape: box,      size: [0.26, 0.26, 0.04], elevation: 0.00, color: "#5D4037", roughness: 0.7}
+      paper: {shape: cylinder, size: [0.16, 0.16, 0.20], elevation: 0.04, material: glow, color: "#F9E79F", emission: {color: "#FFD27D", strength: 2.5}}
+      rim:   {shape: cylinder, size: [0.18, 0.18, 0.03], elevation: 0.24, color: "#A93226", roughness: 0.5}
+    controls:
+      drift: {part: paper, type: rotate, axis: z, pivot: center}
+    states:
+      start: {drift: 0}
+      end:   {drift: -75}
+
+story:
+  # Traveling wind gust sweeping left-to-right across the bamboo grove
+  - {object: bamboo_4, from: calm,    to: gust,    time: 0.5-3.0s}
+  - {object: bamboo_4, from: gust,    to: rebound, time: 3.0-5.5s}
+  - {object: bamboo_4, from: rebound, to: calm,    time: 5.5-8.5s}
+
+  - {object: bamboo_1, from: calm,    to: gust,    time: 1.2-3.7s}
+  - {object: bamboo_1, from: gust,    to: rebound, time: 3.7-6.2s}
+  - {object: bamboo_1, from: rebound, to: calm,    time: 6.2-9.2s}
+
+  - {object: bamboo_2, from: calm,    to: gust,    time: 1.6-4.1s}
+  - {object: bamboo_2, from: gust,    to: rebound, time: 4.1-6.6s}
+  - {object: bamboo_2, from: rebound, to: calm,    time: 6.6-9.6s}
+
+  - {object: bamboo_3, from: calm,    to: gust,    time: 2.0-4.5s}
+  - {object: bamboo_3, from: gust,    to: rebound, time: 4.5-7.0s}
+  - {object: bamboo_3, from: rebound, to: calm,    time: 7.0-10.0s}
+
+  # Shishi-odoshi fills slowly, dumps water, snaps back up, pauses, repeats
+  - {object: fountain_arm, from: filling, to: dumped,  time: 0.5-3.8s}
+  - {object: fountain_arm, from: dumped,  to: filling, time: 3.8-4.3s}
+  - {object: fountain_arm, from: filling, to: dumped,  time: 6.5-9.8s}
+  - {object: fountain_arm, from: dumped,  to: filling, time: 9.8-10.3s}
+
+  # Floating lanterns bobbing slightly out of phase on the pond
+  - {object: lantern_float_1, do: "water_bob(0.06, 4)", time: 0.0-12.0s}
+  - {object: lantern_float_1, from: start, to: end,     time: 0.0-12.0s}
+  - {object: lantern_float_2, do: "water_bob(0.05, 3)", time: 0.5-11.5s}
+  - {object: lantern_float_2, from: start, to: end,     time: 0.5-11.5s}
+
+scene:
+  floor: {color: "white"}
+  background: "#AED6F1"
+  light: studio
+  sky: {type: nishita, sun_elevation: 12, sun_rotation: 35, air: 1.2, dust: 1.4}
+  color_management: {view_transform: AgX, look: "None", exposure: 0.0}
+
+post:
+  glare: {type: fog_glow, threshold: 1.0, strength: 0.45, size: 7}
+
+camera: {view: front, shot: medium, look_at: courtyard}
+output: zen_courtyard.mp4

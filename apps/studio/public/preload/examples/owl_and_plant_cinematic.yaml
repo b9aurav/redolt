@@ -1,0 +1,130 @@
+video:
+  length: 10s
+  fps: 24
+  size: 1920x1080
+  quality: high
+  seed: 42
+
+import:
+  - models/studio_plinth.model.yaml
+  - models/potted_plant.model.yaml
+  - models/lowpoly_owl.model.yaml
+
+actions:
+  curious_look:
+    steps:
+      - {at: 0%,   turn: 0}
+      - {at: 30%,  turn: -16, ease: ease_in_out}
+      - {at: 70%,  turn: 14,  ease: ease_in_out}
+      - {at: 100%, turn: 0,   ease: ease_in_out}
+
+  playful_hop:
+    params: [height]
+    steps:
+      - {at: 0%,   up: 0}
+      - {at: 45%,  up: $height, ease: ease_out}
+      - {at: 100%, up: 0,       ease: ease_in}
+
+objects:
+  plinth:
+    use: studio_plinth
+    position: center
+
+  plant:
+    use: potted_plant
+    on_top_of: plinth
+    side: left
+    controls:
+      sway_crown_l: {part: leaf_crown_l, type: rotate, axis: y, pivot: bottom}
+      sway_crown_r: {part: leaf_crown_r, type: rotate, axis: y, pivot: bottom}
+      sway_left:    {part: leaf_left_far, type: rotate, axis: z, pivot: bottom}
+    states:
+      calm:   {sway_crown_l: 0,  sway_crown_r: 0,  sway_left: 0}
+      breeze: {sway_crown_l: 8,  sway_crown_r: 6,  sway_left: -7}
+
+  owl:
+    use: lowpoly_owl
+    on_top_of: plinth
+    side: right
+    controls:
+      wing_l_flap: {part: wing_l, type: rotate, axis: y, pivot: top}
+      wing_r_flap: {part: wing_r, type: rotate, axis: y, pivot: top}
+    states:
+      rest:    {wing_l_flap: 0,   wing_r_flap: 0}
+      perk:    {wing_l_flap: 12,  wing_r_flap: -12}
+      flutter: {wing_l_flap: 24,  wing_r_flap: -24}
+
+cameras:
+  hero_wide:
+    view: three_quarter
+    shot: medium
+    fit: box
+    look_at: plinth
+    lens_mm: 50
+    dof: {focus_on: owl.eye_pupil_l, fstop: 2.8}
+
+  plant_detail:
+    view: front
+    shot: close
+    fit: box
+    look_at: plant
+    lens_mm: 70
+    dof: {focus_on: plant.branch_center, fstop: 2.8}
+
+  owl_close:
+    view: front
+    shot: close
+    fit: box
+    look_at: owl
+    lens_mm: 65
+    dof: {focus_on: owl.eye_pupil_l, fstop: 2.2}
+
+  hero_finale:
+    view: front
+    shot: medium
+    fit: box
+    look_at: plinth
+    lens_mm: 50
+    dof: {focus_on: plinth, fstop: 4.0}
+
+story:
+  # Shot 1 (0.0-3.5s): Establishing three-quarter orbit with curious owl turn
+  - {cut: hero_wide, at: 0s}
+  - {camera: hero_wide, do: "orbit(-30)", time: 0-3.5s}
+  - {object: owl, do: curious_look, time: 0.9-3.1s}
+  - {object: owl, from: rest, to: perk, time: 1.3-1.9s}
+  - {object: owl, from: perk, to: rest, time: 2.1-2.7s}
+
+  # Shot 2 (3.5-6.0s): Close-up crane across the faceted pot, curved branches, and leaves
+  - {cut: plant_detail, at: 3.5s}
+  - {camera: plant_detail, do: "crane_up(0.06)", time: 3.5-6.0s}
+  - {object: plant, from: calm, to: breeze, time: 3.7-4.7s}
+  - {object: plant, from: breeze, to: calm, time: 4.9-5.9s}
+
+  # Shot 3 (6.0-8.0s): Intimate owl close-up with rack zoom, playful hop, and wing flutter
+  - {cut: owl_close, at: 6.0s}
+  - {camera: owl_close, do: "rack_zoom(85)", time: 6.0-8.0s}
+  - {object: owl, do: "playful_hop(0.018)", time: 6.3-7.6s}
+  - {object: owl, from: rest, to: flutter, time: 6.3-6.8s}
+  - {object: owl, from: flutter, to: rest, time: 7.0-7.6s}
+
+  # Shot 4 (8.0-10.0s): Clean front hero composition matching the reference diorama
+  - {cut: hero_finale, at: 8.0s}
+  - {camera: hero_finale, do: "dolly_in(0.08)", time: 8.0-10.0s}
+
+scene:
+  background: "#262B30"
+  floor: {color: "#22262B"}
+  light: studio_soft
+  color_management:
+    view_transform: AgX
+    look: "None"
+    exposure: 0.1
+
+post:
+  glare: {type: fog_glow, threshold: 1.8, strength: 0.15, size: 7}
+
+output:
+  path: owl_and_plant_showcase.mp4
+  format: mp4
+  denoise: true

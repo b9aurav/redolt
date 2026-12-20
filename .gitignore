@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 .eggs/
 /build/
+packages/*/build/
 /dist/
 node_modules/
 packages/engine_three/build/

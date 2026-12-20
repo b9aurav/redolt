@@ -1,0 +1,30 @@
+# Showcase 1: Phone v2 with beveled frame, recessed USB-C pocket, speaker pockets, and wallpaper decal.
+import: [models/iphone_v2.model.yaml]
+video: {length: 2s, fps: 24, size: 640x480, quality: medium, seed: 1}
+actions:
+  upside_down:
+    steps:
+      - {at: 0%,   rotate_to: [0, 180, 0]}
+      - {at: 100%, rotate_to: [0, 180, 0]}
+
+objects:
+  plinth:
+    parts:
+      base:
+        shape: cylinder
+        size: [0.16, 0.16, 0.02]
+        segments: 48
+        material: matte_stone
+        color: "#2b2f38"
+        roughness: 0.65
+    position: center
+  phone:
+    use: iphone_v2
+    position: [0, 0, 0.028]
+
+story:
+  - {object: phone, do: upside_down, time: 0-2s}
+scene: {background: "#dfe4ec", light: studio_soft}
+camera: {view: three_quarter, shot: medium, fit: box, look_at: phone}
+
+output: showcase_phone_v2.mp4

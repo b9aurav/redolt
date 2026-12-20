@@ -1,2 +1,5 @@
 dist/
 node_modules/
+.cache/
+public/pyodide/
+public/py/

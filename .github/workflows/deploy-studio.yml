@@ -25,6 +25,19 @@ jobs:
         with:
           node-version: "22"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache Pyodide archive
+        uses: actions/cache@v4
+        with:
+          path: apps/studio/.cache
+          key: pyodide-core-0.29.5-v1
+
+      - name: Bundle self-hosted Pyodide & Python wheels
+        run: python apps/studio/scripts/prepare_pyodide.py
+
       - name: Build packages/engine_three
         working-directory: packages/engine_three
         run: |
@@ -38,7 +51,7 @@ jobs:
           npm ci
           npm run build
 
-      - name: Verify generated Open Agentic Web artifacts in dist/
+      - name: Verify generated Open Agentic Web & Pyodide artifacts in dist/
         working-directory: apps/studio/dist
         run: |
           for f in \
@@ -54,10 +67,13 @@ jobs:
             bridge/agent-manifest.json \
             runtime/index.js \
             runtime/PIN \
+            pyodide/pyodide.mjs \
+            py/manifest.json \
             preload/audio_dial.yaml \
             preload/audio_dial.ir.json; do
             test -f "$f" || { echo "Missing required artifact: dist/$f" >&2; exit 1; }
           done
+          ls py/*.whl >/dev/null 2>&1 || { echo "Missing wheels in dist/py/" >&2; exit 1; }
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

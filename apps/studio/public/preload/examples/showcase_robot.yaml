@@ -1,0 +1,20 @@
+# Showcase 2: Tabletop stylized robot using cap_bevel, orient, pockets, tube, revolve, and PBR2 coatings.
+import: [models/robot.model.yaml]
+video: {length: 2s, fps: 24, size: 640x480, quality: medium, seed: 2}
+objects:
+  plinth:
+    parts:
+      base:
+        shape: cylinder
+        size: [0.22, 0.22, 0.02]
+        segments: 48
+        material: matte_stone
+        color: "#382a20"
+        roughness: 0.55
+    position: center
+  bot:
+    use: robot
+    on_top_of: plinth
+scene: {background: "#161a22", light: studio}
+camera: {view: three_quarter, shot: medium, look_at: bot}
+output: showcase_robot.mp4
