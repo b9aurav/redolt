@@ -12,8 +12,10 @@ import {
 } from "../src/worker/limits";
 import {
   StudioTransport,
+  type CallerStorageLike,
   type WorkerLike,
 } from "../src/transport/studio-transport";
+import { registerActions as registerBridgeActions } from "../src/bridge/bridge-actions";
 import type { WorkerRequest, WorkerResponse } from "../src/worker/protocol";
 
 class FakeWorker implements WorkerLike {
@@ -235,4 +237,95 @@ test("transport: enforces 6 checks/minute rate limit per external caller", async
   assert.equal((await afterWindowP).ok, true);
 
   transport.dispose();
+});
+
+test("cross-origin bridge: persists 6 checks/minute rate limit and 64 KB cap across iframe sessions", async () => {
+  const backing = new Map<string, string>();
+  const sharedStorage: CallerStorageLike = {
+    getItem: (k) => backing.get(k) ?? null,
+    setItem: (k, v) => {
+      backing.set(k, v);
+    },
+  };
+  let clock = 50_000;
+
+  const makeIframeTransport = () => {
+    const workers: FakeWorker[] = [];
+    const t = new StudioTransport({
+      baseUrl: "http://127.0.0.1:8081/redolt/",
+      callerStorage: sharedStorage,
+      now: () => clock,
+      workerFactory: () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+    });
+    const boot = t.start();
+    workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+    return { t, workers, boot };
+  };
+
+  // Simulate 6 sequential hidden-iframe check_scene calls from http://localhost:8082
+  for (let i = 0; i < 6; i += 1) {
+    const { t, workers, boot } = makeIframeTransport();
+    await boot;
+    const p = t.check("video: {}", { caller: "http://localhost:8082" });
+    const msg = workers[0].posted[workers[0].posted.length - 1];
+    workers[0].emit({ id: msg.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+    const res = await p;
+    assert.equal(res.ok, true);
+    t.dispose();
+  }
+
+  // 7th iframe session from the same origin is immediately rate-limited
+  const seventh = makeIframeTransport();
+  await seventh.boot;
+  const blocked = await seventh.t.check("video: {}", { caller: "http://localhost:8082" });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "E_RATE_LIMITED");
+  assert.ok((blocked.retry_after_ms ?? 0) > 0);
+  // Rate limit stops the call before it ever reaches the Pyodide worker
+  assert.equal(seventh.workers[0].posted.length, 1);
+
+  // Oversized 64 KB payload from a distinct origin fails E_LIMIT_EXCEEDED without running worker CHECK
+  const bigRes = await seventh.t.check(
+    `objects:\n  a:\n    note: "${"z".repeat(MAX_YAML_BYTES + 32)}"\n`,
+    { caller: "https://other-caller.example" },
+  );
+  assert.equal(bigRes.ok, false);
+  assert.equal(bigRes.reason, "E_LIMIT_EXCEEDED");
+  assert.equal(seventh.workers[0].posted.length, 1);
+  seventh.t.dispose();
+});
+
+test("cross-origin bridge: exposes only check_scene, list_available_models, get_scene_metadata, update_scene_yaml", () => {
+  const registered: Array<{
+    name: string;
+    effect: string;
+    availability: string;
+    callerOrigins: string[];
+    confirmsInWindow?: boolean;
+  }> = [];
+
+  registerBridgeActions({
+    register: (def) => registered.push(def),
+  });
+
+  assert.deepEqual(
+    registered.map((d) => d.name),
+    ["check_scene", "list_available_models", "get_scene_metadata", "update_scene_yaml"],
+  );
+
+  for (const def of registered) {
+    assert.equal(def.availability, "bridge");
+    if (def.effect === "read") {
+      assert.deepEqual(def.callerOrigins, ["*"]);
+    } else {
+      assert.equal(def.effect, "irreversible");
+      assert.equal(def.confirmsInWindow, true);
+      assert.ok(!def.callerOrigins.includes("*"));
+      assert.ok(def.callerOrigins.includes("http://localhost:8082"));
+    }
+  }
 });
