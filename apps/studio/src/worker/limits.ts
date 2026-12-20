@@ -7,22 +7,47 @@ export const MAX_YAML_BYTES = 64 * 1024; // 64 KB
 export const MAX_YAML_LINES = 1500;
 export const MAX_NESTING_DEPTH = 32;
 export const MAX_OBJECTS = 2000;
+export const MAX_PARTS_PER_OBJECT = 64;
+export const MAX_ACTIONS = 200;
 
 export interface LimitCheckResult {
   ok: boolean;
   reason?: "E_LIMIT_EXCEEDED";
+  detail?: string;
   message?: string;
   bytes: number;
   lines: number;
   maxDepth: number;
+  objectCount: number;
+  actionCount: number;
 }
 
 const encoder = new TextEncoder();
 
-export function estimateYamlNestingDepth(yamlText: string): number {
+interface StructuralScan {
+  maxDepth: number;
+  objectCount: number;
+  maxPartsPerObject: number;
+  actionCount: number;
+}
+
+function scanYamlStructure(yamlText: string): StructuralScan {
   let maxDepth = 0;
   let flowDepth = 0;
   const indentStack: number[] = [0];
+
+  let topSection: string | null = null;
+  let objectIndent: number | null = null;
+  let actionIndent: number | null = null;
+  let partsIndent: number | null = null;
+  let partItemIndent: number | null = null;
+  let inPartsSubblock = false;
+  let currentPartsCount = 0;
+
+  let objectCount = 0;
+  let maxPartsPerObject = 0;
+  let actionCount = 0;
+
   const lines = yamlText.split(/\r?\n/);
 
   for (const rawLine of lines) {
@@ -65,64 +90,135 @@ export function estimateYamlNestingDepth(yamlText: string): number {
     if (currentDepth > maxDepth) {
       maxDepth = currentDepth;
     }
+
+    // Track approximate object/part/action counts at zero-flow nesting
+    if (flowDepth === 0) {
+      if (leadingSpaces === 0) {
+        const topMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:/);
+        topSection = topMatch ? topMatch[1] : null;
+        objectIndent = null;
+        actionIndent = null;
+        partsIndent = null;
+        partItemIndent = null;
+        inPartsSubblock = false;
+        currentPartsCount = 0;
+        continue;
+      }
+
+      if (topSection === "objects") {
+        if (objectIndent === null) {
+          objectIndent = leadingSpaces;
+        }
+        if (leadingSpaces === objectIndent && /^[A-Za-z0-9_-]+\s*:/.test(trimmed)) {
+          objectCount += 1;
+          inPartsSubblock = false;
+          partsIndent = null;
+          partItemIndent = null;
+          currentPartsCount = 0;
+        } else if (leadingSpaces > objectIndent) {
+          if (!inPartsSubblock && /^parts\s*:/.test(trimmed)) {
+            inPartsSubblock = true;
+            partsIndent = leadingSpaces;
+            partItemIndent = null;
+            currentPartsCount = 0;
+          } else if (inPartsSubblock && partsIndent !== null) {
+            if (leadingSpaces <= partsIndent) {
+              inPartsSubblock = false;
+              partsIndent = null;
+              partItemIndent = null;
+            } else {
+              if (partItemIndent === null) {
+                partItemIndent = leadingSpaces;
+              }
+              if (leadingSpaces === partItemIndent && /^[A-Za-z0-9_-]+\s*:/.test(trimmed)) {
+                currentPartsCount += 1;
+                if (currentPartsCount > maxPartsPerObject) {
+                  maxPartsPerObject = currentPartsCount;
+                }
+              }
+            }
+          }
+        }
+      } else if (topSection === "actions") {
+        if (actionIndent === null) {
+          actionIndent = leadingSpaces;
+        }
+        if (leadingSpaces === actionIndent && /^[A-Za-z0-9_-]+\s*:/.test(trimmed)) {
+          actionCount += 1;
+        }
+      }
+    }
   }
 
-  return maxDepth;
+  return {
+    maxDepth,
+    objectCount,
+    maxPartsPerObject,
+    actionCount,
+  };
+}
+
+export function estimateYamlNestingDepth(yamlText: string): number {
+  return scanYamlStructure(yamlText).maxDepth;
 }
 
 export function validateYamlLimits(yamlText: string): LimitCheckResult {
   if (typeof yamlText !== "string") {
+    const detail = "YAML payload must be a string.";
     return {
       ok: false,
       reason: "E_LIMIT_EXCEEDED",
-      message: "YAML payload must be a string.",
+      detail,
+      message: detail,
       bytes: 0,
       lines: 0,
       maxDepth: 0,
+      objectCount: 0,
+      actionCount: 0,
     };
   }
 
   const bytes = encoder.encode(yamlText).length;
   const lines = yamlText === "" ? 0 : yamlText.split(/\r?\n/).length;
-  const maxDepth = estimateYamlNestingDepth(yamlText);
+  const scan = scanYamlStructure(yamlText);
+
+  const fail = (detail: string): LimitCheckResult => ({
+    ok: false,
+    reason: "E_LIMIT_EXCEEDED",
+    detail,
+    message: detail,
+    bytes,
+    lines,
+    maxDepth: scan.maxDepth,
+    objectCount: scan.objectCount,
+    actionCount: scan.actionCount,
+  });
 
   if (bytes > MAX_YAML_BYTES) {
-    return {
-      ok: false,
-      reason: "E_LIMIT_EXCEEDED",
-      message: `YAML payload (${bytes} bytes) exceeds ${MAX_YAML_BYTES} byte limit.`,
-      bytes,
-      lines,
-      maxDepth,
-    };
+    return fail(`YAML payload (${bytes} bytes) exceeds ${MAX_YAML_BYTES} byte limit.`);
   }
-
   if (lines > MAX_YAML_LINES) {
-    return {
-      ok: false,
-      reason: "E_LIMIT_EXCEEDED",
-      message: `YAML line count (${lines}) exceeds ${MAX_YAML_LINES} line limit.`,
-      bytes,
-      lines,
-      maxDepth,
-    };
+    return fail(`YAML line count (${lines}) exceeds ${MAX_YAML_LINES} line limit.`);
   }
-
-  if (maxDepth > MAX_NESTING_DEPTH) {
-    return {
-      ok: false,
-      reason: "E_LIMIT_EXCEEDED",
-      message: `YAML nesting depth (${maxDepth}) exceeds ${MAX_NESTING_DEPTH} level limit.`,
-      bytes,
-      lines,
-      maxDepth,
-    };
+  if (scan.maxDepth > MAX_NESTING_DEPTH) {
+    return fail(`YAML nesting depth (${scan.maxDepth}) exceeds ${MAX_NESTING_DEPTH} level limit.`);
+  }
+  if (scan.objectCount > MAX_OBJECTS) {
+    return fail(`Object count (${scan.objectCount}) exceeds ${MAX_OBJECTS} object limit.`);
+  }
+  if (scan.maxPartsPerObject > MAX_PARTS_PER_OBJECT) {
+    return fail(`Parts per object (${scan.maxPartsPerObject}) exceeds ${MAX_PARTS_PER_OBJECT} part limit.`);
+  }
+  if (scan.actionCount > MAX_ACTIONS) {
+    return fail(`Action count (${scan.actionCount}) exceeds ${MAX_ACTIONS} action limit.`);
   }
 
   return {
     ok: true,
     bytes,
     lines,
-    maxDepth,
+    maxDepth: scan.maxDepth,
+    objectCount: scan.objectCount,
+    actionCount: scan.actionCount,
   };
 }
