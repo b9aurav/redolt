@@ -1,0 +1,80 @@
+name: Deploy Redolt Studio
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Studio & Verify Agent Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build packages/engine_three
+        working-directory: packages/engine_three
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Build apps/studio
+        working-directory: apps/studio
+        run: |
+          npm ci
+          npm run build
+
+      - name: Verify generated Open Agentic Web artifacts in dist/
+        working-directory: apps/studio/dist
+        run: |
+          for f in \
+            .nojekyll \
+            agent-manifest.json \
+            redolt_studio.network.json \
+            agent-mcp.json \
+            links.json \
+            site-actions.js \
+            .well-known/nsdeploy.json \
+            .well-known/nsdeploy-agent.json \
+            bridge/action-bridge.html \
+            bridge/agent-manifest.json \
+            runtime/index.js \
+            runtime/PIN \
+            preload/audio_dial.yaml \
+            preload/audio_dial.ir.json; do
+            test -f "$f" || { echo "Missing required artifact: dist/$f" >&2; exit 1; }
+          done
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/studio/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
