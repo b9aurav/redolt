@@ -394,7 +394,7 @@ async function main(): Promise<void> {
     });
   });
 
-  const fallbackModels = await loadFallbackModelCatalog(siteBase);
+  const fallbackModels: ModelCatalogEntry[] = [];
   const actionDefs = bindStudioActions({
     editor,
     viewport,
@@ -441,18 +441,22 @@ async function main(): Promise<void> {
     });
   }
 
-  // Start background Pyodide worker boot while loading instant preload at T=0
-  void transport.start();
+  // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
+  // before preload meshes and Pyodide worker downloads compete for connections.
+  await bootAssistant(siteBase);
 
+  // Load instant T=0 preload scene and fallback model catalog concurrently
   try {
-    const [yamlRes] = await Promise.all([
+    const [yamlRes, , loadedCatalog] = await Promise.all([
       fetch(`${siteBase}preload/audio_dial.yaml`, { cache: "no-store" }),
       viewport.loadPreload(
         "audio_dial",
         `${siteBase}preload/audio_dial.ir.json`,
         `${siteBase}preload/meshes/`,
       ),
+      loadFallbackModelCatalog(siteBase),
     ]);
+    fallbackModels.push(...loadedCatalog);
     if (yamlRes.ok) {
       editor.setYaml(await yamlRes.text(), "audio_dial.yaml");
     }
@@ -470,7 +474,8 @@ async function main(): Promise<void> {
     ]);
   }
 
-  await bootAssistant(siteBase);
+  // Start background Pyodide worker boot after assistant & preload begin
+  void transport.start();
 }
 
 void main();
