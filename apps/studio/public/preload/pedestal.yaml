@@ -1,0 +1,15 @@
+# Minimal standalone scene using built-in parametric pedestal
+video: {length: 3s, fps: 24, size: 1280x720, quality: low, seed: 1}
+
+objects:
+  pedestal:
+    use: builtin:pedestal
+    position: center
+
+scene:
+  background: "#0B0E14"
+  floor: {color: "#0E1118"}
+  light: studio_soft
+
+camera: {view: three_quarter, shot: medium, fit: box, look_at: pedestal}
+output: pedestal.mp4

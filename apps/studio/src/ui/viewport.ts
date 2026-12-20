@@ -1,0 +1,445 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { buildSceneFromIR, evaluateSceneAtFrame, type BuiltScene } from "@engine-three/scene";
+import type { SceneIR } from "@engine-three/types";
+
+export type CameraViewPreset =
+  | "front"
+  | "back"
+  | "left"
+  | "right"
+  | "top"
+  | "three_quarter"
+  | "close"
+  | "medium"
+  | "wide"
+  | "reset";
+
+export interface SceneMetadataSnapshot {
+  scene_name: string;
+  video: SceneIR["video"];
+  active_camera: string;
+  camera_mode: "shot" | "orbit";
+  active_view_preset: CameraViewPreset;
+  object_count: number;
+  objects: Array<{
+    id: string;
+    kind: string;
+    parent: string | null;
+    location: [number, number, number];
+  }>;
+  cameras: string[];
+  lights: Array<{ type: string; preset?: string; energy: number }>;
+  bounds_m: {
+    min: [number, number, number];
+    max: [number, number, number];
+    size: [number, number, number];
+  } | null;
+}
+
+function emshFilename(recipeHash: string): string {
+  return `${recipeHash.replace(/[:/\\]/g, "_")}.emsh`;
+}
+
+function applyToneMapping(renderer: THREE.WebGLRenderer, ir: SceneIR): void {
+  const cm = ir.output?.color_management;
+  if (!cm || cm.view_transform === "AgX") {
+    renderer.toneMapping = THREE.AgXToneMapping;
+  } else if (cm.view_transform === "Filmic") {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  } else {
+    renderer.toneMapping = THREE.NoToneMapping;
+  }
+  renderer.toneMappingExposure =
+    cm && typeof cm.exposure === "number" ? Math.pow(2, cm.exposure) : 1.0;
+}
+
+export class StudioViewport {
+  private readonly container: HTMLElement;
+  private readonly baseUrl: string;
+  private readonly statusEl: HTMLElement | null;
+  private readonly frameLabelEl: HTMLElement | null;
+  private readonly playBtnEl: HTMLButtonElement | null;
+  private readonly scrubEl: HTMLInputElement | null;
+  private readonly modeBtnEl: HTMLButtonElement | null;
+
+  private renderer: THREE.WebGLRenderer | null = null;
+  private built: BuiltScene | null = null;
+  private ir: SceneIR | null = null;
+  private sceneName = "audio_dial";
+  private meshesByHash = new Map<string, ArrayBuffer>();
+  private orbitCam: THREE.PerspectiveCamera | null = null;
+  private controls: OrbitControls | null = null;
+
+  private playing = true;
+  private orbitMode = false;
+  private activePreset: CameraViewPreset = "reset";
+  private currentFrame = 0;
+  private accumSec = 0;
+  private lastNow = performance.now();
+  private rafId: number | null = null;
+
+  constructor(options: {
+    container: HTMLElement;
+    baseUrl: string;
+    statusEl?: HTMLElement | null;
+    frameLabelEl?: HTMLElement | null;
+    playBtnEl?: HTMLButtonElement | null;
+    scrubEl?: HTMLInputElement | null;
+    modeBtnEl?: HTMLButtonElement | null;
+  }) {
+    this.container = options.container;
+    this.baseUrl = options.baseUrl;
+    this.statusEl = options.statusEl ?? null;
+    this.frameLabelEl = options.frameLabelEl ?? null;
+    this.playBtnEl = options.playBtnEl ?? null;
+    this.scrubEl = options.scrubEl ?? null;
+    this.modeBtnEl = options.modeBtnEl ?? null;
+
+    this.initRenderer();
+    this.bindControls();
+  }
+
+  private initRenderer(): void {
+    try {
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      this.container.appendChild(renderer.domElement);
+      this.renderer = renderer;
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => this.resize());
+        ro.observe(this.container);
+      }
+      window.addEventListener("resize", () => this.resize());
+    } catch (error) {
+      // Allow Studio UI and agent runtime to stay usable when WebGL is disabled (e.g. headless CI)
+      console.warn("WebGL viewport unavailable; running in metadata-only mode:", error);
+      if (this.statusEl) {
+        this.statusEl.textContent = "Viewport: WebGL unavailable (scene IR loaded)";
+      }
+    }
+  }
+
+  private bindControls(): void {
+    this.playBtnEl?.addEventListener("click", () => {
+      this.playing = !this.playing;
+      this.syncHud();
+    });
+
+    this.scrubEl?.addEventListener("input", () => {
+      if (!this.ir || !this.built) return;
+      this.playing = false;
+      this.applyFrame(Number(this.scrubEl!.value));
+    });
+
+    this.modeBtnEl?.addEventListener("click", () => {
+      if (this.orbitMode) {
+        this.setCameraView("reset");
+      } else {
+        this.enterOrbitFromShot();
+      }
+    });
+  }
+
+  async loadPreload(sceneName: string, irUrl: string, meshBaseUrl: string): Promise<void> {
+    const res = await fetch(irUrl, { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch preload IR (${res.status})`);
+    }
+    const nextIr = (await res.json()) as SceneIR;
+
+    const hashes = new Set<string>();
+    for (const node of nextIr.objects) {
+      if (node.geometry.kind === "mesh_recipe" && node.geometry.recipe_hash) {
+        hashes.add(node.geometry.recipe_hash);
+      }
+    }
+
+    await Promise.all(
+      Array.from(hashes).map(async (hash) => {
+        if (!this.meshesByHash.has(hash)) {
+          const fname = emshFilename(hash);
+          const meshRes = await fetch(`${meshBaseUrl}${fname}`, { cache: "no-store" });
+          if (!meshRes.ok) {
+            throw new Error(`Failed to fetch preload mesh ${fname} (${meshRes.status})`);
+          }
+          this.meshesByHash.set(hash, await meshRes.arrayBuffer());
+        }
+      }),
+    );
+
+    this.sceneName = sceneName;
+    this.ir = nextIr;
+    this.built = buildSceneFromIR(nextIr, this.meshesByHash, new Map(), new Map());
+    this.currentFrame = nextIr.video.frame_start;
+    this.playing = nextIr.tracks.length > 0 || (nextIr.cuts?.length ?? 0) > 1;
+    this.orbitMode = false;
+    this.activePreset = "reset";
+    this.accumSec = 0;
+
+    if (this.renderer && this.built) {
+      applyToneMapping(this.renderer, nextIr);
+      this.orbitCam = this.built.activeCamera.clone();
+      this.controls?.dispose();
+      this.controls = new OrbitControls(this.orbitCam, this.renderer.domElement);
+      this.controls.enableDamping = true;
+      this.controls.enabled = false;
+      this.controls.target.copy(this.computeSceneCenter());
+      this.controls.update();
+    }
+
+    this.resize();
+    this.applyFrame(nextIr.video.frame_start);
+
+    if (this.statusEl) {
+      this.statusEl.textContent = `Preloaded: ${sceneName} (${nextIr.objects.length} nodes, ${hashes.size} EMSH)`;
+    }
+    this.startLoop();
+  }
+
+  private computeSceneCenter(): THREE.Vector3 {
+    if (!this.built) return new THREE.Vector3(0, 0, 0);
+    const box = new THREE.Box3().setFromObject(this.built.worldRoot);
+    if (box.isEmpty()) return new THREE.Vector3(0, 0, 0);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    return center;
+  }
+
+  private computeSceneRadius(center: THREE.Vector3): number {
+    if (!this.built) return 0.6;
+    const box = new THREE.Box3().setFromObject(this.built.worldRoot);
+    if (box.isEmpty()) return 0.6;
+    const sphere = new THREE.Sphere();
+    box.getBoundingSphere(sphere);
+    const r = sphere.radius || center.distanceTo(box.max);
+    return Math.max(0.18, r);
+  }
+
+  private enterOrbitFromShot(): void {
+    if (!this.built || !this.orbitCam || !this.controls) return;
+    const src = this.built.activeCamera;
+    src.getWorldPosition(this.orbitCam.position);
+    src.getWorldQuaternion(this.orbitCam.quaternion);
+    this.orbitCam.fov = src.fov;
+    this.orbitCam.near = src.near;
+    this.orbitCam.far = src.far;
+    this.orbitCam.aspect = src.aspect;
+    this.orbitCam.updateProjectionMatrix();
+    this.controls.target.copy(this.computeSceneCenter());
+    this.orbitMode = true;
+    this.controls.enabled = true;
+    this.controls.update();
+    this.syncHud();
+  }
+
+  setCameraView(preset: CameraViewPreset): { ok: boolean; view: CameraViewPreset; camera_mode: "shot" | "orbit" } {
+    this.activePreset = preset;
+    if (preset === "reset") {
+      this.orbitMode = false;
+      if (this.controls) {
+        this.controls.enabled = false;
+      }
+      this.syncHud();
+      return { ok: true, view: preset, camera_mode: "shot" };
+    }
+
+    if (this.built && this.orbitCam && this.controls) {
+      const center = this.computeSceneCenter();
+      const radius = this.computeSceneRadius(center);
+      const baseDist = Math.max(0.35, radius * 2.35);
+
+      let dir = new THREE.Vector3(0.75, 0.55, 0.85).normalize();
+      let distScale = 1.0;
+
+      if (preset === "front") {
+        dir = new THREE.Vector3(0, 0.22, 1).normalize();
+      } else if (preset === "back") {
+        dir = new THREE.Vector3(0, 0.22, -1).normalize();
+      } else if (preset === "left") {
+        dir = new THREE.Vector3(-1, 0.22, 0).normalize();
+      } else if (preset === "right") {
+        dir = new THREE.Vector3(1, 0.22, 0).normalize();
+      } else if (preset === "top") {
+        dir = new THREE.Vector3(0.001, 1, 0.08).normalize();
+      } else if (preset === "three_quarter") {
+        dir = new THREE.Vector3(0.75, 0.55, 0.85).normalize();
+      } else if (preset === "close") {
+        distScale = 0.65;
+      } else if (preset === "medium") {
+        distScale = 1.0;
+      } else if (preset === "wide") {
+        distScale = 1.65;
+      }
+
+      this.orbitCam.position.copy(center).addScaledVector(dir, baseDist * distScale);
+      this.controls.target.copy(center);
+      this.orbitCam.lookAt(center);
+      this.orbitCam.updateProjectionMatrix();
+      this.orbitMode = true;
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+
+    this.syncHud();
+    return {
+      ok: true,
+      view: preset,
+      camera_mode: this.orbitMode ? "orbit" : "shot",
+    };
+  }
+
+  getMetadata(): SceneMetadataSnapshot | null {
+    if (!this.ir) return null;
+
+    let bounds: SceneMetadataSnapshot["bounds_m"] = null;
+    if (this.built) {
+      const box = new THREE.Box3().setFromObject(this.built.worldRoot);
+      if (!box.isEmpty()) {
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        bounds = {
+          min: [Number(box.min.x.toFixed(4)), Number(box.min.y.toFixed(4)), Number(box.min.z.toFixed(4))],
+          max: [Number(box.max.x.toFixed(4)), Number(box.max.y.toFixed(4)), Number(box.max.z.toFixed(4))],
+          size: [Number(size.x.toFixed(4)), Number(size.y.toFixed(4)), Number(size.z.toFixed(4))],
+        };
+      }
+    }
+
+    const cameras = this.built ? Array.from(this.built.camerasById.keys()) : [];
+    const activeCamera = this.built ? this.built.activeCameraId : "camera";
+
+    return {
+      scene_name: this.sceneName,
+      video: this.ir.video,
+      active_camera: activeCamera,
+      camera_mode: this.orbitMode ? "orbit" : "shot",
+      active_view_preset: this.activePreset,
+      object_count: this.ir.objects.length,
+      objects: this.ir.objects.map((o) => ({
+        id: o.id,
+        kind: o.geometry.kind,
+        parent: o.parent,
+        location: o.transform.location,
+      })),
+      cameras,
+      lights: this.ir.lights.map((l) => ({
+        type: l.type,
+        preset: l.preset,
+        energy: l.energy,
+      })),
+      bounds_m: bounds,
+    };
+  }
+
+  private getRenderCamera(): THREE.PerspectiveCamera | null {
+    if (!this.built) return null;
+    if (this.orbitMode && this.orbitCam) {
+      return this.orbitCam;
+    }
+    return this.built.activeCamera;
+  }
+
+  private applyFrame(frame: number): void {
+    if (!this.ir || !this.built) return;
+    const fStart = this.ir.video.frame_start;
+    const fEnd = this.ir.video.frame_end;
+    this.currentFrame = Math.max(fStart, Math.min(fEnd, Math.round(frame)));
+    evaluateSceneAtFrame(this.built, this.ir, this.currentFrame);
+
+    const cam = this.getRenderCamera();
+    if (cam) {
+      const w = Math.max(1, this.container.clientWidth || 640);
+      const h = Math.max(1, this.container.clientHeight || 400);
+      const aspect = w / h;
+      if (Math.abs(cam.aspect - aspect) > 1e-4) {
+        cam.aspect = aspect;
+        cam.updateProjectionMatrix();
+      }
+    }
+    this.syncHud();
+  }
+
+  private syncHud(): void {
+    if (!this.ir) return;
+    const fStart = this.ir.video.frame_start;
+    const fEnd = this.ir.video.frame_end;
+    const fps = Math.max(1, this.ir.video.fps);
+
+    if (this.scrubEl) {
+      this.scrubEl.min = String(fStart);
+      this.scrubEl.max = String(fEnd);
+      this.scrubEl.step = "1";
+      this.scrubEl.value = String(this.currentFrame);
+    }
+    if (this.frameLabelEl) {
+      const sec = ((this.currentFrame - fStart) / fps).toFixed(2);
+      this.frameLabelEl.textContent = `f ${this.currentFrame}/${fEnd} (${sec}s)`;
+    }
+    if (this.playBtnEl) {
+      this.playBtnEl.textContent = this.playing ? "Pause" : "Play";
+    }
+    if (this.modeBtnEl) {
+      this.modeBtnEl.textContent = this.orbitMode ? "Orbit Inspect" : "Shot Camera";
+    }
+  }
+
+  private resize(): void {
+    if (!this.renderer) return;
+    const w = Math.max(1, this.container.clientWidth || 640);
+    const h = Math.max(1, this.container.clientHeight || 400);
+    const aspect = w / h;
+    if (this.built) {
+      for (const cam of this.built.camerasById.values()) {
+        cam.aspect = aspect;
+        cam.updateProjectionMatrix();
+      }
+    }
+    if (this.orbitCam) {
+      this.orbitCam.aspect = aspect;
+      this.orbitCam.updateProjectionMatrix();
+    }
+    this.renderer.setSize(w, h, false);
+  }
+
+  private startLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastNow = performance.now();
+    const tick = (now: number) => {
+      this.rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, Math.max(0, (now - this.lastNow) / 1000));
+      this.lastNow = now;
+
+      if (this.ir && this.built) {
+        if (this.playing && this.ir.video.frame_end > this.ir.video.frame_start) {
+          const fps = Math.max(1, this.ir.video.fps);
+          this.accumSec += dt;
+          const stepFrames = Math.floor(this.accumSec * fps);
+          if (stepFrames > 0) {
+            this.accumSec -= stepFrames / fps;
+            let next = this.currentFrame + stepFrames;
+            if (next > this.ir.video.frame_end) {
+              next = this.ir.video.frame_start;
+            }
+            this.applyFrame(next);
+          }
+        }
+        if (this.orbitMode && this.controls) {
+          this.controls.update();
+        }
+        const cam = this.getRenderCamera();
+        if (this.renderer && cam) {
+          this.renderer.render(this.built.scene, cam);
+        }
+      }
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+}

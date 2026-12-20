@@ -1,0 +1,320 @@
+model: lowpoly_owl
+model_version: 1.0.0
+crease_deg: 0
+params:
+  body_color:  {type: color, default: "#9E6A45"}
+  wing_color:  {type: color, default: "#8F5D3A"}
+  cream_color: {type: color, default: "#E0C9A4"}
+  iris_color:  {type: color, default: "#D18D3A"}
+  pupil_color: {type: color, default: "#26282C"}
+  foot_color:  {type: color, default: "#B88454"}
+anchors:
+  crown: [0, 0, 0.145]
+parts:
+  body:
+    op: revolve
+    profile:
+      - [0, 0.006]
+      - [0.024, 0.008]
+      - [0.038, 0.018]
+      - [0.044, 0.036]
+      - [0.041, 0.054]
+      - [0.033, 0.068]
+      - [0, 0.072]
+    segments: 12
+    material:
+      color: $body_color
+      roughness: 0.85
+      metallic: 0.0
+      bump: {strength: 0.1, scale: 75.0, seed: 41}
+      roughness_variation: {amount: 0.12, scale: 20.0, seed: 42}
+
+  belly:
+    op: revolve
+    profile:
+      - [0, 0.013]
+      - [0.018, 0.016]
+      - [0.029, 0.026]
+      - [0.032, 0.040]
+      - [0.029, 0.054]
+      - [0.021, 0.064]
+      - [0, 0.066]
+    segments: 10
+    offset: [0.0, -0.015]
+    material:
+      color: $cream_color
+      roughness: 0.88
+      metallic: 0.0
+      bump: {strength: 0.08, scale: 70.0, seed: 43}
+
+  chest_scallop_c:
+    op: cone
+    radius: 0.0085
+    top_radius: 0.001
+    height: 0.012
+    segments: 4
+    orient: -z
+    rotate_deg: [-16, 0, 45]
+    offset: [0.0, -0.045]
+    elevation: 0.062
+    material: {color: $cream_color, roughness: 0.88, metallic: 0.0}
+
+  chest_scallop_l:
+    op: cone
+    radius: 0.0075
+    top_radius: 0.001
+    height: 0.011
+    segments: 4
+    orient: -z
+    rotate_deg: [-14, -12, 45]
+    offset: [-0.014, -0.042]
+    elevation: 0.063
+    material: {color: $cream_color, roughness: 0.88, metallic: 0.0}
+
+  chest_scallop_r:
+    op: cone
+    radius: 0.0075
+    top_radius: 0.001
+    height: 0.011
+    segments: 4
+    orient: -z
+    rotate_deg: [-14, 12, 45]
+    offset: [0.014, -0.042]
+    elevation: 0.063
+    material: {color: $cream_color, roughness: 0.88, metallic: 0.0}
+
+  head:
+    op: revolve
+    profile:
+      - [0, 0.066]
+      - [0.034, 0.069]
+      - [0.045, 0.082]
+      - [0.048, 0.100]
+      - [0.045, 0.118]
+      - [0.034, 0.130]
+      - [0.018, 0.136]
+      - [0, 0.138]
+    segments: 12
+    material:
+      color: $body_color
+      roughness: 0.84
+      metallic: 0.0
+      bump: {strength: 0.1, scale: 75.0, seed: 44}
+      roughness_variation: {amount: 0.12, scale: 20.0, seed: 45}
+
+  ear_l:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.009], [0.009, 0.0], [0.0, 0.009], [-0.009, 0.0]]}
+      - {z: 0.012, profile: [[0.0, -0.005], [0.006, 0.0], [0.0, 0.005], [-0.006, 0.0]]}
+      - {z: 0.022, profile: [[0.0, -0.0015], [0.002, 0.0], [0.0, 0.0015], [-0.002, 0.0]]}
+    rotate_deg: [-6, -34, 0]
+    offset: [-0.031, -0.002]
+    elevation: 0.122
+    material: {color: $body_color, roughness: 0.84, metallic: 0.0}
+
+  ear_r:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.009], [0.009, 0.0], [0.0, 0.009], [-0.009, 0.0]]}
+      - {z: 0.012, profile: [[0.0, -0.005], [0.006, 0.0], [0.0, 0.005], [-0.006, 0.0]]}
+      - {z: 0.022, profile: [[0.0, -0.0015], [0.002, 0.0], [0.0, 0.0015], [-0.002, 0.0]]}
+    rotate_deg: [-6, 34, 0]
+    offset: [0.031, -0.002]
+    elevation: 0.122
+    material: {color: $body_color, roughness: 0.84, metallic: 0.0}
+
+  ear_sub_l:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.006], [0.006, 0.0], [0.0, 0.006], [-0.006, 0.0]]}
+      - {z: 0.014, profile: [[0.0, -0.0015], [0.0015, 0.0], [0.0, 0.0015], [-0.0015, 0.0]]}
+    rotate_deg: [-4, -52, 0]
+    offset: [-0.036, 0.002]
+    elevation: 0.118
+    material: {color: $wing_color, roughness: 0.86, metallic: 0.0}
+
+  ear_sub_r:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.006], [0.006, 0.0], [0.0, 0.006], [-0.006, 0.0]]}
+      - {z: 0.014, profile: [[0.0, -0.0015], [0.0015, 0.0], [0.0, 0.0015], [-0.0015, 0.0]]}
+    rotate_deg: [-4, 52, 0]
+    offset: [0.036, 0.002]
+    elevation: 0.118
+    material: {color: $wing_color, roughness: 0.86, metallic: 0.0}
+
+  eye_disc_l:
+    op: cylinder
+    radius: 0.0205
+    height: 0.012
+    segments: 12
+    cap_bevel: {width: 0.0025, segments: 2}
+    orient: -y
+    offset: [-0.019, -0.036]
+    elevation: 0.101
+    material: {color: $cream_color, roughness: 0.86, metallic: 0.0}
+
+  eye_disc_r:
+    op: cylinder
+    radius: 0.0205
+    height: 0.012
+    segments: 12
+    cap_bevel: {width: 0.0025, segments: 2}
+    orient: -y
+    offset: [0.019, -0.036]
+    elevation: 0.101
+    material: {color: $cream_color, roughness: 0.86, metallic: 0.0}
+
+  eye_socket_l:
+    op: cylinder
+    radius: 0.0145
+    height: 0.004
+    segments: 12
+    orient: -y
+    offset: [-0.019, -0.0465]
+    elevation: 0.101
+    material: {color: "#573923", roughness: 0.85, metallic: 0.0}
+
+  eye_socket_r:
+    op: cylinder
+    radius: 0.0145
+    height: 0.004
+    segments: 12
+    orient: -y
+    offset: [0.019, -0.0465]
+    elevation: 0.101
+    material: {color: "#573923", roughness: 0.85, metallic: 0.0}
+
+  eye_iris_l:
+    op: cylinder
+    radius: 0.0122
+    height: 0.003
+    segments: 12
+    orient: -y
+    offset: [-0.019, -0.049]
+    elevation: 0.101
+    material: {color: $iris_color, roughness: 0.65, metallic: 0.0}
+
+  eye_iris_r:
+    op: cylinder
+    radius: 0.0122
+    height: 0.003
+    segments: 12
+    orient: -y
+    offset: [0.019, -0.049]
+    elevation: 0.101
+    material: {color: $iris_color, roughness: 0.65, metallic: 0.0}
+
+  eye_pupil_l:
+    op: cylinder
+    radius: 0.0082
+    height: 0.0035
+    segments: 12
+    cap_bevel: {width: 0.001, segments: 2}
+    orient: -y
+    offset: [-0.019, -0.051]
+    elevation: 0.101
+    material: {color: $pupil_color, roughness: 0.25, clearcoat: 0.5, clearcoat_roughness: 0.1}
+
+  eye_pupil_r:
+    op: cylinder
+    radius: 0.0082
+    height: 0.0035
+    segments: 12
+    cap_bevel: {width: 0.001, segments: 2}
+    orient: -y
+    offset: [0.019, -0.051]
+    elevation: 0.101
+    material: {color: $pupil_color, roughness: 0.25, clearcoat: 0.5, clearcoat_roughness: 0.1}
+
+  beak:
+    op: cone
+    radius: 0.0085
+    top_radius: 0.001
+    height: 0.016
+    segments: 4
+    orient: -y
+    rotate_deg: [18, 0, 0]
+    offset: [0.0, -0.040]
+    elevation: 0.088
+    material: {color: "#A96E45", roughness: 0.78, metallic: 0.0}
+
+  wing_l:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.005], [0.004, 0.0], [0.0, 0.006], [-0.004, 0.0]]}
+      - {z: 0.014, profile: [[0.0, -0.015], [0.009, 0.0], [0.0, 0.016], [-0.008, 0.0]]}
+      - {z: 0.032, profile: [[0.0, -0.018], [0.011, 0.0], [0.0, 0.019], [-0.009, 0.0]]}
+      - {z: 0.048, profile: [[0.0, -0.011], [0.007, 0.0], [0.0, 0.012], [-0.006, 0.0]]}
+    rotate_deg: [4, -14, 0]
+    offset: [-0.042, 0.002]
+    elevation: 0.016
+    material:
+      color: $wing_color
+      roughness: 0.86
+      metallic: 0.0
+      bump: {strength: 0.12, scale: 80.0, seed: 46}
+
+  wing_r:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.005], [0.004, 0.0], [0.0, 0.006], [-0.004, 0.0]]}
+      - {z: 0.014, profile: [[0.0, -0.015], [0.008, 0.0], [0.0, 0.016], [-0.009, 0.0]]}
+      - {z: 0.032, profile: [[0.0, -0.018], [0.009, 0.0], [0.0, 0.019], [-0.011, 0.0]]}
+      - {z: 0.048, profile: [[0.0, -0.011], [0.006, 0.0], [0.0, 0.012], [-0.007, 0.0]]}
+    rotate_deg: [4, 14, 0]
+    offset: [0.042, 0.002]
+    elevation: 0.016
+    material:
+      color: $wing_color
+      roughness: 0.86
+      metallic: 0.0
+      bump: {strength: 0.12, scale: 80.0, seed: 47}
+
+  foot_l:
+    op: extrude
+    profile:
+      - [-0.0032, 0.000]
+      - [0.0032, 0.000]
+      - [0.0026, 0.008]
+      - [-0.0026, 0.008]
+    depth: 0.022
+    scale_end: 0.72
+    orient: -y
+    offset: [-0.0265, -0.018]
+    elevation: 0.000
+    array:
+      count: 3
+      offset: [0.0082, 0, 0]
+      rotate_deg: [0, 0, 0]
+    material: {color: $foot_color, roughness: 0.84, metallic: 0.0}
+
+  foot_r:
+    op: extrude
+    profile:
+      - [-0.0032, 0.000]
+      - [0.0032, 0.000]
+      - [0.0026, 0.008]
+      - [-0.0026, 0.008]
+    depth: 0.022
+    scale_end: 0.72
+    orient: -y
+    offset: [0.0101, -0.018]
+    elevation: 0.000
+    array:
+      count: 3
+      offset: [0.0082, 0, 0]
+      rotate_deg: [0, 0, 0]
+    material: {color: $foot_color, roughness: 0.84, metallic: 0.0}
+
+  tail:
+    op: loft
+    sections:
+      - {z: 0.000, profile: [[0.0, -0.004], [0.012, 0.0], [0.0, 0.006], [-0.012, 0.0]]}
+      - {z: 0.016, profile: [[0.0, -0.002], [0.007, 0.0], [0.0, 0.003], [-0.007, 0.0]]}
+    orient: +y
+    rotate_deg: [-22, 0, 0]
+    offset: [0.0, 0.036]
+    elevation: 0.016
+    material: {color: $wing_color, roughness: 0.86, metallic: 0.0}

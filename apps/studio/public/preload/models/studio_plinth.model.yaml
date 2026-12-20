@@ -1,0 +1,21 @@
+model: studio_plinth
+model_version: 1.0.0
+crease_deg: 30
+params:
+  radius: {type: number, default: 0.175, min: 0.08, max: 0.5}
+  height: {type: number, default: 0.026, min: 0.01, max: 0.1}
+  color:  {type: color, default: "#383D42"}
+anchors:
+  surface: [0, 0, $height]
+parts:
+  base:
+    op: cylinder
+    radius: $radius
+    height: $height
+    segments: 64
+    cap_bevel: {width: 0.004, segments: 3}
+    material:
+      color: $color
+      roughness: 0.62
+      metallic: 0.06
+      roughness_variation: {amount: 0.08, scale: 18.0, seed: 7}

@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@engine-three/*": ["../../packages/engine_three/src/*"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "vite.config.ts",
+    "../../packages/engine_three/src/scene.ts",
+    "../../packages/engine_three/src/emsh.ts",
+    "../../packages/engine_three/src/math.ts",
+    "../../packages/engine_three/src/primitives.ts",
+    "../../packages/engine_three/src/types.ts"
+  ]
+}

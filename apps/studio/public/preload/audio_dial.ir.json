@@ -1,0 +1,3147 @@
+{
+  "assets": [],
+  "audio": [],
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "cuts": [
+    {
+      "camera": "hero_establish",
+      "frame": 0
+    },
+    {
+      "camera": "dial_macro",
+      "frame": 144
+    },
+    {
+      "camera": "deck_profile",
+      "frame": 264
+    },
+    {
+      "camera": "hero_finale",
+      "frame": 372
+    }
+  ],
+  "environment": {
+    "background": [
+      0.003347,
+      0.004391,
+      0.006995,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.004391,
+        0.005605,
+        0.009134,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "features": [
+    "camera_clip",
+    "camera_cuts",
+    "camera_nodes",
+    "color_management",
+    "material_pbr",
+    "mesh_recipe",
+    "shading_bevel"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.98,
+        0.95
+      ],
+      "energy": 3.0,
+      "preset": "studio",
+      "rotation_euler": [
+        0.837758,
+        0.0,
+        0.610865
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 1.1,
+      "preset": "studio",
+      "rotation_euler": [
+        1.082104,
+        0.0,
+        -0.959931
+      ],
+      "type": "SUN"
+    },
+    {
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "energy": 1.8,
+      "preset": "studio",
+      "rotation_euler": [
+        -0.959931,
+        0.0,
+        2.530727
+      ],
+      "type": "SUN"
+    }
+  ],
+  "objects": [
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "studio_plinth",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 28,
+        "yaml_path": "objects.studio_plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "primitive",
+        "segments": 64,
+        "shape": "cylinder",
+        "size": [
+          0.26,
+          0.26,
+          0.012
+        ]
+      },
+      "id": "studio_plinth.base",
+      "material": {
+        "color": [
+          0.006995,
+          0.008568,
+          0.012286,
+          1.0
+        ],
+        "metallic": 0.1,
+        "roughness": 0.85
+      },
+      "parent": "studio_plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "shading": {
+        "bevel": null,
+        "smooth": true
+      },
+      "src": {
+        "column": 7,
+        "file": "demo_showcase.yaml",
+        "line": 31,
+        "yaml_path": "objects.studio_plinth.parts.base"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.006
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "anchors": {
+        "dial_well_floor": [
+          0.0,
+          0.0,
+          0.018
+        ]
+      },
+      "attach": {
+        "anchor": "top",
+        "mode": "rigid",
+        "to": "studio_plinth"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "console_deck",
+      "material": null,
+      "parent": "studio_plinth",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.002743,
+          0.012
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 3,
+            "width": 0.004
+          },
+          "crease_deg": 28.0,
+          "depth": 0.026,
+          "fillet": 0.022,
+          "fillet_segments": 8,
+          "pockets": [
+            {
+              "depth": 0.008,
+              "profile": [
+                [
+                  0.056,
+                  0.0
+                ],
+                [
+                  0.0541,
+                  0.0145
+                ],
+                [
+                  0.0485,
+                  0.028
+                ],
+                [
+                  0.0396,
+                  0.0396
+                ],
+                [
+                  0.028,
+                  0.0485
+                ],
+                [
+                  0.0145,
+                  0.0541
+                ],
+                [
+                  0.0,
+                  0.056
+                ],
+                [
+                  -0.0145,
+                  0.0541
+                ],
+                [
+                  -0.028,
+                  0.0485
+                ],
+                [
+                  -0.0396,
+                  0.0396
+                ],
+                [
+                  -0.0485,
+                  0.028
+                ],
+                [
+                  -0.0541,
+                  0.0145
+                ],
+                [
+                  -0.056,
+                  0.0
+                ],
+                [
+                  -0.0541,
+                  -0.0145
+                ],
+                [
+                  -0.0485,
+                  -0.028
+                ],
+                [
+                  -0.0396,
+                  -0.0396
+                ],
+                [
+                  -0.028,
+                  -0.0485
+                ],
+                [
+                  -0.0145,
+                  -0.0541
+                ],
+                [
+                  0.0,
+                  -0.056
+                ],
+                [
+                  0.0145,
+                  -0.0541
+                ],
+                [
+                  0.028,
+                  -0.0485
+                ],
+                [
+                  0.0396,
+                  -0.0396
+                ],
+                [
+                  0.0485,
+                  -0.028
+                ],
+                [
+                  0.0541,
+                  -0.0145
+                ]
+              ],
+              "side": "top"
+            },
+            {
+              "depth": 0.003,
+              "fillet": 0.0025,
+              "fillet_segments": 4,
+              "profile": [
+                [
+                  -0.048,
+                  -0.08
+                ],
+                [
+                  0.048,
+                  -0.08
+                ],
+                [
+                  0.048,
+                  -0.072
+                ],
+                [
+                  -0.048,
+                  -0.072
+                ]
+              ],
+              "side": "top"
+            }
+          ],
+          "profile": [
+            [
+              -0.095,
+              -0.095
+            ],
+            [
+              0.095,
+              -0.095
+            ],
+            [
+              0.095,
+              0.095
+            ],
+            [
+              -0.095,
+              0.095
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.095,
+            0.095,
+            0.026
+          ],
+          "min": [
+            -0.095,
+            -0.095,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "deck_chassis",
+        "recipe_hash": "sha256:7c38b583e2e6185f9dc32c3ce2e35313f3ae2bf8239b520034721d49a6cc3627",
+        "triangles": 748
+      },
+      "id": "console_deck.deck_chassis",
+      "material": {
+        "color": [
+          0.01096,
+          0.013702,
+          0.020289,
+          1.0
+        ],
+        "metallic": 0.38,
+        "roughness": 0.56
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.deck_chassis"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 2,
+            "width": 0.0012
+          },
+          "crease_deg": 28.0,
+          "depth": 0.004,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "holes": [
+            [
+              [
+                0.052,
+                0.0
+              ],
+              [
+                0.0502,
+                0.0135
+              ],
+              [
+                0.045,
+                0.026
+              ],
+              [
+                0.0368,
+                0.0368
+              ],
+              [
+                0.026,
+                0.045
+              ],
+              [
+                0.0135,
+                0.0502
+              ],
+              [
+                0.0,
+                0.052
+              ],
+              [
+                -0.0135,
+                0.0502
+              ],
+              [
+                -0.026,
+                0.045
+              ],
+              [
+                -0.0368,
+                0.0368
+              ],
+              [
+                -0.045,
+                0.026
+              ],
+              [
+                -0.0502,
+                0.0135
+              ],
+              [
+                -0.052,
+                0.0
+              ],
+              [
+                -0.0502,
+                -0.0135
+              ],
+              [
+                -0.045,
+                -0.026
+              ],
+              [
+                -0.0368,
+                -0.0368
+              ],
+              [
+                -0.026,
+                -0.045
+              ],
+              [
+                -0.0135,
+                -0.0502
+              ],
+              [
+                0.0,
+                -0.052
+              ],
+              [
+                0.0135,
+                -0.0502
+              ],
+              [
+                0.026,
+                -0.045
+              ],
+              [
+                0.0368,
+                -0.0368
+              ],
+              [
+                0.045,
+                -0.026
+              ],
+              [
+                0.0502,
+                -0.0135
+              ]
+            ]
+          ],
+          "profile": [
+            [
+              0.062,
+              0.0
+            ],
+            [
+              0.0599,
+              0.016
+            ],
+            [
+              0.0537,
+              0.031
+            ],
+            [
+              0.0438,
+              0.0438
+            ],
+            [
+              0.031,
+              0.0537
+            ],
+            [
+              0.016,
+              0.0599
+            ],
+            [
+              0.0,
+              0.062
+            ],
+            [
+              -0.016,
+              0.0599
+            ],
+            [
+              -0.031,
+              0.0537
+            ],
+            [
+              -0.0438,
+              0.0438
+            ],
+            [
+              -0.0537,
+              0.031
+            ],
+            [
+              -0.0599,
+              0.016
+            ],
+            [
+              -0.062,
+              0.0
+            ],
+            [
+              -0.0599,
+              -0.016
+            ],
+            [
+              -0.0537,
+              -0.031
+            ],
+            [
+              -0.0438,
+              -0.0438
+            ],
+            [
+              -0.031,
+              -0.0537
+            ],
+            [
+              -0.016,
+              -0.0599
+            ],
+            [
+              0.0,
+              -0.062
+            ],
+            [
+              0.016,
+              -0.0599
+            ],
+            [
+              0.031,
+              -0.0537
+            ],
+            [
+              0.0438,
+              -0.0438
+            ],
+            [
+              0.0537,
+              -0.031
+            ],
+            [
+              0.0599,
+              -0.016
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.062,
+            0.062,
+            0.004
+          ],
+          "min": [
+            -0.062,
+            -0.062,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "bezel_collar",
+        "recipe_hash": "sha256:a307ba8c69a5352e3472b582a787f2851f3733fa61be9d3092466afe55608df2",
+        "triangles": 384
+      },
+      "id": "console_deck.bezel_collar",
+      "material": {
+        "color": [
+          0.552011,
+          0.597202,
+          0.658375,
+          1.0
+        ],
+        "metallic": 0.88,
+        "roughness": 0.26
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.bezel_collar"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.024
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 2,
+            "width": 0.0008
+          },
+          "crease_deg": 28.0,
+          "depth": 0.0042,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "holes": [
+            [
+              [
+                0.0465,
+                0.0
+              ],
+              [
+                0.0449,
+                0.012
+              ],
+              [
+                0.0403,
+                0.0233
+              ],
+              [
+                0.0329,
+                0.0329
+              ],
+              [
+                0.0233,
+                0.0403
+              ],
+              [
+                0.012,
+                0.0449
+              ],
+              [
+                0.0,
+                0.0465
+              ],
+              [
+                -0.012,
+                0.0449
+              ],
+              [
+                -0.0233,
+                0.0403
+              ],
+              [
+                -0.0329,
+                0.0329
+              ],
+              [
+                -0.0403,
+                0.0233
+              ],
+              [
+                -0.0449,
+                0.012
+              ],
+              [
+                -0.0465,
+                0.0
+              ],
+              [
+                -0.0449,
+                -0.012
+              ],
+              [
+                -0.0403,
+                -0.0233
+              ],
+              [
+                -0.0329,
+                -0.0329
+              ],
+              [
+                -0.0233,
+                -0.0403
+              ],
+              [
+                -0.012,
+                -0.0449
+              ],
+              [
+                0.0,
+                -0.0465
+              ],
+              [
+                0.012,
+                -0.0449
+              ],
+              [
+                0.0233,
+                -0.0403
+              ],
+              [
+                0.0329,
+                -0.0329
+              ],
+              [
+                0.0403,
+                -0.0233
+              ],
+              [
+                0.0449,
+                -0.012
+              ]
+            ]
+          ],
+          "profile": [
+            [
+              0.0535,
+              0.0
+            ],
+            [
+              0.0517,
+              0.0138
+            ],
+            [
+              0.0463,
+              0.0268
+            ],
+            [
+              0.0378,
+              0.0378
+            ],
+            [
+              0.0268,
+              0.0463
+            ],
+            [
+              0.0138,
+              0.0517
+            ],
+            [
+              0.0,
+              0.0535
+            ],
+            [
+              -0.0138,
+              0.0517
+            ],
+            [
+              -0.0268,
+              0.0463
+            ],
+            [
+              -0.0378,
+              0.0378
+            ],
+            [
+              -0.0463,
+              0.0268
+            ],
+            [
+              -0.0517,
+              0.0138
+            ],
+            [
+              -0.0535,
+              0.0
+            ],
+            [
+              -0.0517,
+              -0.0138
+            ],
+            [
+              -0.0463,
+              -0.0268
+            ],
+            [
+              -0.0378,
+              -0.0378
+            ],
+            [
+              -0.0268,
+              -0.0463
+            ],
+            [
+              -0.0138,
+              -0.0517
+            ],
+            [
+              0.0,
+              -0.0535
+            ],
+            [
+              0.0138,
+              -0.0517
+            ],
+            [
+              0.0268,
+              -0.0463
+            ],
+            [
+              0.0378,
+              -0.0378
+            ],
+            [
+              0.0463,
+              -0.0268
+            ],
+            [
+              0.0517,
+              -0.0138
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0535,
+            0.0535,
+            0.0042
+          ],
+          "min": [
+            -0.0535,
+            -0.0535,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "light_pipe",
+        "recipe_hash": "sha256:dde4547b387fac8dc2c08336bed9fcf339e8078e62b365da09c8464dc23a48a9",
+        "triangles": 384
+      },
+      "id": "console_deck.light_pipe",
+      "material": {
+        "color": [
+          0.806952,
+          0.904661,
+          1.0,
+          1.0
+        ],
+        "ior": 1.48,
+        "metallic": 0.0,
+        "roughness": 0.08,
+        "transmission": 0.86
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.light_pipe"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.019
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 28.0,
+          "depth": 0.0014,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "holes": [
+            [
+              [
+                0.0475,
+                0.0
+              ],
+              [
+                0.0459,
+                0.0123
+              ],
+              [
+                0.0411,
+                0.0238
+              ],
+              [
+                0.0336,
+                0.0336
+              ],
+              [
+                0.0238,
+                0.0411
+              ],
+              [
+                0.0123,
+                0.0459
+              ],
+              [
+                0.0,
+                0.0475
+              ],
+              [
+                -0.0123,
+                0.0459
+              ],
+              [
+                -0.0238,
+                0.0411
+              ],
+              [
+                -0.0336,
+                0.0336
+              ],
+              [
+                -0.0411,
+                0.0238
+              ],
+              [
+                -0.0459,
+                0.0123
+              ],
+              [
+                -0.0475,
+                0.0
+              ],
+              [
+                -0.0459,
+                -0.0123
+              ],
+              [
+                -0.0411,
+                -0.0238
+              ],
+              [
+                -0.0336,
+                -0.0336
+              ],
+              [
+                -0.0238,
+                -0.0411
+              ],
+              [
+                -0.0123,
+                -0.0459
+              ],
+              [
+                0.0,
+                -0.0475
+              ],
+              [
+                0.0123,
+                -0.0459
+              ],
+              [
+                0.0238,
+                -0.0411
+              ],
+              [
+                0.0336,
+                -0.0336
+              ],
+              [
+                0.0411,
+                -0.0238
+              ],
+              [
+                0.0459,
+                -0.0123
+              ]
+            ]
+          ],
+          "profile": [
+            [
+              0.051,
+              0.0
+            ],
+            [
+              0.0493,
+              0.0132
+            ],
+            [
+              0.0442,
+              0.0255
+            ],
+            [
+              0.0361,
+              0.0361
+            ],
+            [
+              0.0255,
+              0.0442
+            ],
+            [
+              0.0132,
+              0.0493
+            ],
+            [
+              0.0,
+              0.051
+            ],
+            [
+              -0.0132,
+              0.0493
+            ],
+            [
+              -0.0255,
+              0.0442
+            ],
+            [
+              -0.0361,
+              0.0361
+            ],
+            [
+              -0.0442,
+              0.0255
+            ],
+            [
+              -0.0493,
+              0.0132
+            ],
+            [
+              -0.051,
+              0.0
+            ],
+            [
+              -0.0493,
+              -0.0132
+            ],
+            [
+              -0.0442,
+              -0.0255
+            ],
+            [
+              -0.0361,
+              -0.0361
+            ],
+            [
+              -0.0255,
+              -0.0442
+            ],
+            [
+              -0.0132,
+              -0.0493
+            ],
+            [
+              0.0,
+              -0.051
+            ],
+            [
+              0.0132,
+              -0.0493
+            ],
+            [
+              0.0255,
+              -0.0442
+            ],
+            [
+              0.0361,
+              -0.0361
+            ],
+            [
+              0.0442,
+              -0.0255
+            ],
+            [
+              0.0493,
+              -0.0132
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.051,
+            0.051,
+            0.0014
+          ],
+          "min": [
+            -0.051,
+            -0.051,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "halo_emitter",
+        "recipe_hash": "sha256:84cc14e89fd9ab39c0a3882d730ea5a3f49ba44c10c387d7ad5b0718ddeb94a9",
+        "triangles": 192
+      },
+      "id": "console_deck.halo_emitter",
+      "material": {
+        "color": [
+          1.0,
+          0.090842,
+          0.01033,
+          1.0
+        ],
+        "emission": {
+          "color": [
+            1.0,
+            0.090842,
+            0.01033
+          ],
+          "strength": 2.6
+        },
+        "metallic": 0.0,
+        "roughness": 0.2
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.halo_emitter"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.018
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 28.0,
+          "depth": 0.0012,
+          "fillet": 0.0003,
+          "fillet_segments": 2,
+          "profile": [
+            [
+              0.0645,
+              -0.0012
+            ],
+            [
+              0.0705,
+              -0.0008
+            ],
+            [
+              0.0705,
+              0.0008
+            ],
+            [
+              0.0645,
+              0.0012
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0705,
+            0.0705,
+            0.0012
+          ],
+          "min": [
+            -0.0705,
+            -0.0705,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 24,
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              15.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "bezel_ticks",
+        "recipe_hash": "sha256:d6bc23b4a892f96844cb7e9657626362df540a4b320927077150c0c7ce71c182",
+        "triangles": 1056
+      },
+      "id": "console_deck.bezel_ticks",
+      "material": {
+        "color": [
+          0.552011,
+          0.597202,
+          0.658375,
+          1.0
+        ],
+        "metallic": 0.85,
+        "roughness": 0.28
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.bezel_ticks"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0256
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 28.0,
+          "fillet_segments": 3,
+          "radius": 0.0008,
+          "size": [
+            0.086,
+            0.004,
+            0.002
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.043,
+            0.002,
+            0.002
+          ],
+          "min": [
+            -0.043,
+            -0.002,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "status_bar",
+        "recipe_hash": "sha256:897d4f633b7822d51cd8db0c15b1b5f59d6a528d67537dc881ff1693e733310e",
+        "triangles": 588
+      },
+      "id": "console_deck.status_bar",
+      "material": {
+        "color": [
+          1.0,
+          0.090842,
+          0.01033,
+          1.0
+        ],
+        "emission": {
+          "color": [
+            1.0,
+            0.090842,
+            0.01033
+          ],
+          "strength": 2.2
+        },
+        "metallic": 0.0,
+        "roughness": 0.18
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.status_bar"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.076,
+          0.0235
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 28.0,
+          "fillet_segments": 4,
+          "radius": 0.0025,
+          "size": [
+            0.014,
+            0.024,
+            0.008
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.007,
+            0.072,
+            0.008
+          ],
+          "min": [
+            -0.007,
+            -0.012,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 3,
+            "offset": [
+              0.0,
+              0.03,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "side_keys",
+        "recipe_hash": "sha256:61048471c1f696fe77487fe370c883d5399a8ef97f1bbf73cfbdf65eeb1d3c8e",
+        "triangles": 2916
+      },
+      "id": "console_deck.side_keys",
+      "material": {
+        "color": [
+          0.552011,
+          0.597202,
+          0.658375,
+          1.0
+        ],
+        "metallic": 0.82,
+        "roughness": 0.3
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.side_keys"
+      },
+      "transform": {
+        "location": [
+          -0.074,
+          -0.03,
+          0.024
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 2,
+            "width": 0.0015
+          },
+          "crease_deg": 28.0,
+          "height": 0.007,
+          "radius": 0.0075,
+          "segments": 28
+        },
+        "bounds": {
+          "max": [
+            0.0075,
+            0.0475,
+            0.007
+          ],
+          "min": [
+            -0.0075,
+            -0.0075,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 2,
+            "offset": [
+              0.0,
+              0.04,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "aux_buttons",
+        "recipe_hash": "sha256:e3ae600f86e3942ffcb29514fd78b518a97c592db57fed5bd5cce2a7a8fb759a",
+        "triangles": 672
+      },
+      "id": "console_deck.aux_buttons",
+      "material": {
+        "color": [
+          1.0,
+          0.090842,
+          0.01033,
+          1.0
+        ],
+        "metallic": 0.65,
+        "roughness": 0.28
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.aux_buttons"
+      },
+      "transform": {
+        "location": [
+          0.074,
+          -0.02,
+          0.024
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap": "round",
+          "crease_deg": 28.0,
+          "path": [
+            [
+              -0.078,
+              0.078,
+              0.022
+            ],
+            [
+              -0.068,
+              0.092,
+              0.034
+            ],
+            [
+              0.0,
+              0.096,
+              0.036
+            ],
+            [
+              0.068,
+              0.092,
+              0.034
+            ],
+            [
+              0.078,
+              0.078,
+              0.022
+            ]
+          ],
+          "path_segments": 10,
+          "radius": 0.0042,
+          "segments": 20
+        },
+        "bounds": {
+          "max": [
+            0.08219,
+            0.100486,
+            0.041027
+          ],
+          "min": [
+            -0.08219,
+            0.073818,
+            0.017852
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_console",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "tube",
+        "part": "rear_guard",
+        "recipe_hash": "sha256:4c85db43baaaa25c11f2823f5054a763125a814203b54487d1d1a5ae0bfba229",
+        "triangles": 1880
+      },
+      "id": "console_deck.rear_guard",
+      "material": {
+        "color": [
+          0.552011,
+          0.597202,
+          0.658375,
+          1.0
+        ],
+        "metallic": 0.9,
+        "roughness": 0.22
+      },
+      "parent": "console_deck",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 20,
+        "yaml_path": "objects.console_deck.parts.rear_guard"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "anchors": {
+        "crown_top": [
+          0.0,
+          0.0,
+          0.038
+        ]
+      },
+      "attach": {
+        "anchor": "bottom",
+        "mode": "rigid",
+        "to": "console_deck.halo_emitter"
+      },
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "rotary_dial",
+      "material": null,
+      "parent": "console_deck.halo_emitter",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 26.0,
+          "fillet": 0.0008,
+          "fillet_segments": 3,
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.03872,
+              0.0
+            ],
+            [
+              0.03872,
+              0.004
+            ],
+            [
+              0.04224,
+              0.006
+            ],
+            [
+              0.04224,
+              0.009
+            ],
+            [
+              0.0,
+              0.009
+            ]
+          ],
+          "segments": 64
+        },
+        "bounds": {
+          "max": [
+            0.04224,
+            0.04224,
+            0.009
+          ],
+          "min": [
+            -0.04224,
+            -0.04224,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_dial",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "base_skirt",
+        "recipe_hash": "sha256:a416b67a68d6203295467fa7351710f1f3cb90a3cbd8fc98470567c9b5315e3f",
+        "triangles": 2048
+      },
+      "id": "rotary_dial.base_skirt",
+      "material": {
+        "color": [
+          0.552011,
+          0.597202,
+          0.658375,
+          1.0
+        ],
+        "metallic": 0.9,
+        "roughness": 0.24
+      },
+      "parent": "rotary_dial",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial.parts.base_skirt"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 26.0,
+          "fillet": 0.002025,
+          "fillet_segments": 4,
+          "profile": [
+            [
+              0.0,
+              0.007
+            ],
+            [
+              0.044,
+              0.007
+            ],
+            [
+              0.044,
+              0.0335
+            ],
+            [
+              0.0395,
+              0.038
+            ],
+            [
+              0.0,
+              0.038
+            ]
+          ],
+          "segments": 64
+        },
+        "bounds": {
+          "max": [
+            0.044,
+            0.044,
+            0.038
+          ],
+          "min": [
+            -0.044,
+            -0.044,
+            0.007
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_dial",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "revolve",
+        "part": "dial_drum",
+        "recipe_hash": "sha256:b5639f5b9c88ba0f516c1be6d215c5fe7ce99b19a0d0a94896da9288c49d2c26",
+        "triangles": 1920
+      },
+      "id": "rotary_dial.dial_drum",
+      "material": {
+        "color": [
+          0.019382,
+          0.024158,
+          0.03434,
+          1.0
+        ],
+        "metallic": 0.18,
+        "roughness": 0.72
+      },
+      "parent": "rotary_dial",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial.parts.dial_drum"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 2,
+            "width": 0.0004
+          },
+          "crease_deg": 26.0,
+          "depth": 0.0235,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "profile": [
+            [
+              0.0425,
+              -0.0026
+            ],
+            [
+              0.0466,
+              -0.0014
+            ],
+            [
+              0.0466,
+              0.0014
+            ],
+            [
+              0.0425,
+              0.0026
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.0466,
+            0.0466,
+            0.0235
+          ],
+          "min": [
+            -0.0466,
+            -0.0466,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_dial",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": {
+            "count": 24,
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotate_deg": [
+              0.0,
+              0.0,
+              15.0
+            ]
+          },
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "knurl_ribs",
+        "recipe_hash": "sha256:638caf30ef321b245fb2500b95a45f6d8270cc4c3d0dede3520b611dbd78eb8f",
+        "triangles": 1056
+      },
+      "id": "rotary_dial.knurl_ribs",
+      "material": {
+        "color": [
+          0.019382,
+          0.024158,
+          0.03434,
+          1.0
+        ],
+        "metallic": 0.18,
+        "roughness": 0.72
+      },
+      "parent": "rotary_dial",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial.parts.knurl_ribs"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.009
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 2,
+            "width": 0.0005
+          },
+          "crease_deg": 26.0,
+          "depth": 0.0018,
+          "fillet": 0.0,
+          "fillet_segments": 6,
+          "holes": [
+            [
+              [
+                0.02728,
+                0.0
+              ],
+              [
+                0.023628,
+                0.01364
+              ],
+              [
+                0.01364,
+                0.023628
+              ],
+              [
+                0.0,
+                0.02728
+              ],
+              [
+                -0.01364,
+                0.023628
+              ],
+              [
+                -0.023628,
+                0.01364
+              ],
+              [
+                -0.02728,
+                0.0
+              ],
+              [
+                -0.023628,
+                -0.01364
+              ],
+              [
+                -0.01364,
+                -0.023628
+              ],
+              [
+                0.0,
+                -0.02728
+              ],
+              [
+                0.01364,
+                -0.023628
+              ],
+              [
+                0.023628,
+                -0.01364
+              ]
+            ]
+          ],
+          "profile": [
+            [
+              0.03168,
+              0.0
+            ],
+            [
+              0.027412,
+              0.01584
+            ],
+            [
+              0.01584,
+              0.027412
+            ],
+            [
+              0.0,
+              0.03168
+            ],
+            [
+              -0.01584,
+              0.027412
+            ],
+            [
+              -0.027412,
+              0.01584
+            ],
+            [
+              -0.03168,
+              0.0
+            ],
+            [
+              -0.027412,
+              -0.01584
+            ],
+            [
+              -0.01584,
+              -0.027412
+            ],
+            [
+              0.0,
+              -0.03168
+            ],
+            [
+              0.01584,
+              -0.027412
+            ],
+            [
+              0.027412,
+              -0.01584
+            ]
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.03168,
+            0.03168,
+            0.0018
+          ],
+          "min": [
+            -0.03168,
+            -0.03168,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_dial",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "extrude",
+        "part": "crown_ring",
+        "recipe_hash": "sha256:1d5745f979a540f08fd33bef0ab43de1c8dad29968044258fae81ffbb1f31fdf",
+        "triangles": 192
+      },
+      "id": "rotary_dial.crown_ring",
+      "material": {
+        "color": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "metallic": 0.85,
+        "roughness": 0.24
+      },
+      "parent": "rotary_dial",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial.parts.crown_ring"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0374
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 26.0,
+          "fillet_segments": 3,
+          "radius": 0.0008,
+          "size": [
+            0.0045,
+            0.015,
+            0.0022
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.00225,
+            0.0075,
+            0.0022
+          ],
+          "min": [
+            -0.00225,
+            -0.0075,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "audio_dial",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "indicator_pip",
+        "recipe_hash": "sha256:ecd5c6d8c67fea4a0fc4cb604a799036777ef395c648eb18d323fada6c53ca10",
+        "triangles": 588
+      },
+      "id": "rotary_dial.indicator_pip",
+      "material": {
+        "color": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "emission": {
+          "color": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "strength": 3.0
+        },
+        "metallic": 0.0,
+        "roughness": 0.15
+      },
+      "parent": "rotary_dial",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 6,
+        "yaml_path": "objects.rotary_dial.parts.indicator_pip"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.01848,
+          0.0375
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "hero_establish.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 55,
+        "yaml_path": "cameras.hero_establish"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.03485
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.007417,
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 50.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "hero_establish",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 55,
+        "yaml_path": "cameras.hero_establish"
+      },
+      "track_to": "hero_establish.target",
+      "transform": {
+        "location": [
+          0.506609,
+          -0.506609,
+          0.226823
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "dial_macro.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 63,
+        "yaml_path": "cameras.dial_macro"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          -0.002743,
+          0.04985
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.003365,
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 75.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "dial_macro",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 63,
+        "yaml_path": "cameras.dial_macro"
+      },
+      "track_to": "dial_macro.target",
+      "transform": {
+        "location": [
+          0.0,
+          -0.327776,
+          0.136942
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "deck_profile.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 71,
+        "yaml_path": "cameras.deck_profile"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.04085
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.005895,
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 65.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "deck_profile",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 71,
+        "yaml_path": "cameras.deck_profile"
+      },
+      "track_to": "deck_profile.target",
+      "transform": {
+        "location": [
+          -0.569368,
+          0.0,
+          0.193412
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "hero_finale.target",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 79,
+        "yaml_path": "cameras.hero_finale"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.03485
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "clip_end_m": 100.0,
+        "clip_start_m": 0.007682,
+        "dof": null,
+        "kind": "camera",
+        "lens_mm": 55.0,
+        "sensor_width_mm": 36.0
+      },
+      "id": "hero_finale",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "demo_showcase.yaml",
+        "line": 79,
+        "yaml_path": "cameras.hero_finale"
+      },
+      "track_to": "hero_finale.target",
+      "transform": {
+        "location": [
+          0.524657,
+          -0.524657,
+          0.233662
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "color_management": {
+      "exposure": 0.15,
+      "look": "None",
+      "view_transform": "AgX"
+    },
+    "final": {
+      "engine": "quality",
+      "height": 720,
+      "samples": 128,
+      "width": 1280
+    },
+    "format": "mp4",
+    "frame_end": 480,
+    "frame_start": 0,
+    "path": "demo_showcase.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 360,
+      "samples": 16,
+      "width": 640
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 1,
+  "source": {
+    "entry": "demo_showcase.yaml",
+    "sha256": "b3f9d1dd51d6a47a3d1b1107fe3e1d5d7eac0bdd88b91dfa70836a9966615e57"
+  },
+  "tracks": [
+    {
+      "id": "t1",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": 0.506609
+        },
+        {
+          "easing": "linear",
+          "frame": 18,
+          "value": 0.466486
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": 0.423645
+        },
+        {
+          "easing": "linear",
+          "frame": 54,
+          "value": 0.378336
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": 0.330821
+        },
+        {
+          "easing": "linear",
+          "frame": 90,
+          "value": 0.281379
+        },
+        {
+          "easing": "linear",
+          "frame": 108,
+          "value": 0.230296
+        },
+        {
+          "easing": "linear",
+          "frame": 126,
+          "value": 0.177872
+        },
+        {
+          "easing": "linear",
+          "frame": 144,
+          "value": 0.124411
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 90,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.x",
+        "object": "hero_establish"
+      }
+    },
+    {
+      "id": "t2",
+      "keys": [
+        {
+          "easing": "linear",
+          "frame": 0,
+          "value": -0.506609
+        },
+        {
+          "easing": "linear",
+          "frame": 18,
+          "value": -0.543779
+        },
+        {
+          "easing": "linear",
+          "frame": 36,
+          "value": -0.57778
+        },
+        {
+          "easing": "linear",
+          "frame": 54,
+          "value": -0.608413
+        },
+        {
+          "easing": "linear",
+          "frame": 72,
+          "value": -0.635501
+        },
+        {
+          "easing": "linear",
+          "frame": 90,
+          "value": -0.658886
+        },
+        {
+          "easing": "linear",
+          "frame": 108,
+          "value": -0.678431
+        },
+        {
+          "easing": "linear",
+          "frame": 126,
+          "value": -0.694022
+        },
+        {
+          "easing": "linear",
+          "frame": 144,
+          "value": -0.705568
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 90,
+        "yaml_path": "story[1]"
+      },
+      "target": {
+        "channel": "location.y",
+        "object": "hero_establish"
+      }
+    },
+    {
+      "id": "t3",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 18,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 78,
+          "value": 2.094395
+        },
+        {
+          "easing": "step",
+          "frame": 138,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 186,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 222,
+          "value": -1.570796
+        },
+        {
+          "easing": "step",
+          "frame": 258,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 270,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 318,
+          "value": 3.141593
+        },
+        {
+          "easing": "step",
+          "frame": 366,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 372,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 420,
+          "value": 4.18879
+        },
+        {
+          "easing": "linear",
+          "frame": 468,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 91,
+        "yaml_path": "story[2]"
+      },
+      "target": {
+        "channel": "rotation_euler.z",
+        "object": "rotary_dial"
+      }
+    },
+    {
+      "id": "t4",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 144,
+          "value": 75.0
+        },
+        {
+          "easing": "linear",
+          "frame": 264,
+          "value": 95.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 95,
+        "yaml_path": "story[4]"
+      },
+      "target": {
+        "channel": "camera.lens_mm",
+        "object": "dial_macro"
+      }
+    },
+    {
+      "id": "t5",
+      "keys": [
+        {
+          "easing": "ease_out",
+          "frame": 168,
+          "value": 0.0
+        },
+        {
+          "easing": "ease_in_out",
+          "frame": 183,
+          "value": -0.0025
+        },
+        {
+          "easing": "linear",
+          "frame": 210,
+          "value": 0.0
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 96,
+        "yaml_path": "story[5]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "rotary_dial"
+      }
+    },
+    {
+      "id": "t6",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 264,
+          "value": 0.193412
+        },
+        {
+          "easing": "linear",
+          "frame": 372,
+          "value": 0.228412
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 101,
+        "yaml_path": "story[8]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "deck_profile"
+      }
+    },
+    {
+      "id": "t7",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 372,
+          "value": 0.524657
+        },
+        {
+          "easing": "linear",
+          "frame": 480,
+          "value": 0.483676
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 106,
+        "yaml_path": "story[11]"
+      },
+      "target": {
+        "channel": "location.x",
+        "object": "hero_finale"
+      }
+    },
+    {
+      "id": "t8",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 372,
+          "value": -0.524657
+        },
+        {
+          "easing": "linear",
+          "frame": 480,
+          "value": -0.483676
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 106,
+        "yaml_path": "story[11]"
+      },
+      "target": {
+        "channel": "location.y",
+        "object": "hero_finale"
+      }
+    },
+    {
+      "id": "t9",
+      "keys": [
+        {
+          "easing": "ease_in_out",
+          "frame": 372,
+          "value": 0.233662
+        },
+        {
+          "easing": "linear",
+          "frame": 480,
+          "value": 0.218133
+        }
+      ],
+      "src": {
+        "column": 5,
+        "file": "demo_showcase.yaml",
+        "line": 106,
+        "yaml_path": "story[11]"
+      },
+      "target": {
+        "channel": "location.z",
+        "object": "hero_finale"
+      }
+    }
+  ],
+  "video": {
+    "fps": 60,
+    "frame_end": 480,
+    "frame_start": 0,
+    "height": 720,
+    "width": 1280
+  }
+}

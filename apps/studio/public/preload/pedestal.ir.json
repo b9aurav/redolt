@@ -1,0 +1,361 @@
+{
+  "assets": [],
+  "audio": [],
+  "camera": {
+    "clip_end_m": 100.0,
+    "clip_start_m": 0.042175,
+    "lens_mm": 50.0,
+    "location": [
+      2.880612,
+      -2.880612,
+      1.511571
+    ],
+    "look_at": [
+      0.0,
+      0.0,
+      0.42
+    ],
+    "sensor_width_mm": 36.0
+  },
+  "canonical": {
+    "angle": "rad",
+    "frame_base": 0,
+    "handedness": "right",
+    "rotation_order": "XYZ",
+    "unit": "m",
+    "up": "Z"
+  },
+  "environment": {
+    "background": [
+      0.003347,
+      0.004391,
+      0.006995,
+      1.0
+    ],
+    "floor": {
+      "color": [
+        0.004391,
+        0.005605,
+        0.009134,
+        1.0
+      ],
+      "size": 50.0
+    }
+  },
+  "features": [
+    "camera_clip",
+    "light_area",
+    "mesh_recipe"
+  ],
+  "ir_version": "0.2.0",
+  "lights": [
+    {
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "energy": 220.0,
+      "location": [
+        1.8,
+        -2.0,
+        2.2
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        0.908085,
+        0.0,
+        0.732815
+      ],
+      "shape": "DISK",
+      "size_m": 2.6,
+      "type": "AREA"
+    },
+    {
+      "color": [
+        0.85,
+        0.92,
+        1.0
+      ],
+      "energy": 66.0,
+      "location": [
+        -2.2,
+        -1.6,
+        1.5
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        1.095497,
+        0.0,
+        -0.942
+      ],
+      "shape": "DISK",
+      "size_m": 3.0,
+      "type": "AREA"
+    },
+    {
+      "color": [
+        0.92,
+        0.96,
+        1.0
+      ],
+      "energy": 165.0,
+      "location": [
+        -0.5,
+        2.4,
+        1.8
+      ],
+      "preset": "studio_soft",
+      "rotation_euler": [
+        0.964484,
+        0.0,
+        -2.936197
+      ],
+      "shape": "DISK",
+      "size_m": 2.8,
+      "type": "AREA"
+    }
+  ],
+  "objects": [
+    {
+      "anchors": {
+        "top_surface": [
+          0.0,
+          0.0,
+          0.84
+        ]
+      },
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "kind": "group"
+      },
+      "id": "pedestal",
+      "material": null,
+      "parent": null,
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "pedestal.yaml",
+        "line": 5,
+        "yaml_path": "objects.pedestal"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "crease_deg": 30.0,
+          "fillet_segments": 4,
+          "radius": 0.015,
+          "size": [
+            0.6,
+            0.6,
+            0.8
+          ]
+        },
+        "bounds": {
+          "max": [
+            0.3,
+            0.3,
+            0.8
+          ],
+          "min": [
+            -0.3,
+            -0.3,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "pedestal",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "rounded_box",
+        "part": "plinth",
+        "recipe_hash": "sha256:f4424790389f8d5cb2993ba80067f4defdadc3d49fd0f6d2b56b66c5c3aeee12",
+        "triangles": 972
+      },
+      "id": "pedestal.plinth",
+      "material": {
+        "color": [
+          0.042311,
+          0.042311,
+          0.046665,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.85
+      },
+      "parent": "pedestal",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "pedestal.yaml",
+        "line": 5,
+        "yaml_path": "objects.pedestal.parts.plinth"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "attach": null,
+      "deform": {
+        "bend": null
+      },
+      "geometry": {
+        "args": {
+          "cap_bevel": {
+            "segments": 3,
+            "width": 0.006
+          },
+          "crease_deg": 30.0,
+          "height": 0.04,
+          "radius": 0.252,
+          "segments": 48
+        },
+        "bounds": {
+          "max": [
+            0.252,
+            0.252,
+            0.04
+          ],
+          "min": [
+            -0.252,
+            -0.252,
+            0.0
+          ]
+        },
+        "kernel_version": "0.3.0",
+        "kind": "mesh_recipe",
+        "model": "pedestal",
+        "model_version": "1.0.0",
+        "modifiers": {
+          "array": null,
+          "mirror": null
+        },
+        "op": "cylinder",
+        "part": "cap_disc",
+        "recipe_hash": "sha256:2999b12925c4b6a4e5df1d957c1a5f75e916429fac2abef3ecc0a5626a61a249",
+        "triangles": 768
+      },
+      "id": "pedestal.cap_disc",
+      "material": {
+        "color": [
+          0.013702,
+          0.013702,
+          0.015996,
+          1.0
+        ],
+        "metallic": 0.8,
+        "roughness": 0.35
+      },
+      "parent": "pedestal",
+      "pivot": null,
+      "pre_subdivide": null,
+      "src": {
+        "column": 3,
+        "file": "pedestal.yaml",
+        "line": 5,
+        "yaml_path": "objects.pedestal.parts.cap_disc"
+      },
+      "transform": {
+        "location": [
+          0.0,
+          0.0,
+          0.8
+        ],
+        "rotation_euler": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_order": "XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "output": {
+    "final": {
+      "engine": "quality",
+      "height": 720,
+      "samples": 32,
+      "width": 1280
+    },
+    "format": "mp4",
+    "frame_end": 72,
+    "frame_start": 0,
+    "path": "pedestal.mp4",
+    "preview": {
+      "engine": "fast",
+      "height": 360,
+      "samples": 8,
+      "width": 640
+    }
+  },
+  "producer": {
+    "name": "engine-core",
+    "version": "0.1.0"
+  },
+  "seed": 1,
+  "source": {
+    "entry": "pedestal.yaml",
+    "sha256": "6e2bbabc31a17e7ff966667370767611ab6549b5e6254a0e426ac3a641375eb6"
+  },
+  "tracks": [],
+  "video": {
+    "fps": 24,
+    "frame_end": 72,
+    "frame_start": 0,
+    "height": 720,
+    "width": 1280
+  }
+}

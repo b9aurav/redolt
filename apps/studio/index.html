@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Redolt Studio — Parametric 3D Authoring &amp; Preview</title>
+    <link rel="agent-manifest" href="./agent-manifest.json" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-group">
+        <strong class="brand-title">Redolt Studio</strong>
+        <span id="compiler-status" class="status-badge">Compiler: Phase S1 preload mode</span>
+      </div>
+      <div class="topbar-actions">
+        <div class="cam-presets" role="group" aria-label="Camera presets">
+          <button type="button" class="btn-secondary" data-cam-preset="three_quarter">3/4</button>
+          <button type="button" class="btn-secondary" data-cam-preset="front">Front</button>
+          <button type="button" class="btn-secondary" data-cam-preset="top">Top</button>
+          <button type="button" id="reset-view-btn" class="btn-secondary" data-cam-preset="reset">Reset View</button>
+        </div>
+        <button type="button" id="export-blender-btn" class="btn-primary">Export for Blender</button>
+      </div>
+    </header>
+
+    <div id="export-hint" class="export-banner" hidden>
+      Downloaded <code>scene.yaml</code>. Render locally with Blender via:
+      <code>redolt render scene.yaml</code>
+    </div>
+
+    <main class="workspace">
+      <section class="studio-left" aria-label="Scene editor and 3D viewport">
+        <div class="pane-card viewport-card">
+          <div class="pane-header">
+            <span class="pane-title">3D Preview</span>
+            <span id="viewport-status" class="pane-meta">Loading precompiled audio_dial...</span>
+          </div>
+          <div id="viewport-wrap" class="viewport-wrap"></div>
+          <div class="viewport-hud">
+            <button type="button" id="play-btn" class="btn-secondary">Pause</button>
+            <input type="range" id="frame-scrub" min="0" max="480" value="0" aria-label="Timeline frame" />
+            <span id="frame-label" class="pane-meta">f 0/480 (0.00s)</span>
+            <button type="button" id="mode-btn" class="btn-secondary">Shot Camera</button>
+          </div>
+        </div>
+
+        <div class="pane-card editor-card">
+          <div class="pane-header">
+            <span class="pane-title">Scene YAML</span>
+            <span id="editor-cursor" class="pane-meta">audio_dial.yaml · Ln 1, Col 1 · v1</span>
+          </div>
+          <textarea
+            id="yaml-editor"
+            class="yaml-textarea"
+            spellcheck="false"
+            aria-label="Scene YAML editor"
+          ></textarea>
+          <pre id="diagnostics-panel" class="diagnostics-panel">No diagnostics. Preloaded scene IR is active.</pre>
+        </div>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask Redolt Studio</h2>
+        <p class="assistant-intro">
+          Inspect the active scene YAML, check bundled parametric models, frame the 3D preview camera, or confirm YAML edits.
+        </p>
+        <p class="assistant-note">
+          Your messages and this page's scene data go to the LLM provider you choose in the settings below. You confirm any scene edit or example load before it happens.
+        </p>
+        <p id="assistant-status" role="status">
+          Connecting the assistant… If this message stays, the assistant could not load. You can still use the editor and viewport directly.
+        </p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

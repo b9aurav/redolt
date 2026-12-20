@@ -1,6 +1,6 @@
 # ARCHITECTURE.md: Redolt Studio (`apps/studio/`)
 
-Status: design, not yet implemented. Update this line as components ship.
+Status: Phase S1 (Conformance-First Minimal Deploy) implemented; Phase S2 (Pyodide Web Worker) and Phase S3 (cross-origin caller) pending.
 Written for contributors and AI coding agents. Read both the root `ARCHITECTURE.md` and this file before modifying `apps/studio/`.
 
 ## 0. Rules for Implementation
