@@ -60,16 +60,19 @@ body {
   0% {
     transform: translateX(-45%);
   }
+
   100% {
     transform: translateX(245%);
   }
 }
 
 @keyframes redolt-pulse-fade {
+
   0%,
   100% {
     opacity: 0.45;
   }
+
   50% {
     opacity: 1;
   }
@@ -152,18 +155,49 @@ body {
   min-width: 0;
 }
 
-.brand-mark {
-  width: 8px;
-  height: 8px;
-  background: var(--studio-accent);
-  border-radius: 1px;
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+  line-height: 1;
   flex: 0 0 auto;
 }
 
-.brand-title {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+.brand-lockup:focus-visible {
+  outline: 1px solid var(--studio-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 18px;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.brand-wordmark {
+  width: 56px;
+  height: 15px;
+  display: block;
+  flex: 0 0 auto;
+  margin-left: 1px;
+}
+
+.brand-tag {
+  font-family: var(--studio-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8795a8;
+  padding: 2px 4.5px;
+  border: 1px solid #263142;
+  border-radius: 3px;
+  margin-left: -1px;
+  transform: translateY(0.5px);
   white-space: nowrap;
 }
 
@@ -1227,14 +1261,17 @@ input:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .redolt-spinner,
   .btn-trackable.is-busy::after {
     animation: redolt-pulse-fade 1.2s ease-in-out infinite;
     border-color: var(--studio-accent);
   }
+
   .btn-accent.btn-trackable.is-busy::after {
     border-color: #ffffff;
   }
+
   .topbar-progress.is-active::before {
     width: 100%;
     background: var(--studio-accent);
@@ -1388,7 +1425,7 @@ input:focus-visible {
   font-size: 11px;
 }
 
-#agent-app details.ns-settings > summary {
+#agent-app details.ns-settings>summary {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1404,21 +1441,21 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-#agent-app details.ns-settings > summary::-webkit-details-marker {
+#agent-app details.ns-settings>summary::-webkit-details-marker {
   display: none;
 }
 
-#agent-app details.ns-settings > summary:hover {
+#agent-app details.ns-settings>summary:hover {
   color: var(--studio-fg);
   border-color: #36455c;
 }
 
-#agent-app details.ns-settings[open] > summary {
+#agent-app details.ns-settings[open]>summary {
   color: var(--studio-fg);
   border-color: var(--studio-accent);
 }
 
-#agent-app details.ns-settings[open] > [data-ns-slot="settings"] {
+#agent-app details.ns-settings[open]>[data-ns-slot="settings"] {
   position: fixed;
   top: 84px;
   right: 16px;
@@ -1439,19 +1476,23 @@ input:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
   }
+
   #agent-app [data-ns-slot="header"] {
     padding: 6px 10px 4px;
   }
+
   #agent-app details.ns-settings {
     grid-column: 1;
     grid-row: 2;
     justify-self: start;
     margin: 0 10px 6px;
   }
-  #agent-app details.ns-settings[open] > [data-ns-slot="settings"] {
+
+  #agent-app details.ns-settings[open]>[data-ns-slot="settings"] {
     top: 116px;
     max-height: calc(100vh - 132px);
   }
+
   #agent-app .assistant-panels {
     grid-row: 3;
   }
@@ -1569,26 +1610,26 @@ input:focus-visible {
   gap: 6px;
 }
 
-#agent-app .ns-key-help > strong {
+#agent-app .ns-key-help>strong {
   font-size: 12px;
   color: var(--studio-fg);
 }
 
-#agent-app .ns-key-help > p {
+#agent-app .ns-key-help>p {
   font-size: 11px;
   color: #7d8ca3;
   line-height: 1.35;
   margin: 0;
 }
 
-#agent-app .ns-key-help > a {
+#agent-app .ns-key-help>a {
   color: #8da2bf;
   font-size: 11.5px;
   font-weight: 500;
   text-decoration: none;
 }
 
-#agent-app .ns-key-help > a:hover {
+#agent-app .ns-key-help>a:hover {
   color: var(--studio-fg);
   text-decoration: underline;
 }
@@ -1662,14 +1703,14 @@ input:focus-visible {
   margin-top: 2px;
 }
 
-#agent-app .ns-settings-advanced > summary {
+#agent-app .ns-settings-advanced>summary {
   padding: 7px 0;
   font-size: 11.5px;
   color: #8da2bf;
   cursor: pointer;
 }
 
-#agent-app .ns-settings-advanced > summary:hover {
+#agent-app .ns-settings-advanced>summary:hover {
   color: var(--studio-fg);
 }
 
@@ -1701,7 +1742,7 @@ input:focus-visible {
   flex-direction: column;
 }
 
-#agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat {
+#agent-app.ns-composed-app [data-ns-slot="chat"]>.ns-chat {
   min-height: 0;
   height: 100%;
   flex: 1 1 auto;
@@ -1741,7 +1782,7 @@ input:focus-visible {
   line-height: 1.35;
 }
 
-#agent-app .ns-action-status > summary {
+#agent-app .ns-action-status>summary {
   cursor: pointer;
 }
 
@@ -2035,20 +2076,25 @@ dialog.assistant-review button.assistant-decline {
 }
 
 @media (max-width: 980px) {
+
   html,
   body {
     overflow: auto;
   }
+
   .workspace {
     height: auto;
     grid-template-columns: 1fr;
   }
+
   .workspace-splitter {
     display: none;
   }
+
   .studio-left {
     grid-template-rows: 380px 420px;
   }
+
   .assistant {
     min-height: 520px;
   }
