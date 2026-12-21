@@ -3,17 +3,26 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
+  isBundledModelPath,
   MAX_ACTIONS,
+  MAX_CUSTOM_MODEL_FILES,
   MAX_NESTING_DEPTH,
   MAX_OBJECTS,
   MAX_PARTS_PER_OBJECT,
   MAX_YAML_BYTES,
   MAX_YAML_LINES,
   validateModelOverridePath,
+  validateSceneFilename,
   validateScenePayloadLimits,
   validateYamlLimits,
 } from "../src/worker/limits";
 import { parseSceneImports } from "../src/catalog/models";
+import {
+  appendImportToSceneYaml,
+  buildNewModelTemplate,
+  buildNewSceneTemplate,
+  removeImportFromSceneYaml,
+} from "../src/catalog/templates";
 import { createStudioActions } from "../src/actions/site-actions";
 import { buildSceneZipBytes } from "../src/export/bundle";
 import { buildZipBytes, crc32, sanitizeZipEntryPath } from "../src/export/zip";
@@ -756,4 +765,234 @@ test("export zip: sanitizeZipEntryPath, headers/CRC-32, recursive models, modifi
   assert.deepEqual(Object.keys(extracted), entryNames);
   assert.equal(extracted["models/audio_dial.model.yaml"], editedDial);
   assert.equal(extracted["audio_dial.yaml"], sceneYaml);
+});
+
+test("create new files: slug validation, custom file cap, template helpers, upsert agent flow, and ZIP export", async () => {
+  // 1. Strict slug & path validation
+  assert.deepEqual(validateModelOverridePath("models/custom_knob.model.yaml"), {
+    ok: true,
+    normalized: "models/custom_knob.model.yaml",
+  });
+  for (const badModel of [
+    "models/Bad Name.model.yaml",
+    "models/Uppercase.model.yaml",
+    "models/a/b.model.yaml",
+    "../x.model.yaml",
+    "models/a.model.yaml",
+  ]) {
+    assert.equal(validateModelOverridePath(badModel).ok, false, `Expected '${badModel}' rejected`);
+  }
+
+  assert.deepEqual(validateSceneFilename("custom_scene.yaml"), {
+    ok: true,
+    normalized: "custom_scene.yaml",
+  });
+  for (const badScene of ["Custom.yaml", "models/x.yaml", "../x.yaml", "x.yaml"]) {
+    assert.equal(validateSceneFilename(badScene).ok, false, `Expected '${badScene}' rejected`);
+  }
+
+  assert.equal(isBundledModelPath("models/audio_dial.model.yaml"), true);
+  assert.equal(isBundledModelPath("models/custom_knob.model.yaml"), false);
+
+  // 2. MAX_CUSTOM_MODEL_FILES session cap
+  const tooManyCustom: Record<string, string> = {};
+  for (let i = 0; i <= MAX_CUSTOM_MODEL_FILES; i += 1) {
+    tooManyCustom[`models/custom_${i}.model.yaml`] = `model: custom_${i}\n`;
+  }
+  const capRes = validateScenePayloadLimits("video: {}\n", tooManyCustom);
+  assert.equal(capRes.ok, false);
+  assert.equal(capRes.reason, "E_LIMIT_EXCEEDED");
+
+  // 3. Import helper idempotency + removal
+  const inlineScene = "import: [models/audio_dial.model.yaml]\nobjects: {}\n";
+  const withAddedInline = appendImportToSceneYaml(inlineScene, "models/custom_knob.model.yaml");
+  assert.ok(withAddedInline.includes("models/custom_knob.model.yaml"));
+  assert.equal(appendImportToSceneYaml(withAddedInline, "models/custom_knob.model.yaml"), withAddedInline);
+  const removedInline = removeImportFromSceneYaml(withAddedInline, "models/custom_knob.model.yaml");
+  assert.deepEqual(parseSceneImports(removedInline), ["models/audio_dial.model.yaml"]);
+
+  const blockScene = "video: {}\nimport:\n  - models/audio_dial.model.yaml\nobjects: {}\n";
+  const withAddedBlock = appendImportToSceneYaml(blockScene, "models/custom_knob.model.yaml");
+  assert.deepEqual(parseSceneImports(withAddedBlock), [
+    "models/audio_dial.model.yaml",
+    "models/custom_knob.model.yaml",
+  ]);
+  assert.deepEqual(parseSceneImports(removeImportFromSceneYaml(withAddedBlock, "models/custom_knob.model.yaml")), [
+    "models/audio_dial.model.yaml",
+  ]);
+
+  const noImportScene = "video: {}\nobjects:\n  a: {}\n";
+  const withCreatedImport = appendImportToSceneYaml(noImportScene, "models/custom_knob.model.yaml");
+  assert.deepEqual(parseSceneImports(withCreatedImport), ["models/custom_knob.model.yaml"]);
+
+  // 4. Verify starter templates compile cleanly with real Python engine_core
+  const modelYaml = buildNewModelTemplate("custom_knob");
+  const sceneYamlTemplate = buildNewSceneTemplate("custom_scene");
+  const pyCompileCheck = execFileSync(
+    "python",
+    [
+      "-c",
+      [
+        "import json, sys, tempfile",
+        "from pathlib import Path",
+        "from engine_core.parse import parse_config_text",
+        "from engine_core.compile import compile_parsed",
+        "from engine_core.spatial_checks import analyze_compiled_scene",
+        "payload = json.loads(sys.stdin.read())",
+        "with tempfile.TemporaryDirectory() as td:",
+        "    root = Path(td)",
+        "    (root / 'models').mkdir()",
+        "    (root / 'models' / 'custom_knob.model.yaml').write_text(payload['model'], encoding='utf-8')",
+        "    s_with = \"video: {length: 3s, fps: 24, size: 1280x720, quality: low, seed: 1}\\nimport: [models/custom_knob.model.yaml]\\nobjects:\\n  k: {use: custom_knob, position: center}\\nscene: {light: studio_soft}\\ncamera: {view: three_quarter, shot: medium, fit: box, look_at: k}\\noutput: k.mp4\\n\"",
+        "    for label, txt in [('model_scene', s_with), ('standalone', payload['scene'])]:",
+        "        p = parse_config_text(txt, f'{label}.yaml')",
+        "        o = compile_parsed(p, target='threejs', project_root=root, allow_preview_approximations=True)",
+        "        sp = analyze_compiled_scene(json.loads(o.ir_json), raw_data=p.data, source_map=p.source_map)",
+        "        assert len(o.warnings) == 0, o.warnings",
+        "        assert len(sp['warnings']) == 0, sp['warnings']",
+        "print('TEMPLATES_OK')",
+      ].join("\n"),
+    ],
+    {
+      input: JSON.stringify({ model: modelYaml, scene: sceneYamlTemplate }),
+      encoding: "utf8",
+    },
+  );
+  assert.equal(pyCompileCheck.trim(), "TEMPLATES_OK");
+
+  // 5. Upsert update_model_yaml creating a brand-new model + discovery via get_model_yaml/list_available_models + ZIP export
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const customModels = new Map<string, string>();
+  let sceneText = "import: [models/custom_knob.model.yaml]\nvideo: {}\n";
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 2;
+    },
+    getFilename: () => "custom.yaml",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(customModels.entries()),
+    getModelYaml: (rel: string) => customModels.get(rel) ?? null,
+    hasModel: (rel: string) => isBundledModelPath(rel) || customModels.has(rel),
+    isModelDirty: (rel: string) => customModels.has(rel),
+    getCustomModels: () =>
+      Array.from(customModels.entries()).map(([path]) => ({
+        name: "custom_knob",
+        path,
+        source: "custom" as const,
+        params: ["radius", "height", "color"],
+      })),
+    setModelYaml: (rel: string, text: string) => {
+      customModels.set(rel, text);
+      return 3;
+    },
+    setDiagnostics: () => {},
+  };
+
+  const fakeViewport = {
+    getMetadata: () => null,
+    setCameraView: () => ({ ok: true }),
+    loadCompiledScene: async () => {},
+  };
+
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const byName = new Map(actions.map((a) => [a.name, a]));
+
+  const updateModel = byName.get("update_model_yaml")!;
+  // Declined creation leaves state untouched
+  const declined = (await updateModel.execute(
+    { path: "models/custom_knob.model.yaml", yaml: modelYaml },
+    { callerOrigin: "local", confirmMutation: async () => false },
+  )) as Record<string, unknown>;
+  assert.equal(declined.applied, false);
+  assert.equal(declined.created, false);
+  assert.equal(declined.reason, "user_declined");
+  assert.equal(customModels.has("models/custom_knob.model.yaml"), false);
+
+  // Confirmed creation marks created: true and registers model
+  const createP = updateModel.execute(
+    { path: "models/custom_knob.model.yaml", yaml: modelYaml, summary: "Create custom_knob model" },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "COMPILE"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const cmpReq = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(cmpReq.type, "COMPILE");
+  workers[0].emit({
+    id: cmpReq.id,
+    type: "COMPILE_RESULT",
+    ok: true,
+    ir: { schema_version: 1, objects: [{ id: "knob_1", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+    meshes: {},
+    diagnostics: [],
+  });
+  const createdRes = (await createP) as Record<string, unknown>;
+  assert.equal(createdRes.ok, true);
+  assert.equal(createdRes.applied, true);
+  assert.equal(createdRes.created, true);
+  assert.equal(customModels.get("models/custom_knob.model.yaml"), modelYaml);
+
+  // list_available_models passes overrides & sees custom model
+  const listP = byName.get("list_available_models")!.execute({}) as Promise<{ ok: boolean; models: Array<Record<string, unknown>> }>;
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "LIST_MODELS"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const listReq = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(listReq.type, "LIST_MODELS");
+  workers[0].emit({
+    id: listReq.id,
+    type: "LIST_MODELS_RESULT",
+    ok: true,
+    models: [
+      {
+        name: "custom_knob",
+        path: "models/custom_knob.model.yaml",
+        source: "custom",
+        params: ["radius", "height", "color"],
+      },
+    ],
+  });
+  const listed = await listP;
+  assert.equal(listed.ok, true);
+  assert.ok(listed.models.some((m) => m.path === "models/custom_knob.model.yaml" && m.source === "custom"));
+
+  // get_model_yaml reads newly created model cleanly
+  const readCreated = (await byName.get("get_model_yaml")!.execute({
+    path: "models/custom_knob.model.yaml",
+  })) as Record<string, unknown>;
+  assert.equal(readCreated.ok, true);
+  assert.equal(readCreated.yaml, modelYaml);
+
+  // Export ZIP includes custom_knob.model.yaml at exact relative path
+  const { bundle } = await buildSceneZipBytes({
+    sceneFilename: "custom.yaml",
+    sceneYaml: sceneText,
+    modelBuffers: Object.fromEntries(customModels.entries()),
+    dirtyModelPaths: customModels.keys(),
+    customModelPaths: customModels.keys(),
+  });
+  assert.ok(bundle.entries.some((e) => e.path === "models/custom_knob.model.yaml"));
+
+  transport.dispose();
 });
