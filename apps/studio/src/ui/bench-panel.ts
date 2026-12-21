@@ -41,6 +41,7 @@ export class BenchPanel {
   private async loadAndRender(): Promise<void> {
     const details = document.createElement("details");
     details.className = "bench-drawer";
+    details.open = true;
 
     const summary = document.createElement("summary");
     summary.textContent = "Benchmark Evidence (model_agent_bench)";

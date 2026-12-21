@@ -206,7 +206,8 @@ export class StudioViewport {
     this.applyFrame(nextIr.video.frame_start);
 
     if (this.statusEl) {
-      this.statusEl.textContent = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} EMSH)`;
+      this.statusEl.textContent = `${sceneName} · ${nextIr.objects.length} nodes · ${meshCount} EMSH`;
+      this.statusEl.title = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} EMSH)`;
     }
     this.startLoop();
   }
@@ -415,8 +416,9 @@ export class StudioViewport {
       this.scrubEl.value = String(this.currentFrame);
     }
     if (this.frameLabelEl) {
-      const sec = ((this.currentFrame - fStart) / fps).toFixed(2);
-      this.frameLabelEl.textContent = `f ${this.currentFrame}/${fEnd} (${sec}s)`;
+      const curSec = ((this.currentFrame - fStart) / fps).toFixed(1);
+      const totSec = ((fEnd - fStart) / fps).toFixed(1);
+      this.frameLabelEl.textContent = `${curSec} / ${totSec}s`;
     }
     if (this.playBtnEl) {
       this.playBtnEl.textContent = this.playing ? "Pause" : "Play";

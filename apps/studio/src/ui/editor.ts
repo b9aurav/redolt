@@ -23,6 +23,7 @@ export class StudioEditor {
   private readonly compileBtn: HTMLButtonElement | null;
   private readonly tabsEl: HTMLElement | null;
   private readonly resetFileBtn: HTMLButtonElement | null;
+  private readonly problemsToggleBtn: HTMLButtonElement | null;
   private readonly loadModelSource?: (relPath: string) => Promise<string | null>;
 
   private sceneFilename = "audio_dial.yaml";
@@ -34,6 +35,7 @@ export class StudioEditor {
   private loadingModels = new Set<string>();
   private tabViewStates = new Map<string, TabViewState>();
   private lastDiagnostics: Diagnostic[] = [];
+  private diagnosticsManuallyToggled: boolean | null = null;
   private version = 1;
   private onEditCallbacks = new Set<() => void>();
 
@@ -49,6 +51,7 @@ export class StudioEditor {
     compileBtn?: HTMLButtonElement | null;
     tabsEl?: HTMLElement | null;
     resetFileBtn?: HTMLButtonElement | null;
+    problemsToggleBtn?: HTMLButtonElement | null;
     loadModelSource?: (relPath: string) => Promise<string | null>;
     onCheck?: () => void;
     onCompile?: () => void;
@@ -64,6 +67,7 @@ export class StudioEditor {
     this.compileBtn = options.compileBtn ?? null;
     this.tabsEl = options.tabsEl ?? null;
     this.resetFileBtn = options.resetFileBtn ?? null;
+    this.problemsToggleBtn = options.problemsToggleBtn ?? null;
     this.loadModelSource = options.loadModelSource;
 
     this.sceneYaml = options.textarea.value;
@@ -104,6 +108,49 @@ export class StudioEditor {
     });
     this.checkBtn?.addEventListener("click", () => onCheck?.());
     this.compileBtn?.addEventListener("click", () => onCompile?.());
+    this.problemsToggleBtn?.addEventListener("click", () => {
+      const currentlyCollapsed = this.diagnosticsEl.classList.contains("is-collapsed");
+      const currentlyHidden = this.diagnosticsEl.classList.contains("is-hidden-tray");
+      const expand = currentlyCollapsed || currentlyHidden;
+      this.diagnosticsManuallyToggled = expand;
+      this.syncDiagnosticsTrayState();
+    });
+  }
+
+  private setCompilerLabelText(text: string): void {
+    const labelEl = this.compilerStatusEl.querySelector<HTMLElement>(".compiler-label");
+    if (labelEl) {
+      labelEl.textContent = text;
+    } else {
+      this.compilerStatusEl.textContent = text;
+    }
+    this.compilerStatusEl.title = text;
+  }
+
+  private syncDiagnosticsTrayState(): void {
+    const count = this.lastDiagnostics.length;
+    const errors = this.lastDiagnostics.filter((d) => d.severity === "error").length;
+    const warnings = this.lastDiagnostics.filter((d) => d.severity === "warning").length;
+
+    if (this.problemsToggleBtn) {
+      this.problemsToggleBtn.classList.remove("has-errors", "has-warnings");
+      if (errors > 0) this.problemsToggleBtn.classList.add("has-errors");
+      else if (warnings > 0) this.problemsToggleBtn.classList.add("has-warnings");
+      this.problemsToggleBtn.textContent =
+        count === 0 ? "✓ 0 errors · 0 warnings" : `Problems (${count})`;
+    }
+
+    if (count === 0) {
+      const expanded = this.diagnosticsManuallyToggled === true;
+      this.diagnosticsEl.classList.toggle("is-collapsed", !expanded);
+      this.diagnosticsEl.classList.remove("is-hidden-tray");
+      this.problemsToggleBtn?.setAttribute("aria-expanded", expanded ? "true" : "false");
+    } else {
+      const hidden = this.diagnosticsManuallyToggled === false;
+      this.diagnosticsEl.classList.remove("is-collapsed");
+      this.diagnosticsEl.classList.toggle("is-hidden-tray", hidden);
+      this.problemsToggleBtn?.setAttribute("aria-expanded", hidden ? "false" : "true");
+    }
   }
 
   onEdit(cb: () => void): () => void {
@@ -114,12 +161,12 @@ export class StudioEditor {
   setCompilerState(state: CompilerState, detail?: string): void {
     this.compilerStatusEl.classList.remove("is-ready", "is-restarting");
     if (state === "BOOTING") {
-      this.compilerStatusEl.textContent = "Booting Pyodide...";
+      this.setCompilerLabelText("Booting…");
     } else if (state === "READY") {
-      this.compilerStatusEl.textContent = detail || "Compiler Ready";
+      this.setCompilerLabelText(detail || "Ready");
       this.compilerStatusEl.classList.add("is-ready");
     } else {
-      this.compilerStatusEl.textContent = "Restarting...";
+      this.setCompilerLabelText("Restarting…");
       this.compilerStatusEl.classList.add("is-restarting");
     }
     if (this.checkBtn) this.checkBtn.disabled = state !== "READY";
@@ -465,8 +512,9 @@ export class StudioEditor {
 
   setDiagnostics(diagnostics: Diagnostic[], statusSummary?: string): void {
     this.lastDiagnostics = diagnostics;
+    this.diagnosticsManuallyToggled = null;
     if (statusSummary) {
-      this.compilerStatusEl.textContent = statusSummary;
+      this.setCompilerLabelText(statusSummary);
     }
 
     const errors = diagnostics.filter((d) => d.severity === "error");
@@ -476,7 +524,8 @@ export class StudioEditor {
     if (this.approxNoticeEl) {
       if (approxWarnings.length > 0) {
         this.approxNoticeEl.hidden = false;
-        this.approxNoticeEl.textContent = `WebGL preview approximates ${approxWarnings.length} Blender-only feature(s); click Export for Blender (redolt render scene.yaml) for full Cycles/EEVEE fidelity.`;
+        this.approxNoticeEl.textContent = `WebGL approx (${approxWarnings.length})`;
+        this.approxNoticeEl.title = `WebGL preview approximates ${approxWarnings.length} Blender-only feature(s); click Export (redolt render scene.yaml) for full Cycles/EEVEE fidelity.`;
       } else {
         this.approxNoticeEl.hidden = true;
         this.approxNoticeEl.textContent = "";
@@ -491,8 +540,9 @@ export class StudioEditor {
     if (diagnostics.length === 0) {
       const okLine = document.createElement("div");
       okLine.className = "diag-empty";
-      okLine.textContent = "0 errors, 0 warnings.";
+      okLine.textContent = "✓ 0 errors, 0 warnings.";
       this.diagnosticsEl.appendChild(okLine);
+      this.syncDiagnosticsTrayState();
       return;
     }
 
@@ -535,6 +585,7 @@ export class StudioEditor {
 
       this.diagnosticsEl.appendChild(row);
     }
+    this.syncDiagnosticsTrayState();
   }
 
   private updateCursorInfo(): void {
@@ -543,7 +594,7 @@ export class StudioEditor {
     const lines = before.split("\n");
     const line = lines.length;
     const col = lines[lines.length - 1].length + 1;
-    this.cursorEl.textContent = `${this.activeTabPath} · Ln ${line}, Col ${col} · v${this.version}`;
+    this.cursorEl.textContent = `${this.activeTabPath} · ln ${line}, col ${col} · v${this.version}`;
   }
 
   downloadBlenderExport(): void {
