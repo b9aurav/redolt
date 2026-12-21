@@ -256,9 +256,13 @@ async function bootAssistant(siteBase: string): Promise<void> {
 
     const needsKey = needsByokKey(engine);
     if (statusEl) {
-      statusEl.textContent = needsKey
-        ? "Assistant needs your AI provider key. Add it in AI model settings below, or run Scripted replay above."
-        : "Assistant connected to this page.";
+      if (needsKey) {
+        statusEl.textContent = "Add your API key in ⚙ AI model settings, or open Replays ▾.";
+        statusEl.classList.remove("is-connected");
+      } else {
+        statusEl.textContent = "Assistant connected.";
+        statusEl.classList.add("is-connected");
+      }
     }
     if (!needsKey) {
       const first = document.querySelector("#ns-msgs .ns-msg.bot");
@@ -305,6 +309,7 @@ async function main(): Promise<void> {
     compileBtn: document.getElementById("compile-btn") as HTMLButtonElement,
     tabsEl: document.getElementById("editor-tabs"),
     resetFileBtn: document.getElementById("reset-file-btn") as HTMLButtonElement,
+    problemsToggleBtn: document.getElementById("problems-toggle") as HTMLButtonElement,
     loadModelSource: (relPath) => loadBundledModelSource(siteBase, relPath),
     onCheck: () => void runCheckNow(),
     onCompile: () => void runCompileNow(),
@@ -323,7 +328,7 @@ async function main(): Promise<void> {
       modelOverrides,
     });
     if (res.ok) {
-      editor.setDiagnostics(res.diagnostics, `Compiler Ready (checked in ${res.elapsedMs ?? 0} ms)`);
+      editor.setDiagnostics(res.diagnostics, `Ready · checked in ${res.elapsedMs ?? 0} ms`);
     } else if (res.diagnostics.length > 0) {
       editor.setDiagnostics(res.diagnostics);
     }
@@ -343,7 +348,7 @@ async function main(): Promise<void> {
         res.ir,
         res.meshes,
       );
-      editor.setDiagnostics(res.diagnostics, `Compiler Ready (compiled in ${res.elapsedMs ?? 0} ms)`);
+      editor.setDiagnostics(res.diagnostics, `Ready · compiled in ${res.elapsedMs ?? 0} ms`);
     } else if (res.diagnostics.length > 0) {
       editor.setDiagnostics(res.diagnostics);
     }
@@ -417,9 +422,171 @@ async function main(): Promise<void> {
     });
   }
 
+  // Wire Swiss-grid chrome controls (badge collapse, toast dismiss, Replays popover, Benchmarks drawer, splitter)
+  const vpStatusBtn = document.getElementById("viewport-status");
+  vpStatusBtn?.addEventListener("click", () => {
+    vpStatusBtn.classList.toggle("is-compact");
+  });
+
+  document.getElementById("export-hint-close")?.addEventListener("click", () => {
+    document.getElementById("export-hint")?.setAttribute("hidden", "");
+  });
+
+  const replaysPopover = document.getElementById("replays-popover") as HTMLDetailsElement | null;
+  const benchToggle = document.getElementById("benchmarks-toggle") as HTMLButtonElement | null;
+  const benchDrawer = document.getElementById("benchmarks-drawer") as HTMLElement | null;
+  const benchCloseBtn = document.getElementById("bench-close-btn") as HTMLButtonElement | null;
+
+  const setBenchOpen = (open: boolean) => {
+    if (!benchDrawer || !benchToggle) return;
+    benchDrawer.hidden = !open;
+    benchToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  benchToggle?.addEventListener("click", () => {
+    if (replaysPopover) replaysPopover.open = false;
+    setBenchOpen(Boolean(benchDrawer?.hidden));
+  });
+  benchCloseBtn?.addEventListener("click", () => setBenchOpen(false));
+
+  const workspaceEl = document.getElementById("workspace");
+  const splitterEl = document.getElementById("workspace-splitter");
+  if (workspaceEl && splitterEl) {
+    let dragging = false;
+    const updateSplit = (clientX: number) => {
+      const rect = workspaceEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rightPx = Math.max(360, Math.min(rect.width - 420, rect.right - clientX));
+      const leftPx = Math.max(420, rect.width - rightPx - 5);
+      workspaceEl.style.setProperty("--left-col", `${leftPx}px`);
+      workspaceEl.style.setProperty("--right-col", `${rightPx}px`);
+    };
+    splitterEl.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      splitterEl.classList.add("dragging");
+      document.body.style.cursor = "col-resize";
+      try {
+        splitterEl.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore pointer capture errors
+      }
+      event.preventDefault();
+    });
+    splitterEl.addEventListener("pointermove", (event) => {
+      if (dragging) updateSplit(event.clientX);
+    });
+    const stopDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      splitterEl.classList.remove("dragging");
+      document.body.style.cursor = "";
+    };
+    splitterEl.addEventListener("pointerup", stopDrag);
+    splitterEl.addEventListener("pointercancel", stopDrag);
+  }
+
   // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
   // before preload meshes and Pyodide worker downloads compete for connections.
   await bootAssistant(siteBase);
+
+  // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure
+  const topbarModelBtn = document.getElementById("topbar-model-btn");
+  const topbarModelLabel = document.getElementById("topbar-model-label");
+  const agentAppEl = document.getElementById("agent-app");
+  const devCloseBtn = document.getElementById("studio-dev-close") as HTMLButtonElement | null;
+  const settingsDisclosure = agentAppEl?.querySelector<HTMLDetailsElement>("details.ns-settings") ?? null;
+  const settingsSummary = settingsDisclosure?.querySelector<HTMLElement>(":scope > summary") ?? null;
+
+  const getDevToggle = () => agentAppEl?.querySelector<HTMLButtonElement>("#ns-devtoggle") ?? null;
+  const getDevPanel = () => agentAppEl?.querySelector<HTMLElement>(".ns-dev") ?? null;
+  const isDevOpen = () => agentAppEl?.dataset.dev === "true";
+
+  const syncTopbarModel = () => {
+    if (devCloseBtn) {
+      devCloseBtn.hidden = !isDevOpen();
+    }
+    const badge = agentAppEl?.querySelector<HTMLElement>(".ns-llmbadge");
+    if (!badge || !topbarModelBtn || !topbarModelLabel) return;
+    const raw = (badge.textContent || "").trim();
+    topbarModelBtn.classList.remove("is-ok", "is-warn", "is-err");
+    if (badge.classList.contains("real")) {
+      topbarModelBtn.classList.add("is-ok");
+      topbarModelLabel.textContent = "Model · ready";
+    } else if (badge.classList.contains("pending")) {
+      topbarModelBtn.classList.add("is-warn");
+      topbarModelLabel.textContent = "Model · configured";
+    } else if (badge.classList.contains("error") || badge.classList.contains("mock")) {
+      topbarModelBtn.classList.add("is-err");
+      topbarModelLabel.textContent = badge.classList.contains("mock") ? "Model · mock" : "Model · key needed";
+    } else {
+      topbarModelLabel.textContent = raw || "Model · setup";
+    }
+    topbarModelBtn.title = raw ? `${raw} (click to open AI model settings)` : "Open AI model settings";
+  };
+
+  if (agentAppEl) {
+    syncTopbarModel();
+    const obs = new MutationObserver(() => syncTopbarModel());
+    obs.observe(agentAppEl, { subtree: true, childList: true, characterData: true, attributes: true });
+  }
+
+  devCloseBtn?.addEventListener("click", () => {
+    if (isDevOpen()) {
+      getDevToggle()?.click();
+    }
+  });
+
+  topbarModelBtn?.addEventListener("click", () => {
+    if (replaysPopover) replaysPopover.open = false;
+    setBenchOpen(false);
+    if (isDevOpen()) getDevToggle()?.click();
+    settingsSummary?.click();
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target as Node | null;
+    if (!target) return;
+    if (replaysPopover?.open && !replaysPopover.contains(target)) {
+      replaysPopover.open = false;
+    }
+    if (
+      settingsDisclosure?.open &&
+      !settingsDisclosure.contains(target) &&
+      !topbarModelBtn?.contains(target)
+    ) {
+      settingsSummary?.click();
+    }
+    const devPanel = getDevPanel();
+    const devToggle = getDevToggle();
+    if (
+      isDevOpen() &&
+      devPanel &&
+      !devPanel.contains(target) &&
+      !devToggle?.contains(target) &&
+      !devCloseBtn?.contains(target)
+    ) {
+      devToggle?.click();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (document.querySelector("dialog.assistant-review[open]")) return;
+    if (replaysPopover?.open) {
+      replaysPopover.open = false;
+      return;
+    }
+    if (benchDrawer && !benchDrawer.hidden) {
+      setBenchOpen(false);
+      return;
+    }
+    if (isDevOpen()) {
+      getDevToggle()?.click();
+      return;
+    }
+    if (settingsDisclosure?.open) {
+      settingsSummary?.click();
+    }
+  });
 
   // Load instant T=0 preload scene and fallback model catalog concurrently
   try {

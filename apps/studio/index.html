@@ -3,20 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Redolt Studio — Parametric 3D Authoring &amp; Preview</title>
+    <title>Redolt Studio</title>
     <link rel="agent-manifest" href="./agent-manifest.json" />
   </head>
   <body>
     <header class="topbar">
-      <div class="brand-group">
+      <div class="topbar-left">
+        <span class="brand-mark" aria-hidden="true"></span>
         <strong class="brand-title">Redolt Studio</strong>
-        <span id="compiler-status" class="status-badge">Booting Pyodide...</span>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <span id="compiler-status" class="compiler-pill" title="Pyodide Stage 1 compiler status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="compiler-label">Booting…</span>
+        </span>
+        <button
+          type="button"
+          id="topbar-model-btn"
+          class="model-shortcut-pill"
+          title="Open AI model settings"
+        >
+          <span class="model-dot" aria-hidden="true"></span>
+          <span id="topbar-model-label">Model · setup</span>
+        </button>
       </div>
-      <div class="topbar-actions">
-        <div class="example-picker">
+
+      <div class="topbar-right">
+        <div class="topbar-group example-picker">
           <label for="example-select" class="sr-only">Example scene</label>
           <select id="example-select" class="select-input" aria-label="Example scene">
-            <option value="audio_dial">audio_dial (Demo Showcase)</option>
+            <option value="audio_dial">audio_dial</option>
             <option value="owl_and_plant_cinematic">owl_and_plant_cinematic</option>
             <option value="showcase_phone_v2">showcase_phone_v2</option>
             <option value="showcase_robot">showcase_robot</option>
@@ -24,91 +39,141 @@
             <option value="zen_courtyard">zen_courtyard</option>
             <option value="pedestal">pedestal</option>
           </select>
-          <button type="button" id="load-example-btn" class="btn-secondary">Load Example</button>
+          <button type="button" id="load-example-btn" class="btn-ghost">Load</button>
         </div>
-        <div class="cam-presets" role="group" aria-label="Camera presets">
-          <button type="button" class="btn-secondary" data-cam-preset="three_quarter">3/4</button>
-          <button type="button" class="btn-secondary" data-cam-preset="front">Front</button>
-          <button type="button" class="btn-secondary" data-cam-preset="top">Top</button>
-          <button type="button" id="reset-view-btn" class="btn-secondary" data-cam-preset="reset">Reset View</button>
-        </div>
-        <div class="export-group">
-          <span id="approx-notice" class="approx-badge" hidden></span>
-          <button type="button" id="export-blender-btn" class="btn-primary">Export for Blender</button>
-        </div>
+
+        <span class="topbar-sep" aria-hidden="true"></span>
+
+        <details id="replays-popover" class="topbar-popover">
+          <summary class="btn-ghost">Replays ▾</summary>
+          <div class="popover-surface" role="region" aria-label="Scripted replays">
+            <div id="replay-mount"></div>
+          </div>
+        </details>
+
+        <button
+          type="button"
+          id="benchmarks-toggle"
+          class="btn-ghost"
+          aria-expanded="false"
+          aria-controls="benchmarks-drawer"
+        >
+          Benchmarks
+        </button>
+
+        <span class="topbar-sep" aria-hidden="true"></span>
+
+        <span id="approx-notice" class="approx-badge" hidden></span>
+        <button type="button" id="export-blender-btn" class="btn-accent">Export</button>
       </div>
     </header>
 
     <div id="export-hint" class="export-banner" hidden>
-      Downloaded <code>scene.yaml</code>. Render locally with Blender via:
-      <code>redolt render scene.yaml</code>
+      <span>Downloaded <code>scene.yaml</code> · Run: <code>redolt render scene.yaml</code></span>
+      <button type="button" id="export-hint-close" class="banner-close" aria-label="Dismiss notice">×</button>
     </div>
 
-    <main class="workspace">
-      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-        <h2 id="assistant-heading">Ask Redolt Studio</h2>
-        <p class="assistant-intro">
-          Inspect or validate YAML with the client-side Pyodide Stage 1 compiler, frame the 3D preview camera, or confirm scene edits.
-        </p>
-        <p class="assistant-note">
-          Your messages and this page's scene data go to the LLM provider you choose in the settings below. You confirm any scene edit or example load before it happens.
-        </p>
-        <p id="assistant-status" role="status">
-          Connecting the assistant… If this message stays, the assistant could not load. You can still use the editor and viewport directly.
-        </p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
-          </div>
-          <div data-ns-slot="settings"></div>
-        </div>
-        <div id="replay-mount"></div>
-      </section>
+    <main id="workspace" class="workspace">
+      <section class="studio-left" aria-label="3D viewport and YAML editor">
+        <div class="pane-surface viewport-card">
+          <div id="viewport-wrap" class="viewport-wrap">
+            <button
+              type="button"
+              id="viewport-status"
+              class="viewport-badge"
+              title="Click to collapse/expand telemetry badge"
+            >
+              audio_dial · loading
+            </button>
 
-      <section class="studio-left" aria-label="Scene editor and 3D viewport">
-        <div class="pane-card viewport-card">
-          <div class="pane-header">
-            <span class="pane-title">3D Preview</span>
-            <span id="viewport-status" class="pane-meta">Loading precompiled audio_dial...</span>
+            <div class="viewport-cam-strip" role="group" aria-label="Camera views">
+              <button type="button" class="vp-pill" data-cam-preset="left">Left</button>
+              <button type="button" class="vp-pill" data-cam-preset="front">Front</button>
+              <button type="button" class="vp-pill" data-cam-preset="top">Top</button>
+              <button type="button" id="reset-view-btn" class="vp-pill" data-cam-preset="reset">Reset</button>
+              <span class="vp-sep" aria-hidden="true"></span>
+              <button type="button" id="mode-btn" class="vp-pill vp-pill-mode">Shot Camera</button>
+            </div>
           </div>
-          <div id="viewport-wrap" class="viewport-wrap"></div>
+
           <div class="viewport-hud">
-            <button type="button" id="play-btn" class="btn-secondary">Pause</button>
+            <button type="button" id="play-btn" class="hud-play-btn" aria-label="Toggle playback">Pause</button>
             <input type="range" id="frame-scrub" min="0" max="480" value="0" aria-label="Timeline frame" />
-            <span id="frame-label" class="pane-meta">f 0/480 (0.00s)</span>
-            <button type="button" id="mode-btn" class="btn-secondary">Shot Camera</button>
+            <span id="frame-label" class="hud-time">0.0 / 8.0s</span>
           </div>
         </div>
 
-        <div class="pane-card editor-card">
-          <div class="pane-header">
-            <div class="editor-header-left">
-              <span class="pane-title">Scene YAML</span>
-              <span id="editor-cursor" class="pane-meta">audio_dial.yaml · Ln 1, Col 1 · v1</span>
-            </div>
-            <div class="editor-header-actions">
-              <button type="button" id="reset-file-btn" class="btn-secondary" hidden disabled>Reset file</button>
-              <button type="button" id="check-btn" class="btn-secondary" disabled>Check</button>
-              <button type="button" id="compile-btn" class="btn-primary" disabled>Compile &amp; Preview</button>
+        <div class="pane-surface editor-card">
+          <div class="editor-toolbar">
+            <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
+            <div class="editor-actions">
+              <button type="button" id="reset-file-btn" class="btn-ghost btn-sm" hidden disabled>Reset file</button>
+              <button type="button" id="check-btn" class="btn-ghost btn-sm" disabled>Check</button>
+              <button type="button" id="compile-btn" class="btn-accent btn-sm" disabled>Compile</button>
             </div>
           </div>
-          <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
+
           <textarea
             id="yaml-editor"
             class="yaml-textarea"
             spellcheck="false"
             aria-label="Scene YAML editor"
           ></textarea>
-          <div id="diagnostics-panel" class="diagnostics-panel" aria-live="polite">
+
+          <div class="editor-statusbar">
+            <span id="editor-cursor" class="cursor-meta">audio_dial.yaml · ln 1, col 1 · v1</span>
+            <button
+              type="button"
+              id="problems-toggle"
+              class="problems-toggle"
+              aria-expanded="false"
+              aria-controls="diagnostics-panel"
+            >
+              ✓ 0 errors · 0 warnings
+            </button>
+          </div>
+
+          <div id="diagnostics-panel" class="diagnostics-panel is-collapsed" aria-live="polite">
             <div class="diag-empty">0 errors, 0 warnings.</div>
           </div>
         </div>
-
-        <div id="bench-mount"></div>
       </section>
+
+      <div
+        id="workspace-splitter"
+        class="workspace-splitter"
+        role="separator"
+        aria-orientation="vertical"
+        tabindex="0"
+        title="Drag to resize workspace"
+      ></div>
+
+      <aside id="assistant" class="assistant" aria-label="Studio assistant">
+        <p id="assistant-status" class="assistant-status-bar" role="status">
+          Connecting assistant…
+        </p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <details id="studio-settings-disclosure" class="studio-settings-disclosure">
+            <summary title="Open AI model and key settings">⚙ AI model settings</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+          <div class="assistant-panels">
+            <div data-ns-slot="agents"></div>
+            <div data-ns-slot="chat"></div>
+          </div>
+        </div>
+        <button type="button" id="studio-dev-close" class="dev-flyout-close" hidden>Close ×</button>
+      </aside>
     </main>
+
+    <aside id="benchmarks-drawer" class="bench-slideover" hidden aria-label="Benchmark Evidence">
+      <div class="drawer-header">
+        <span class="drawer-title">Benchmark Evidence (model_agent_bench)</span>
+        <button type="button" id="bench-close-btn" class="btn-ghost btn-sm" aria-label="Close benchmarks">Close</button>
+      </div>
+      <div id="bench-mount" class="drawer-body"></div>
+    </aside>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
