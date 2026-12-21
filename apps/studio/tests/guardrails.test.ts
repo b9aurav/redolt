@@ -36,6 +36,7 @@ import {
 import { registerActions as registerBridgeActions } from "../src/bridge/bridge-actions";
 import { mergeSpatialMetadata, type SceneMetadataSnapshot } from "../src/catalog/metadata";
 import type { SpatialSummary, WorkerRequest, WorkerResponse } from "../src/worker/protocol";
+import { ActivityTracker } from "../src/activity-tracker";
 import {
   applyYamlTabIndentation,
   highlightYaml,
@@ -1094,4 +1095,65 @@ test("yaml-highlight: 2-space Tab and Shift+Tab indentation preserves cursor and
   assert.equal(outdented.value, block);
   assert.equal(outdented.selectionStart, 0);
   assert.equal(outdented.selectionEnd, 10);
+});
+
+test("activity-tracker: concurrent tasks, idempotent end(), rejected promises, priority order, and anti-flicker delays", async () => {
+  const tracker = new ActivityTracker({ barDelayMs: 30, minVisibleMs: 50, dimDelayMs: 40 });
+  const snapshots: ReturnType<ActivityTracker["getSnapshot"]>[] = [];
+  const unsub = tracker.subscribe((s) => snapshots.push(s));
+
+  // 1. Overlapping concurrent tasks keep tracker busy until last end() & respect priority order
+  const endBoot = tracker.begin("pyodide-boot", "Loading Pyodide…");
+  const endCheck = tracker.begin("check", "Checking audio_dial.yaml…", { file: "audio_dial.yaml" });
+  const endExport = tracker.begin("export", "Exporting ZIP…");
+
+  let snap = tracker.getSnapshot();
+  assert.equal(snap.isBusy, true);
+  assert.equal(snap.activeTasks.length, 3);
+  assert.equal(snap.primaryTask?.kind, "export");
+  assert.equal(snap.primaryLabel, "Exporting ZIP…");
+  assert.equal(snap.showBarSpinner, false); // Anti-flicker 30ms delay not elapsed yet
+  assert.ok(snap.activeFiles.has("audio_dial.yaml"));
+
+  // Calling end() twice is idempotent and never makes counts negative
+  endExport();
+  endExport();
+  snap = tracker.getSnapshot();
+  assert.equal(snap.byKind.export, 0);
+  assert.equal(snap.primaryTask?.kind, "check");
+  assert.equal(snap.activeTasks.length, 2);
+
+  // Wait past barDelayMs so spinner becomes visible
+  await new Promise((r) => setTimeout(r, 45));
+  snap = tracker.getSnapshot();
+  assert.equal(snap.showBarSpinner, true);
+  assert.equal(snap.visualLabel, "Checking audio_dial.yaml…");
+
+  endCheck();
+  endBoot();
+
+  // Minimum visible duration keeps bar steady briefly after short finish, then clears
+  assert.equal(tracker.getSnapshot().isBusy, false);
+  await new Promise((r) => setTimeout(r, 70));
+  snap = tracker.getSnapshot();
+  assert.equal(snap.isBusy, false);
+  assert.equal(snap.showBarSpinner, false);
+  assert.equal(snap.visualLabel, null);
+
+  // 2. Rejected promise inside run() always clears state cleanly
+  await assert.rejects(
+    tracker.run("compile", "Compiling scene.yaml…", async () => {
+      assert.equal(tracker.getSnapshot().byKind.compile, 1);
+      throw new Error("boom");
+    }, { file: "scene.yaml" }),
+    /boom/,
+  );
+  snap = tracker.getSnapshot();
+  assert.equal(snap.isBusy, false);
+  assert.equal(snap.byKind.compile, 0);
+  assert.equal(snap.activeFiles.size, 0);
+
+  unsub();
+  tracker.dispose();
+  assert.ok(snapshots.length >= 4);
 });
