@@ -8,8 +8,12 @@ import {
   MAX_PARTS_PER_OBJECT,
   MAX_YAML_BYTES,
   MAX_YAML_LINES,
+  validateModelOverridePath,
+  validateScenePayloadLimits,
   validateYamlLimits,
 } from "../src/worker/limits";
+import { parseSceneImports } from "../src/catalog/models";
+import { buildZipBytes } from "../src/export/zip";
 import {
   StudioTransport,
   type CallerStorageLike,
@@ -414,4 +418,97 @@ test("transport: caches spatialSummary for get_scene_metadata and persists acros
   assert.deepEqual(transport2.getLastSpatialSummary(), sampleSummary);
   transport.dispose();
   transport2.dispose();
+});
+
+test("multifile limits: validates modelOverrides paths and enforces combined caps", () => {
+  assert.equal(validateModelOverridePath("models/audio_dial.model.yaml").ok, true);
+  assert.equal(validateModelOverridePath("./models/audio_dial.model.yaml").ok, true);
+
+  for (const bad of [
+    "../etc/passwd",
+    "models/../secret.model.yaml",
+    "/etc/passwd",
+    "models\\audio_dial.model.yaml",
+    "models/audio_dial.yaml",
+    "https://evil.example/audio_dial.model.yaml",
+    "",
+  ]) {
+    assert.equal(validateModelOverridePath(bad).ok, false, `Expected '${bad}' to be rejected`);
+  }
+
+  // Rejects combined payload exceeding MAX_YAML_BYTES (64 KB)
+  const half = "x".repeat(Math.floor(MAX_YAML_BYTES / 2) + 256);
+  const res = validateScenePayloadLimits(`note: "${half}"\n`, {
+    "models/audio_dial.model.yaml": `note: "${half}"\n`,
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "E_LIMIT_EXCEEDED");
+
+  // Rejects path traversal inside modelOverrides before worker ever receives it
+  const trav = validateScenePayloadLimits("video: {}\n", {
+    "../etc/passwd": "evil",
+  });
+  assert.equal(trav.ok, false);
+  assert.equal(trav.reason, "E_LIMIT_EXCEEDED");
+});
+
+test("transport: forwards valid modelOverrides and rejects traversal/oversized overrides", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const overrides = { "models/audio_dial.model.yaml": "model: audio_dial\nparts: []\n" };
+  const chkP = transport.check("import: [models/audio_dial.model.yaml]\n", {
+    modelOverrides: overrides,
+  });
+  const sent = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(sent.type, "CHECK");
+  if (sent.type === "CHECK") {
+    assert.deepEqual(sent.modelOverrides, overrides);
+  }
+  workers[0].emit({ id: sent.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  assert.equal((await chkP).ok, true);
+
+  // Path traversal rejected without posting to worker
+  const preCount = workers[0].posted.length;
+  const badRes = await transport.compile("video: {}\n", {
+    modelOverrides: { "../etc/passwd": "bad" },
+  });
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.reason, "E_LIMIT_EXCEEDED");
+  assert.equal(workers[0].posted.length, preCount);
+  transport.dispose();
+});
+
+test("catalog & export: parseSceneImports handles inline/block YAML and buildZipBytes emits valid ZIP", () => {
+  assert.deepEqual(
+    parseSceneImports("import: [models/audio_console.model.yaml, ./models/audio_dial.model.yaml, builtin:gear]\n"),
+    ["models/audio_console.model.yaml", "models/audio_dial.model.yaml"],
+  );
+  assert.deepEqual(
+    parseSceneImports("import:\n  - models/lowpoly_owl.model.yaml\n  - \"models/potted_plant.model.yaml\"\n"),
+    ["models/lowpoly_owl.model.yaml", "models/potted_plant.model.yaml"],
+  );
+
+  const zipBytes = buildZipBytes([
+    { path: "scene.yaml", content: "import: [models/audio_dial.model.yaml]\n" },
+    { path: "models/audio_dial.model.yaml", content: "model: audio_dial\n" },
+  ]);
+  // ZIP local file header signature PK\x03\x04
+  assert.equal(zipBytes[0], 0x50);
+  assert.equal(zipBytes[1], 0x4b);
+  assert.equal(zipBytes[2], 0x03);
+  assert.equal(zipBytes[3], 0x04);
+  const decoded = new TextDecoder().decode(zipBytes);
+  assert.ok(decoded.includes("scene.yaml"));
+  assert.ok(decoded.includes("models/audio_dial.model.yaml"));
 });
