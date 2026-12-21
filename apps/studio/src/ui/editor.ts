@@ -14,6 +14,7 @@ import {
   validateSceneFilename,
 } from "../worker/limits";
 import type { Diagnostic, ModelInfo } from "../worker/protocol";
+import { applyYamlTabIndentation, highlightYamlLines } from "../yaml-highlight";
 
 export type EditorDiagnostic = Diagnostic;
 
@@ -37,6 +38,9 @@ export class StudioEditor {
   private readonly resetFileBtn: HTMLButtonElement | null;
   private readonly deleteFileBtn: HTMLButtonElement | null;
   private readonly problemsToggleBtn: HTMLButtonElement | null;
+  private readonly gutterEl: HTMLElement | null;
+  private readonly highlightPreEl: HTMLElement | null;
+  private readonly highlightCodeEl: HTMLElement | null;
   private readonly loadModelSource?: (relPath: string) => Promise<string | null>;
   private readonly onCompile?: () => void;
 
@@ -53,6 +57,11 @@ export class StudioEditor {
   private diagnosticsManuallyToggled: boolean | null = null;
   private version = 1;
   private onEditCallbacks = new Set<() => void>();
+  private renderedOverlayValue = "";
+  private renderedDiagSignature = "";
+  private renderedActiveLine = 1;
+  private pulsedLine: number | null = null;
+  private pulseTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: {
     textarea: HTMLTextAreaElement;
@@ -68,6 +77,9 @@ export class StudioEditor {
     resetFileBtn?: HTMLButtonElement | null;
     deleteFileBtn?: HTMLButtonElement | null;
     problemsToggleBtn?: HTMLButtonElement | null;
+    gutterEl?: HTMLElement | null;
+    highlightPreEl?: HTMLElement | null;
+    highlightCodeEl?: HTMLElement | null;
     loadModelSource?: (relPath: string) => Promise<string | null>;
     onCheck?: () => void;
     onCompile?: () => void;
@@ -85,6 +97,9 @@ export class StudioEditor {
     this.resetFileBtn = options.resetFileBtn ?? null;
     this.deleteFileBtn = options.deleteFileBtn ?? null;
     this.problemsToggleBtn = options.problemsToggleBtn ?? null;
+    this.gutterEl = options.gutterEl ?? null;
+    this.highlightPreEl = options.highlightPreEl ?? null;
+    this.highlightCodeEl = options.highlightCodeEl ?? null;
     this.loadModelSource = options.loadModelSource;
     this.onCompile = options.onCompile;
 
@@ -92,11 +107,12 @@ export class StudioEditor {
     this.setCompilerState("BOOTING");
     this.bindEvents(options.onCheck, options.onCompile);
     this.syncTabsFromSceneImports();
+    this.renderCodeOverlay();
   }
 
   private bindEvents(onCheck?: () => void, onCompile?: () => void): void {
     const syncCursor = () => this.updateCursorInfo();
-    this.textarea.addEventListener("input", () => {
+    const applyBufferChange = () => {
       if (this.activeTabPath === this.sceneFilename) {
         this.sceneYaml = this.textarea.value;
         this.syncTabsFromSceneImports();
@@ -107,12 +123,41 @@ export class StudioEditor {
       }
       this.version += 1;
       syncCursor();
+      this.syncOverlayScroll();
       for (const cb of this.onEditCallbacks) {
         cb();
       }
+    };
+
+    this.textarea.addEventListener("input", applyBufferChange);
+    this.textarea.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab" || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      const next = applyYamlTabIndentation(
+        this.textarea.value,
+        this.textarea.selectionStart ?? 0,
+        this.textarea.selectionEnd ?? 0,
+        event.shiftKey,
+      );
+      if (next.value === this.textarea.value) {
+        this.textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
+        syncCursor();
+        return;
+      }
+      const prevTop = this.textarea.scrollTop;
+      const prevLeft = this.textarea.scrollLeft;
+      this.textarea.value = next.value;
+      this.textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
+      this.textarea.scrollTop = prevTop;
+      this.textarea.scrollLeft = prevLeft;
+      applyBufferChange();
     });
     this.textarea.addEventListener("click", syncCursor);
     this.textarea.addEventListener("keyup", syncCursor);
+    this.textarea.addEventListener("select", syncCursor);
+    this.textarea.addEventListener("scroll", () => this.syncOverlayScroll());
 
     this.exportBtn.addEventListener("click", () => {
       void this.downloadBlenderExport();
@@ -164,10 +209,9 @@ export class StudioEditor {
     }
 
     if (count === 0) {
-      const expanded = this.diagnosticsManuallyToggled === true;
-      this.diagnosticsEl.classList.toggle("is-collapsed", !expanded);
+      this.diagnosticsEl.classList.add("is-collapsed");
       this.diagnosticsEl.classList.remove("is-hidden-tray");
-      this.problemsToggleBtn?.setAttribute("aria-expanded", expanded ? "true" : "false");
+      this.problemsToggleBtn?.setAttribute("aria-expanded", "false");
     } else {
       const hidden = this.diagnosticsManuallyToggled === false;
       this.diagnosticsEl.classList.remove("is-collapsed");
@@ -358,6 +402,7 @@ export class StudioEditor {
     this.renderTabs();
     this.updateTabButtons();
     this.updateCursorInfo();
+    this.syncOverlayScroll();
   }
 
   private renderTabs(): void {
@@ -674,9 +719,20 @@ export class StudioEditor {
     this.textarea.focus();
     this.textarea.setSelectionRange(targetOffset, targetOffset);
 
-    const approxLineHeight = 19;
-    this.textarea.scrollTop = Math.max(0, (clampedLine - 4) * approxLineHeight);
+    const lineHeight = 20;
+    this.textarea.scrollTop = Math.max(0, (clampedLine - 4) * lineHeight);
+    this.syncOverlayScroll();
+
+    if (this.pulseTimer !== null) {
+      clearTimeout(this.pulseTimer);
+    }
+    this.pulsedLine = clampedLine;
     this.updateCursorInfo();
+    this.pulseTimer = setTimeout(() => {
+      this.pulseTimer = null;
+      this.pulsedLine = null;
+      this.renderCodeOverlay();
+    }, 1100);
   }
 
   focusDiagnostic(diag: Diagnostic): void {
@@ -685,6 +741,86 @@ export class StudioEditor {
       this.switchTab(targetTab);
     }
     this.jumpTo(diag.line, diag.column);
+  }
+
+  private syncOverlayScroll(): void {
+    if (this.highlightPreEl) {
+      this.highlightPreEl.scrollTop = this.textarea.scrollTop;
+      this.highlightPreEl.scrollLeft = this.textarea.scrollLeft;
+    }
+    if (this.gutterEl) {
+      this.gutterEl.scrollTop = this.textarea.scrollTop;
+    }
+  }
+
+  private getActiveTabDiagnosticsByLine(): Map<number, "error" | "warning"> {
+    const map = new Map<number, "error" | "warning">();
+    for (const d of this.lastDiagnostics) {
+      if (this.resolveTabForFile(d.file) !== this.activeTabPath) continue;
+      const lineNum = Math.max(1, d.line);
+      const prev = map.get(lineNum);
+      if (d.severity === "error" || prev === undefined) {
+        map.set(lineNum, d.severity);
+      }
+    }
+    return map;
+  }
+
+  private renderCodeOverlay(cursorLine?: number): void {
+    if (!this.gutterEl && !this.highlightCodeEl) return;
+
+    const text = this.textarea.value;
+    const activeLine =
+      cursorLine ??
+      (this.textarea.value.slice(0, this.textarea.selectionStart ?? 0).split("\n").length || 1);
+    const diagsByLine = this.getActiveTabDiagnosticsByLine();
+    const diagSignature = `${this.activeTabPath}|${this.pulsedLine ?? ""}|${Array.from(diagsByLine.entries())
+      .map(([ln, sev]) => `${ln}:${sev}`)
+      .join(",")}`;
+
+    const needsFullRebuild =
+      text !== this.renderedOverlayValue || diagSignature !== this.renderedDiagSignature;
+
+    if (!needsFullRebuild) {
+      if (activeLine !== this.renderedActiveLine) {
+        const prevIdx = this.renderedActiveLine - 1;
+        const nextIdx = activeLine - 1;
+        this.highlightCodeEl?.children[prevIdx]?.classList.remove("is-active");
+        this.highlightCodeEl?.children[nextIdx]?.classList.add("is-active");
+        this.gutterEl?.children[prevIdx]?.classList.remove("is-active");
+        this.gutterEl?.children[nextIdx]?.classList.add("is-active");
+        this.renderedActiveLine = activeLine;
+      }
+      return;
+    }
+
+    const lineHtmls = highlightYamlLines(text);
+    const codeParts: string[] = [];
+    const gutterParts: string[] = [];
+
+    for (let i = 0; i < lineHtmls.length; i += 1) {
+      const lineNum = i + 1;
+      const sev = diagsByLine.get(lineNum);
+      let cls = lineNum === activeLine ? " is-active" : "";
+      if (sev === "error") cls += " is-error";
+      else if (sev === "warning") cls += " is-warning";
+      if (this.pulsedLine === lineNum) cls += " is-pulse";
+
+      codeParts.push(`<span class="code-line${cls}">${lineHtmls[i] || " "}</span>`);
+      gutterParts.push(`<div class="gutter-line${cls}">${lineNum}</div>`);
+    }
+
+    if (this.highlightCodeEl) {
+      this.highlightCodeEl.innerHTML = codeParts.join("");
+    }
+    if (this.gutterEl) {
+      this.gutterEl.innerHTML = gutterParts.join("");
+    }
+
+    this.renderedOverlayValue = text;
+    this.renderedDiagSignature = diagSignature;
+    this.renderedActiveLine = activeLine;
+    this.syncOverlayScroll();
   }
 
   setDiagnostics(diagnostics: Diagnostic[], statusSummary?: string): void {
@@ -720,6 +856,7 @@ export class StudioEditor {
       okLine.textContent = "✓ 0 errors, 0 warnings.";
       this.diagnosticsEl.appendChild(okLine);
       this.syncDiagnosticsTrayState();
+      this.renderCodeOverlay();
       return;
     }
 
@@ -763,6 +900,7 @@ export class StudioEditor {
       this.diagnosticsEl.appendChild(row);
     }
     this.syncDiagnosticsTrayState();
+    this.renderCodeOverlay();
   }
 
   private updateCursorInfo(): void {
@@ -772,6 +910,7 @@ export class StudioEditor {
     const line = lines.length;
     const col = lines[lines.length - 1].length + 1;
     this.cursorEl.textContent = `${this.activeTabPath} · ln ${line}, col ${col} · v${this.version}`;
+    this.renderCodeOverlay(line);
   }
 
   async downloadBlenderExport(): Promise<void> {

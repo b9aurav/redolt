@@ -1,229 +1,204 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Redolt Studio</title>
-    <link rel="agent-manifest" href="./agent-manifest.json" />
-  </head>
-  <body>
-    <header class="topbar">
-      <div class="topbar-left">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <strong class="brand-title">Redolt Studio</strong>
-        <span class="topbar-sep" aria-hidden="true"></span>
-        <span id="compiler-status" class="compiler-pill" title="Pyodide Stage 1 compiler status">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span class="compiler-label">Booting…</span>
-        </span>
-        <button
-          type="button"
-          id="topbar-model-btn"
-          class="model-shortcut-pill"
-          title="Open AI model settings"
-        >
-          <span class="model-dot" aria-hidden="true"></span>
-          <span id="topbar-model-label">Model · setup</span>
-        </button>
-      </div>
 
-      <div class="topbar-right">
-        <div class="topbar-group example-picker">
-          <label for="example-select" class="sr-only">Example scene</label>
-          <select id="example-select" class="select-input" aria-label="Example scene">
-            <option value="audio_dial">audio_dial</option>
-            <option value="owl_and_plant_cinematic">owl_and_plant_cinematic</option>
-            <option value="showcase_phone_v2">showcase_phone_v2</option>
-            <option value="showcase_robot">showcase_robot</option>
-            <option value="rocket_launch">rocket_launch</option>
-            <option value="zen_courtyard">zen_courtyard</option>
-            <option value="pedestal">pedestal</option>
-          </select>
-          <button type="button" id="load-example-btn" class="btn-ghost">Load</button>
-          <button
-            type="button"
-            id="new-scene-btn"
-            class="btn-ghost"
-            title="Start a new scene from scratch"
-          >New Scene</button>
-        </div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Redolt Studio</title>
+  <link rel="agent-manifest" href="./agent-manifest.json" />
+</head>
 
-        <span class="topbar-sep" aria-hidden="true"></span>
-
-        <details id="replays-popover" class="topbar-popover">
-          <summary class="btn-ghost">Replays ▾</summary>
-          <div class="popover-surface" role="region" aria-label="Scripted replays">
-            <div id="replay-mount"></div>
-          </div>
-        </details>
-
-        <button
-          type="button"
-          id="benchmarks-toggle"
-          class="btn-ghost"
-          aria-expanded="false"
-          aria-controls="benchmarks-drawer"
-        >
-          Benchmarks
-        </button>
-
-        <span class="topbar-sep" aria-hidden="true"></span>
-
-        <span id="approx-notice" class="approx-badge" hidden></span>
-        <button type="button" id="export-blender-btn" class="btn-accent">Export</button>
-      </div>
-    </header>
-
-    <div id="export-hint" class="export-banner" hidden>
-      <span id="export-hint-text">Downloaded <code>audio_dial-bundle.zip</code> · Run: <code>redolt render audio_dial.yaml</code></span>
-      <button type="button" id="export-hint-close" class="banner-close" aria-label="Dismiss notice">×</button>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <strong class="brand-title">Redolt Studio</strong>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <span id="compiler-status" class="compiler-pill" title="Pyodide Stage 1 compiler status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="compiler-label">Booting…</span>
+      </span>
+      <button type="button" id="topbar-model-btn" class="model-shortcut-pill" title="Open AI model settings">
+        <span class="model-dot" aria-hidden="true"></span>
+        <span id="topbar-model-label">Model · setup</span>
+      </button>
     </div>
 
-    <main id="workspace" class="workspace">
-      <section class="studio-left" aria-label="3D viewport and YAML editor">
-        <div class="pane-surface viewport-card">
-          <div id="viewport-wrap" class="viewport-wrap">
-            <button
-              type="button"
-              id="viewport-status"
-              class="viewport-badge"
-              title="Click to collapse/expand telemetry badge"
-            >
-              audio_dial · loading
-            </button>
+    <div class="topbar-right">
+      <div class="topbar-group example-picker">
+        <label for="example-select" class="sr-only">Example scene</label>
+        <select id="example-select" class="select-input" aria-label="Example scene">
+          <option value="audio_dial">audio_dial</option>
+          <option value="owl_and_plant_cinematic">owl_and_plant_cinematic</option>
+          <option value="showcase_phone_v2">showcase_phone_v2</option>
+          <option value="showcase_robot">showcase_robot</option>
+          <option value="rocket_launch">rocket_launch</option>
+          <option value="zen_courtyard">zen_courtyard</option>
+          <option value="pedestal">pedestal</option>
+        </select>
+        <button type="button" id="load-example-btn" class="btn-ghost">Load</button>
+        <button type="button" id="new-scene-btn" class="btn-ghost" title="Start a new scene from scratch">New
+          Scene</button>
+      </div>
 
-            <div class="viewport-cam-strip" role="group" aria-label="Camera views">
-              <button type="button" class="vp-pill" data-cam-preset="left">Left</button>
-              <button type="button" class="vp-pill" data-cam-preset="front">Front</button>
-              <button type="button" class="vp-pill" data-cam-preset="top">Top</button>
-              <button type="button" id="reset-view-btn" class="vp-pill" data-cam-preset="reset">Reset</button>
-              <span class="vp-sep" aria-hidden="true"></span>
-              <button type="button" id="mode-btn" class="vp-pill vp-pill-mode">Shot Camera</button>
-            </div>
-          </div>
+      <span class="topbar-sep" aria-hidden="true"></span>
 
-          <div class="viewport-hud">
-            <button type="button" id="play-btn" class="hud-play-btn" aria-label="Toggle playback">Pause</button>
-            <input type="range" id="frame-scrub" min="0" max="480" value="0" aria-label="Timeline frame" />
-            <span id="frame-label" class="hud-time">0.0 / 8.0s</span>
+      <details id="replays-popover" class="topbar-popover">
+        <summary class="btn-ghost">Replays ▾</summary>
+        <div class="popover-surface" role="region" aria-label="Scripted replays">
+          <div id="replay-mount"></div>
+        </div>
+      </details>
+
+      <button type="button" id="benchmarks-toggle" class="btn-ghost" aria-expanded="false"
+        aria-controls="benchmarks-drawer">
+        Benchmarks
+      </button>
+
+      <span class="topbar-sep" aria-hidden="true"></span>
+
+      <span id="approx-notice" class="approx-badge" hidden></span>
+      <button type="button" id="export-blender-btn" class="btn-accent">Export</button>
+    </div>
+  </header>
+
+  <div id="export-hint" class="export-banner" hidden>
+    <span id="export-hint-text">Downloaded <code>audio_dial-bundle.zip</code> · Run:
+      <code>redolt render audio_dial.yaml</code></span>
+    <button type="button" id="export-hint-close" class="banner-close" aria-label="Dismiss notice">×</button>
+  </div>
+
+  <main id="workspace" class="workspace">
+    <section class="studio-left" aria-label="3D viewport and YAML editor">
+      <div class="pane-surface viewport-card">
+        <div id="viewport-wrap" class="viewport-wrap">
+          <button type="button" id="viewport-status" class="viewport-badge"
+            title="Click to collapse/expand telemetry badge">
+            audio_dial · loading
+          </button>
+
+          <div class="viewport-cam-strip" role="group" aria-label="Camera views">
+            <button type="button" class="vp-pill" data-cam-preset="left">Left</button>
+            <button type="button" class="vp-pill" data-cam-preset="front">Front</button>
+            <button type="button" class="vp-pill" data-cam-preset="top">Top</button>
+            <button type="button" id="reset-view-btn" class="vp-pill" data-cam-preset="reset">Reset</button>
+            <span class="vp-sep" aria-hidden="true"></span>
+            <button type="button" id="mode-btn" class="vp-pill vp-pill-mode">Shot Camera</button>
           </div>
         </div>
 
-        <div class="pane-surface editor-card">
-          <div class="editor-toolbar">
-            <div class="editor-tabs-wrap">
-              <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
-              <div class="new-file-wrap">
-                <button
-                  type="button"
-                  id="new-file-btn"
-                  class="editor-new-btn"
-                  aria-expanded="false"
-                  aria-controls="new-file-popover"
-                  aria-label="Create new file"
-                  title="New .model.yaml or .yaml scene"
-                >+ New</button>
-                <div id="new-file-popover" class="new-file-popover" role="region" aria-label="Create new YAML file" hidden>
-                  <div class="new-file-modes" role="group" aria-label="File kind">
-                    <button type="button" id="new-kind-model" class="new-kind-btn is-active" data-file-kind="model">Model (.model.yaml)</button>
-                    <button type="button" id="new-kind-scene" class="new-kind-btn" data-file-kind="scene">Scene (.yaml)</button>
-                  </div>
-                  <div id="new-file-desc" class="new-file-desc" hidden>
-                    Starts a fresh scene with lighting, camera, and a starter object (replaces active tabs).
-                  </div>
-                  <label for="new-file-slug" class="new-file-label">File slug</label>
-                  <input
-                    id="new-file-slug"
-                    type="text"
-                    class="new-file-input"
-                    placeholder="custom_knob"
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label="New file slug name"
-                  />
-                  <div id="new-file-preview" class="new-file-preview">models/custom_knob.model.yaml</div>
-                  <div id="new-file-error" class="new-file-error" hidden></div>
-                  <label id="new-file-import-row" class="new-file-check">
-                    <input id="new-file-import" type="checkbox" checked />
-                    <span>Import into current scene</span>
-                  </label>
-                  <div class="new-file-footer">
-                    <button type="button" id="new-file-cancel" class="btn-ghost btn-sm">Cancel</button>
-                    <button type="button" id="new-file-create" class="btn-accent btn-sm">Create</button>
-                  </div>
+        <div class="viewport-hud">
+          <button type="button" id="play-btn" class="hud-play-btn" aria-label="Toggle playback">Pause</button>
+          <input type="range" id="frame-scrub" min="0" max="480" value="0" aria-label="Timeline frame" />
+          <span id="frame-label" class="hud-time">0.0 / 8.0s</span>
+        </div>
+      </div>
+
+      <div class="pane-surface editor-card">
+        <div class="editor-toolbar">
+          <div class="editor-tabs-wrap">
+            <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
+            <div class="new-file-wrap">
+              <button type="button" id="new-file-btn" class="editor-new-btn" aria-expanded="false"
+                aria-controls="new-file-popover" aria-label="Create new file" title="New .model.yaml or .yaml scene">+
+                New</button>
+              <div id="new-file-popover" class="new-file-popover" role="region" aria-label="Create new YAML file"
+                hidden>
+                <div class="new-file-modes" role="group" aria-label="File kind">
+                  <button type="button" id="new-kind-model" class="new-kind-btn is-active" data-file-kind="model">Model
+                    (.model.yaml)</button>
+                  <button type="button" id="new-kind-scene" class="new-kind-btn" data-file-kind="scene">Scene
+                    (.yaml)</button>
+                </div>
+                <div id="new-file-desc" class="new-file-desc" hidden>
+                  Starts a fresh scene with lighting, camera, and a starter object (replaces active tabs).
+                </div>
+                <label for="new-file-slug" class="new-file-label">File slug</label>
+                <input id="new-file-slug" type="text" class="new-file-input" placeholder="custom_knob"
+                  autocomplete="off" spellcheck="false" aria-label="New file slug name" />
+                <div id="new-file-preview" class="new-file-preview">models/custom_knob.model.yaml</div>
+                <div id="new-file-error" class="new-file-error" hidden></div>
+                <label id="new-file-import-row" class="new-file-check">
+                  <input id="new-file-import" type="checkbox" checked />
+                  <span>Import into current scene</span>
+                </label>
+                <div class="new-file-footer">
+                  <button type="button" id="new-file-cancel" class="btn-ghost btn-sm">Cancel</button>
+                  <button type="button" id="new-file-create" class="btn-accent btn-sm">Create</button>
                 </div>
               </div>
             </div>
-            <div class="editor-actions">
-              <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm" hidden disabled>Delete</button>
-              <button type="button" id="reset-file-btn" class="btn-ghost btn-sm" hidden disabled>Reset file</button>
-              <button type="button" id="check-btn" class="btn-ghost btn-sm" disabled>Check</button>
-              <button type="button" id="compile-btn" class="btn-accent btn-sm" disabled>Compile</button>
+          </div>
+          <div class="editor-actions">
+            <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm" hidden
+              disabled>Delete</button>
+            <button type="button" id="reset-file-btn" class="btn-ghost btn-sm" hidden disabled>Reset file</button>
+            <button type="button" id="check-btn" class="btn-ghost btn-sm" disabled>Check</button>
+            <button type="button" id="compile-btn" class="btn-accent btn-sm" disabled>Compile</button>
+          </div>
+        </div>
+
+          <div id="editor-viewport" class="editor-viewport">
+            <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
+            <div class="editor-code-stage">
+              <pre id="yaml-highlight" class="yaml-highlight" aria-hidden="true"><code id="yaml-highlight-code"></code></pre>
+              <textarea
+                id="yaml-editor"
+                class="yaml-textarea"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                wrap="off"
+                aria-label="Scene YAML editor"
+              ></textarea>
             </div>
           </div>
 
-          <textarea
-            id="yaml-editor"
-            class="yaml-textarea"
-            spellcheck="false"
-            aria-label="Scene YAML editor"
-          ></textarea>
-
-          <div class="editor-statusbar">
-            <span id="editor-cursor" class="cursor-meta">audio_dial.yaml · ln 1, col 1 · v1</span>
-            <button
-              type="button"
-              id="problems-toggle"
-              class="problems-toggle"
-              aria-expanded="false"
-              aria-controls="diagnostics-panel"
-            >
-              ✓ 0 errors · 0 warnings
-            </button>
-          </div>
-
-          <div id="diagnostics-panel" class="diagnostics-panel is-collapsed" aria-live="polite">
-            <div class="diag-empty">0 errors, 0 warnings.</div>
-          </div>
+        <div class="editor-statusbar">
+          <span id="editor-cursor" class="cursor-meta">audio_dial.yaml · ln 1, col 1 · v1</span>
+          <button type="button" id="problems-toggle" class="problems-toggle" aria-expanded="false"
+            aria-controls="diagnostics-panel">
+            ✓ 0 errors · 0 warnings
+          </button>
         </div>
-      </section>
 
-      <div
-        id="workspace-splitter"
-        class="workspace-splitter"
-        role="separator"
-        aria-orientation="vertical"
-        tabindex="0"
-        title="Drag to resize workspace"
-      ></div>
-
-      <aside id="assistant" class="assistant" aria-label="Studio assistant">
-        <p id="assistant-status" class="assistant-status-bar" role="status">
-          Connecting assistant…
-        </p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <details id="studio-settings-disclosure" class="studio-settings-disclosure">
-            <summary title="Open AI model and key settings">⚙ AI model settings</summary>
-            <div data-ns-slot="settings"></div>
-          </details>
-          <div class="assistant-panels">
-            <div data-ns-slot="agents"></div>
-            <div data-ns-slot="chat"></div>
-          </div>
+        <div id="diagnostics-panel" class="diagnostics-panel is-collapsed" aria-live="polite">
+          <div class="diag-empty">0 errors, 0 warnings.</div>
         </div>
-        <button type="button" id="studio-dev-close" class="dev-flyout-close" hidden>Close ×</button>
-      </aside>
-    </main>
-
-    <aside id="benchmarks-drawer" class="bench-slideover" hidden aria-label="Benchmark Evidence">
-      <div class="drawer-header">
-        <span class="drawer-title">Benchmark Evidence (model_agent_bench)</span>
-        <button type="button" id="bench-close-btn" class="btn-ghost btn-sm" aria-label="Close benchmarks">Close</button>
       </div>
-      <div id="bench-mount" class="drawer-body"></div>
-    </aside>
+    </section>
 
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+    <div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" tabindex="0"
+      title="Drag to resize workspace"></div>
+
+    <aside id="assistant" class="assistant" aria-label="Studio assistant">
+      <p id="assistant-status" class="assistant-status-bar" role="status">
+        Connecting assistant…
+      </p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <details id="studio-settings-disclosure" class="studio-settings-disclosure">
+          <summary title="Open AI model and key settings">⚙ AI model settings</summary>
+          <div data-ns-slot="settings"></div>
+        </details>
+        <div class="assistant-panels">
+          <div data-ns-slot="agents"></div>
+          <div data-ns-slot="chat"></div>
+        </div>
+      </div>
+      <button type="button" id="studio-dev-close" class="dev-flyout-close" hidden>Close ×</button>
+    </aside>
+  </main>
+
+  <aside id="benchmarks-drawer" class="bench-slideover" hidden aria-label="Benchmark Evidence">
+    <div class="drawer-header">
+      <span class="drawer-title">Benchmark Evidence (model_agent_bench)</span>
+      <button type="button" id="bench-close-btn" class="btn-ghost btn-sm" aria-label="Close benchmarks">Close</button>
+    </div>
+    <div id="bench-mount" class="drawer-body"></div>
+  </aside>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+
 </html>

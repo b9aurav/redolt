@@ -314,10 +314,14 @@ input:focus-visible {
 
 .studio-left {
   display: grid;
-  grid-template-rows: minmax(220px, 1.15fr) minmax(200px, 0.95fr);
+  grid-template-rows: minmax(200px, 1.08fr) minmax(210px, 0.92fr);
   min-width: 0;
   min-height: 0;
   background: var(--studio-bg);
+}
+
+.studio-left:has(#diagnostics-panel:not(.is-collapsed):not(.is-hidden-tray)) {
+  grid-template-rows: minmax(190px, 1fr) minmax(230px, 1fr);
 }
 
 .pane-surface {
@@ -463,6 +467,12 @@ input:focus-visible {
 /* Unified Editor Card */
 .editor-card {
   background: var(--studio-bg);
+  --editor-font: var(--studio-mono);
+  --editor-font-size: 13px;
+  --editor-line-height: 20px;
+  --editor-pad-y: 10px;
+  --editor-pad-x: 12px;
+  --editor-tab-size: 2;
 }
 
 .editor-toolbar {
@@ -639,7 +649,7 @@ input:focus-visible {
   border-right: 1px solid var(--studio-border);
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--studio-muted);
+  color: #9fb0c6;
   font-family: var(--studio-mono);
   font-size: 12px;
   cursor: pointer;
@@ -693,19 +703,197 @@ input:focus-visible {
   flex: 0 0 auto;
 }
 
+.editor-viewport {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 84px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--studio-bg);
+}
+
+.editor-gutter {
+  min-width: 44px;
+  padding: var(--editor-pad-y) 8px calc(var(--editor-pad-y) + 24px) 10px;
+  overflow: hidden;
+  background: #0f141c;
+  border-right: 1px solid var(--studio-border);
+  color: #5b6a80;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.gutter-line {
+  position: relative;
+  height: var(--editor-line-height);
+  line-height: var(--editor-line-height);
+  padding-left: 10px;
+}
+
+.gutter-line.is-active {
+  color: var(--studio-fg);
+}
+
+.gutter-line.is-error {
+  color: var(--studio-error);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.gutter-line.is-warning {
+  color: var(--studio-warn);
+  background: rgba(251, 191, 36, 0.07);
+}
+
+.gutter-line.is-error::before,
+.gutter-line.is-warning::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+.gutter-line.is-error::before {
+  background: var(--studio-error);
+}
+
+.gutter-line.is-warning::before {
+  background: var(--studio-warn);
+}
+
+.editor-code-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.yaml-highlight {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: var(--editor-pad-y) calc(var(--editor-pad-x) + 24px) calc(var(--editor-pad-y) + 24px) var(--editor-pad-x);
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  tab-size: var(--editor-tab-size);
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  border: 0;
+  background: transparent;
+  color: var(--studio-fg);
+}
+
+.yaml-highlight code {
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+}
+
+.code-line {
+  display: block;
+  height: var(--editor-line-height);
+  line-height: var(--editor-line-height);
+  min-width: 100%;
+  width: max-content;
+}
+
+.code-line.is-active {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.code-line.is-error {
+  background: rgba(248, 113, 113, 0.11);
+}
+
+.code-line.is-warning {
+  background: rgba(251, 191, 36, 0.09);
+}
+
+.code-line.is-pulse,
+.gutter-line.is-pulse {
+  background: rgba(255, 85, 26, 0.22);
+}
+
+.tok-comment {
+  color: #62728a;
+}
+
+.tok-key {
+  color: #7dd3fc;
+}
+
+.tok-string {
+  color: #a7f3d0;
+}
+
+.tok-number {
+  color: #fdba74;
+}
+
+.tok-bool {
+  color: #c4b5fd;
+}
+
+.tok-null {
+  color: #94a3b8;
+}
+
+.tok-punct {
+  color: #7f91ab;
+}
+
+.tok-anchor {
+  color: #f472b6;
+}
+
+.tok-var {
+  color: #fbbf24;
+}
+
 .yaml-textarea {
-  flex: 1 1 auto;
+  position: relative;
+  z-index: 1;
   width: 100%;
-  min-height: 100px;
-  padding: 10px 12px;
+  height: 100%;
+  margin: 0;
+  padding: var(--editor-pad-y) var(--editor-pad-x);
+  overflow: auto;
   border: 0;
   resize: none;
-  font-family: var(--studio-mono);
-  font-size: 12.5px;
-  line-height: 19px;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-wrap: normal;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  tab-size: var(--editor-tab-size);
   font-variant-numeric: tabular-nums;
-  color: var(--studio-fg);
-  background: var(--studio-bg);
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  color: transparent;
+  background: transparent;
+  caret-color: #e6ecf5;
+  outline: none;
+}
+
+.yaml-textarea::selection {
+  background: rgba(255, 85, 26, 0.24);
+  color: transparent;
 }
 
 .editor-statusbar {
@@ -721,13 +909,13 @@ input:focus-visible {
   font-family: var(--studio-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--studio-muted);
+  color: #9fb0c6;
 }
 
 .problems-toggle {
   border: 0;
   background: transparent;
-  color: var(--studio-muted);
+  color: #9fb0c6;
   font-family: var(--studio-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -744,6 +932,7 @@ input:focus-visible {
 }
 
 .diagnostics-panel {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -754,17 +943,13 @@ input:focus-visible {
   font-family: var(--studio-mono);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  max-height: 135px;
+  min-height: 36px;
+  max-height: min(140px, 38%);
   overflow: auto;
 }
 
 .diagnostics-panel.is-collapsed {
-  height: 28px;
-  min-height: 28px;
-  max-height: 28px;
-  padding: 4px 10px;
-  justify-content: center;
-  overflow: hidden;
+  display: none;
 }
 
 .diagnostics-panel.is-hidden-tray {
