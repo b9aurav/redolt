@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -14,7 +15,8 @@ import {
 } from "../src/worker/limits";
 import { parseSceneImports } from "../src/catalog/models";
 import { createStudioActions } from "../src/actions/site-actions";
-import { buildZipBytes } from "../src/export/zip";
+import { buildSceneZipBytes } from "../src/export/bundle";
+import { buildZipBytes, crc32, sanitizeZipEntryPath } from "../src/export/zip";
 import {
   StudioTransport,
   type CallerStorageLike,
@@ -679,4 +681,79 @@ test("site actions: get_model_yaml, update_model_yaml confirmation gate, and mul
   assert.deepEqual(lastDiags, []);
 
   transport.dispose();
+});
+
+test("export zip: sanitizeZipEntryPath, headers/CRC-32, recursive models, modified overrides, and Python zipfile parity", async () => {
+  assert.equal(sanitizeZipEntryPath("./models\\audio_dial.model.yaml"), "models/audio_dial.model.yaml");
+  for (const bad of ["../secret.yaml", "/etc/passwd", "C:/evil.yaml", "models/../x.yaml", ""]) {
+    assert.throws(() => sanitizeZipEntryPath(bad), `Expected '${bad}' to be rejected`);
+  }
+
+  const sources: Record<string, string> = {
+    "models/audio_console.model.yaml": "import: [models/sub_part.model.yaml]\nmodel: audio_console\n",
+    "models/sub_part.model.yaml": "import: [models/audio_console.model.yaml]\nmodel: sub_part\n",
+    "models/audio_dial.model.yaml": "model: audio_dial\n# stale bundled\n",
+  };
+  const editedDial = "model: audio_dial\n# live edited override\n";
+  const sceneYaml =
+    "import: [models/audio_console.model.yaml, models/audio_dial.model.yaml, ../secret.yaml, models/missing.model.yaml]\nobjects: {}\n";
+
+  const { bundle, bytes } = await buildSceneZipBytes({
+    sceneFilename: "audio_dial.yaml",
+    sceneYaml,
+    modelBuffers: {
+      "models/audio_dial.model.yaml": editedDial,
+    },
+    dirtyModelPaths: ["models/audio_dial.model.yaml"],
+    resolveModelSource: async (p) => sources[p] ?? null,
+  });
+
+  assert.equal(bundle.zipFilename, "audio_dial-bundle.zip");
+  assert.deepEqual(bundle.rejectedPaths, ["../secret.yaml"]);
+  assert.deepEqual(bundle.missingPaths, ["models/missing.model.yaml"]);
+
+  const entryNames = bundle.entries.map((e) => e.path);
+  assert.deepEqual(entryNames, [
+    "audio_dial.yaml",
+    "models/audio_console.model.yaml",
+    "models/audio_dial.model.yaml",
+    "models/sub_part.model.yaml",
+    "README.txt",
+  ]);
+  const exportedDial = bundle.entries.find((e) => e.path === "models/audio_dial.model.yaml")!;
+  assert.equal(exportedDial.content, editedDial);
+  const readme = String(bundle.entries.find((e) => e.path === "README.txt")!.content);
+  assert.ok(readme.includes("redolt check audio_dial.yaml"));
+  assert.ok(readme.includes("redolt render audio_dial.yaml"));
+  assert.ok(readme.includes("models/audio_dial.model.yaml (edited locally)"));
+
+  // Check local header, central directory, EOCD, UTF-8 flag, and CRC-32 directly
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x04034b50);
+  assert.equal(view.getUint16(6, true), 0x0800);
+  assert.equal(view.getUint32(14, true), crc32(new TextEncoder().encode(sceneYaml)));
+  const eocdOffset = bytes.byteLength - 22;
+  assert.equal(view.getUint32(eocdOffset, true), 0x06054b50);
+  assert.equal(view.getUint16(eocdOffset + 10, true), bundle.entries.length);
+
+  // Verify real extraction and CRC integrity via Python zipfile.ZipFile
+  const b64 = Buffer.from(bytes).toString("base64");
+  const pyOut = execFileSync(
+    "python",
+    [
+      "-c",
+      [
+        "import base64, io, json, sys, zipfile",
+        "data = base64.b64decode(sys.stdin.read())",
+        "with zipfile.ZipFile(io.BytesIO(data), 'r') as zf:",
+        "    assert zf.testzip() is None",
+        "    print(json.dumps({n: zf.read(n).decode('utf-8') for n in zf.namelist()}))",
+      ].join("\n"),
+    ],
+    { input: b64, encoding: "utf8" },
+  );
+  const extracted = JSON.parse(pyOut) as Record<string, string>;
+  assert.deepEqual(Object.keys(extracted), entryNames);
+  assert.equal(extracted["models/audio_dial.model.yaml"], editedDial);
+  assert.equal(extracted["audio_dial.yaml"], sceneYaml);
 });
