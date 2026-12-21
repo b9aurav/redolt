@@ -1,5 +1,5 @@
 import { parseSceneImports } from "../catalog/models";
-import { buildZipBlob } from "../export/zip";
+import { buildSceneZipBlob } from "../export/bundle";
 import type { CompilerState } from "../transport/studio-transport";
 import type { Diagnostic } from "../worker/protocol";
 
@@ -97,7 +97,7 @@ export class StudioEditor {
     this.textarea.addEventListener("keyup", syncCursor);
 
     this.exportBtn.addEventListener("click", () => {
-      this.downloadBlenderExport();
+      void this.downloadBlenderExport();
     });
     this.resetFileBtn?.addEventListener("click", () => {
       if (this.resetActiveModelFile()) {
@@ -597,36 +597,65 @@ export class StudioEditor {
     this.cursorEl.textContent = `${this.activeTabPath} · ln ${line}, col ${col} · v${this.version}`;
   }
 
-  downloadBlenderExport(): void {
+  async downloadBlenderExport(): Promise<void> {
     const sceneText = this.getYaml();
-    const overrides = this.getModelOverrides();
-    const hasModelEdits = Object.keys(overrides).length > 0;
-
-    if (!hasModelEdits) {
-      this.downloadSceneYaml();
-      return;
+    if (this.activeTabPath !== this.sceneFilename) {
+      this.modelBuffers.set(this.activeTabPath, this.textarea.value);
     }
 
-    const entries = [{ path: "scene.yaml", content: sceneText }];
-    for (const relPath of this.importedModelPaths) {
-      const content = this.modelBuffers.get(relPath) ?? this.modelBaselines.get(relPath);
-      if (content !== undefined) {
-        entries.push({ path: relPath, content });
+    const modelBuffers: Record<string, string> = {};
+    const dirtyModelPaths: string[] = [];
+    for (const [relPath, baseline] of this.modelBaselines.entries()) {
+      modelBuffers[relPath] = baseline;
+    }
+    for (const [relPath, buf] of this.modelBuffers.entries()) {
+      modelBuffers[relPath] = buf;
+      const baseline = this.modelBaselines.get(relPath);
+      if (baseline === undefined || buf !== baseline) {
+        dirtyModelPaths.push(relPath);
       }
     }
 
-    const blob = buildZipBlob(entries);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "redolt_scene_bundle.zip";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    this.exportHintEl.textContent =
-      "Unzip redolt_scene_bundle.zip (includes edited models/*.model.yaml) and run: redolt render scene.yaml";
-    this.exportHintEl.hidden = false;
+    this.exportBtn.disabled = true;
+    try {
+      const { bundle, blob } = await buildSceneZipBlob({
+        sceneFilename: this.sceneFilename,
+        sceneYaml: sceneText,
+        modelBuffers,
+        dirtyModelPaths,
+        resolveModelSource: this.loadModelSource,
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = bundle.zipFilename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      const hintTextEl =
+        this.exportHintEl.querySelector<HTMLElement>("#export-hint-text") ??
+        this.exportHintEl;
+      const issues = [...bundle.missingPaths, ...bundle.rejectedPaths];
+      this.exportHintEl.classList.toggle("has-warning", issues.length > 0);
+      if (issues.length > 0) {
+        hintTextEl.textContent = `Downloaded ${bundle.zipFilename} (${bundle.entries.length} files). Warning: unresolved/skipped import(s): ${issues.join(", ")}`;
+      } else {
+        hintTextEl.textContent = `Downloaded ${bundle.zipFilename} (${bundle.entries.length} files) · Run: redolt check ${bundle.sceneFilename} && redolt render ${bundle.sceneFilename}`;
+      }
+      this.exportHintEl.hidden = false;
+    } catch (error) {
+      const hintTextEl =
+        this.exportHintEl.querySelector<HTMLElement>("#export-hint-text") ??
+        this.exportHintEl;
+      this.exportHintEl.classList.add("has-warning");
+      hintTextEl.textContent = `Export failed: ${String(error)}`;
+      this.exportHintEl.hidden = false;
+    } finally {
+      this.exportBtn.disabled = false;
+    }
   }
 
   downloadSceneYaml(): void {
@@ -634,13 +663,16 @@ export class StudioEditor {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "scene.yaml";
+    link.download = this.sceneFilename || "scene.yaml";
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
-    this.exportHintEl.innerHTML =
-      "Run locally with Blender: <code>redolt render scene.yaml</code>";
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const hintTextEl =
+      this.exportHintEl.querySelector<HTMLElement>("#export-hint-text") ??
+      this.exportHintEl;
+    this.exportHintEl.classList.remove("has-warning");
+    hintTextEl.textContent = `Downloaded ${this.sceneFilename} · Run locally with Blender: redolt render ${this.sceneFilename}`;
     this.exportHintEl.hidden = false;
   }
 }

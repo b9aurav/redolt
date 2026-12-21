@@ -276,6 +276,11 @@ input:focus-visible {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
+.export-banner.has-warning {
+  border-color: var(--studio-warn);
+  color: var(--studio-warn);
+}
+
 .banner-close {
   border: 0;
   background: transparent;

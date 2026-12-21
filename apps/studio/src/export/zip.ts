@@ -25,6 +25,27 @@ export function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+export function sanitizeZipEntryPath(rawPath: string): string {
+  if (typeof rawPath !== "string" || !rawPath.trim() || rawPath.includes("\0")) {
+    throw new Error(`Invalid ZIP entry path '${String(rawPath)}'.`);
+  }
+  const normalizedSlashes = rawPath.trim().replace(/\\/g, "/");
+  if (normalizedSlashes.startsWith("/") || /^[A-Za-z]:/.test(normalizedSlashes)) {
+    throw new Error(`Unsafe absolute ZIP entry path '${rawPath}'.`);
+  }
+  const stripped = normalizedSlashes.replace(/^(?:\.\/)+/, "");
+  if (!stripped) {
+    throw new Error(`Empty ZIP entry path '${rawPath}'.`);
+  }
+  const segments = stripped.split("/");
+  for (const seg of segments) {
+    if (!seg || seg === "." || seg === "..") {
+      throw new Error(`Unsafe traversal in ZIP entry path '${rawPath}'.`);
+    }
+  }
+  return segments.join("/");
+}
+
 /**
  * Build a standard uncompressed (method 0) ZIP archive from UTF-8 text or binary entries.
  * Zero external dependencies so Redolt Studio keeps zero runtime third-party baggage.
@@ -35,7 +56,7 @@ export function buildZipBytes(entries: ZipEntryInput[]): Uint8Array {
   let offset = 0;
 
   for (const entry of entries) {
-    const cleanPath = entry.path.replace(/^\/+/, "");
+    const cleanPath = sanitizeZipEntryPath(entry.path);
     const nameBytes = UTF8_ENCODER.encode(cleanPath);
     const dataBytes =
       typeof entry.content === "string"

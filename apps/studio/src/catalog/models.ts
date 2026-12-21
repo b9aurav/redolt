@@ -84,15 +84,22 @@ function normalizeImportedModelPath(raw: string): string | null {
   return IMPORT_MODEL_PATTERN.test(cleaned) ? cleaned : null;
 }
 
-/** Extract imported relative `models/*.model.yaml` paths from scene YAML text. */
-export function parseSceneImports(yamlText: string): string[] {
-  const results: string[] = [];
+/** Extract all raw non-builtin `import:` string entries (preserving unvalidated paths). */
+export function parseRawImportRefs(yamlText: string): string[] {
+  const refs: string[] = [];
   const seen = new Set<string>();
-  const addPath = (candidate: string) => {
-    const norm = normalizeImportedModelPath(candidate);
-    if (norm && !seen.has(norm)) {
-      seen.add(norm);
-      results.push(norm);
+  const addRaw = (raw: string) => {
+    let cleaned = raw.trim();
+    if (
+      (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'"))
+    ) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+    if (!cleaned || cleaned.startsWith("builtin:")) return;
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned);
+      refs.push(cleaned);
     }
   };
 
@@ -114,7 +121,7 @@ export function parseSceneImports(yamlText: string): string[] {
       } else {
         const itemMatch = trimmed.match(/^-\s+([^#]+)/);
         if (itemMatch) {
-          addPath(itemMatch[1]);
+          addRaw(itemMatch[1]);
         }
         continue;
       }
@@ -132,13 +139,27 @@ export function parseSceneImports(yamlText: string): string[] {
     if (rhs.startsWith("[") && rhs.endsWith("]")) {
       const inner = rhs.slice(1, -1);
       for (const part of inner.split(",")) {
-        addPath(part);
+        addRaw(part);
       }
       continue;
     }
-    addPath(rhs);
+    addRaw(rhs);
   }
 
+  return refs;
+}
+
+/** Extract imported relative `models/*.model.yaml` paths from scene YAML text. */
+export function parseSceneImports(yamlText: string): string[] {
+  const results: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of parseRawImportRefs(yamlText)) {
+    const norm = normalizeImportedModelPath(candidate);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      results.push(norm);
+    }
+  }
   return results;
 }
 
