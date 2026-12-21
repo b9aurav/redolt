@@ -114,8 +114,27 @@ Redolt Grammar & Layout Card:
 - Fix W_OBJECT_OVERLAP by default; use scoped allow_overlap: [other_id] (or allow_overlap: true) only when a design intentionally embeds or interlocks geometry.
 3-phase workflow:
 1. Read once: call website_get_scene_yaml (and website_get_model_yaml only if editing or checking model params/geometry).
-2. Draft + validate: run website_check_scene (pass model_overrides as [{path, yaml}] when editing a model). Allow at most 2 targeted fix passes using returned hints and spatial_summary.
-3. Apply once: call website_update_model_yaml (if changed) and website_update_scene_yaml (if changed). Do not hand off to scene_validator during a normal edit.
+2. Draft + validate: run website_check_scene (pass model_overrides as [{path, yaml}] when editing or creating a model). Allow at most 2 targeted fix passes using returned hints and spatial_summary.
+3. Apply once: call website_update_model_yaml (works for both updating existing models and creating new models/<slug>.model.yaml files) and website_update_scene_yaml (if changed). Do not hand off to scene_validator during a normal edit.
+To create a new model + place it in the scene: draft the new .model.yaml (lowercase slug models/<slug>.model.yaml) + updated scene YAML (import: list + object with use: <slug>), validate BOTH together via website_check_scene with model_overrides, then call website_update_model_yaml followed by website_update_scene_yaml.
+Verified minimal .model.yaml skeleton:
+model: custom_part
+model_version: 1.0.0
+crease_deg: 28
+params:
+  radius: {type: number, default: 0.045, min: 0.01, max: 0.5}
+  height: {type: number, default: 0.035, min: 0.005, max: 0.5}
+  color:  {type: color, default: "#262B34"}
+anchors:
+  top_surface: [0.0, 0.0, "$height"]
+parts:
+  body:
+    op: cylinder
+    radius: $radius
+    height: $height
+    segments: 48
+    cap_bevel: {width: 0.003, segments: 2}
+    material: {color: $color, metallic: 0.25, roughness: 0.45}
 """,
             "tools": [
                 "website_get_scene_yaml",
