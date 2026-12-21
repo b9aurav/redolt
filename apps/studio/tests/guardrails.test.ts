@@ -16,7 +16,8 @@ import {
   type WorkerLike,
 } from "../src/transport/studio-transport";
 import { registerActions as registerBridgeActions } from "../src/bridge/bridge-actions";
-import type { WorkerRequest, WorkerResponse } from "../src/worker/protocol";
+import { mergeSpatialMetadata, type SceneMetadataSnapshot } from "../src/catalog/metadata";
+import type { SpatialSummary, WorkerRequest, WorkerResponse } from "../src/worker/protocol";
 
 class FakeWorker implements WorkerLike {
   onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
@@ -328,4 +329,89 @@ test("cross-origin bridge: exposes only check_scene, list_available_models, get_
       assert.ok(def.callerOrigins.includes("http://localhost:8082"));
     }
   }
+});
+
+test("transport: caches spatialSummary for get_scene_metadata and persists across storage", async () => {
+  const backing = new Map<string, string>();
+  const storage: CallerStorageLike = {
+    getItem: (k) => backing.get(k) ?? null,
+    setItem: (k, v) => {
+      backing.set(k, v);
+    },
+  };
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    callerStorage: storage,
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const sampleSummary: SpatialSummary = {
+    objects: [
+      {
+        id: "console_deck",
+        size_m: [0.19, 0.1955, 0.041],
+        min_m: [-0.095, -0.0977, 0.012],
+        max_m: [0.095, 0.0977, 0.053],
+        anchor: "studio_plinth.center",
+      },
+    ],
+    cameras: [
+      {
+        id: "hero_establish",
+        target: "studio_plinth",
+        in_frame: "full",
+        viewport_width_pct: 69.7,
+        viewport_height_pct: 57.0,
+        clipped_edges: [],
+      },
+    ],
+  };
+
+  const p = transport.check("video: {}", { caller: "local" });
+  const msg = workers[0].posted[1];
+  workers[0].emit({
+    id: msg.id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: true,
+    diagnostics: [],
+    spatialSummary: sampleSummary,
+  });
+  const res = await p;
+  assert.deepEqual(res.spatialSummary, sampleSummary);
+  assert.deepEqual(transport.getLastSpatialSummary(), sampleSummary);
+
+  const baseMeta: SceneMetadataSnapshot = {
+    scene_name: "audio_dial",
+    video: { fps: 60, width: 1280, height: 720, frame_start: 0, frame_end: 480 },
+    active_camera: "hero_establish",
+    camera_mode: "shot",
+    active_view_preset: "reset",
+    object_count: 1,
+    objects: [{ id: "console_deck", kind: "group", parent: null, location: [0, 0, 0] }],
+    cameras: ["hero_establish"],
+    lights: [],
+    bounds_m: null,
+  };
+  const enriched = mergeSpatialMetadata(baseMeta, transport.getLastSpatialSummary());
+  assert.deepEqual(enriched.objects, sampleSummary.objects);
+  assert.deepEqual(enriched.cameras, sampleSummary.cameras);
+
+  // Fresh transport instance backed by same callerStorage sees cached spatial summary
+  const transport2 = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    callerStorage: storage,
+  });
+  assert.deepEqual(transport2.getLastSpatialSummary(), sampleSummary);
+  transport.dispose();
+  transport2.dispose();
 });
