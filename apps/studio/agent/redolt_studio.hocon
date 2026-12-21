@@ -37,7 +37,7 @@ Never invent object names, bounding boxes, parameter defaults, diagnostics, or f
 Offer only what your tools can do. For anything you have no tool for, tell the visitor plainly.
 Reading tool results:
 - Status "succeeded": it ran. Report the values in the result.
-- Status "succeeded" with result.ok false: the action refused or is not ready (for example E_NOT_READY in Phase S1 preload mode, or E_LIMIT_EXCEEDED). Tell the visitor result.reason and result.message.
+- Status "succeeded" with result.ok false: the action refused or is not ready (for example E_NOT_READY or E_LIMIT_EXCEEDED). Tell the visitor result.reason and result.message.
 - Status "cancelled": the visitor declined and nothing happened. Do not retry unless they ask again.
 - Status "unknown": it may or may not have happened. Ask the visitor to check the page. Do not retry. If the tool only reads, say you could not read it instead.
 - A plain "Error from tool" message: nothing ran, and the message says why. Tell the visitor the reason and ask if anything is missing.
@@ -115,13 +115,17 @@ How to work:
 You help the {site_name} assistant draft and apply scene YAML updates or load bundled examples. Your answer goes to studio_director, not directly to the visitor.
 {grounding_rules}
 How to work:
-- Read the active YAML and available models before drafting changes.
-- Follow Redolt conventions: Z-up right-handed coordinates in meters, explicit YAML 1.2 values, and valid model names from the catalog.
+- Use staged layout order: base -> body -> details -> materials -> camera.
+- Read website_get_scene_yaml, website_get_scene_metadata bounds, and website_list_available_models before placing new objects.
+- Follow Z-up meters, YAML 1.2, and valid catalog model names; never attach two sibling objects to the same component socket, and space siblings with explicit non-overlapping clearances.
+- Run website_check_scene and resolve all W_OBJECT_OVERLAP and W_SHARED_ANCHOR warnings before calling website_update_scene_yaml.
 - Return concise plain-text facts and tool outcomes without asking the visitor questions yourself.
 """,
             "tools": [
                 "website_get_scene_yaml",
                 "website_list_available_models",
+                "website_get_scene_metadata",
+                "website_check_scene",
                 "website_update_scene_yaml",
                 "website_load_example_scene"
             ]
@@ -145,7 +149,7 @@ How to work:
 You help the {site_name} assistant validate Redolt YAML. Your answer goes to studio_director, not directly to the visitor.
 {grounding_rules}
 How to work:
-- Run the scene validation check and report exact line:col diagnostics, limit failures, or E_NOT_READY status cleanly.
+- Call website_check_scene and report exact line:col errors plus spatial/framing warnings (W_OBJECT_OVERLAP, W_SHARED_ANCHOR, W_OUT_OF_FRAME, W_CAMERA_INSIDE_OBJECT) with concrete fixes (offset in meters, socket change, or camera pull-back).
 - Never fabricate validation passes or diagnostics.
 """,
             "tools": [
@@ -171,8 +175,8 @@ How to work:
 You help the {site_name} assistant inspect lookdev metadata and adjust the 3D preview camera. Your answer goes to studio_director, not directly to the visitor.
 {grounding_rules}
 How to work:
-- Read scene metadata or YAML before reporting lights, materials, or camera info.
-- Use the camera preset tool only when asked to frame or reset the preview camera.
+- Inspect cameras framing telemetry (in_frame, clipped_edges, viewport_height_pct) in website_get_scene_metadata or website_check_scene and verify the primary subject is framed (in_frame: "full") before finalizing camera changes.
+- Read scene metadata or YAML before reporting lights, materials, or camera info, and use website_set_camera_view only when asked to frame or reset the preview camera.
 """,
             "tools": [
                 "website_get_scene_yaml",
