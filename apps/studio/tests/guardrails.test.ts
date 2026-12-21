@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -828,6 +830,12 @@ test("create new files: slug validation, custom file cap, template helpers, upse
   // 4. Verify starter templates compile cleanly with real Python engine_core
   const modelYaml = buildNewModelTemplate("custom_knob");
   const sceneYamlTemplate = buildNewSceneTemplate("custom_scene");
+  const pkgRoots = ["engine_ir", "engine_geometry", "engine_core"]
+    .map((pkg) => {
+      const fromStudio = path.resolve(process.cwd(), `../../packages/${pkg}/src`);
+      const fromRoot = path.resolve(process.cwd(), `packages/${pkg}/src`);
+      return fs.existsSync(fromStudio) ? fromStudio : fromRoot;
+    });
   const pyCompileCheck = execFileSync(
     "python",
     [
@@ -835,10 +843,11 @@ test("create new files: slug validation, custom file cap, template helpers, upse
       [
         "import json, sys, tempfile",
         "from pathlib import Path",
+        "payload = json.loads(sys.stdin.read())",
+        "sys.path[:0] = payload['pkg_roots']",
         "from engine_core.parse import parse_config_text",
         "from engine_core.compile import compile_parsed",
         "from engine_core.spatial_checks import analyze_compiled_scene",
-        "payload = json.loads(sys.stdin.read())",
         "with tempfile.TemporaryDirectory() as td:",
         "    root = Path(td)",
         "    (root / 'models').mkdir()",
@@ -854,7 +863,7 @@ test("create new files: slug validation, custom file cap, template helpers, upse
       ].join("\n"),
     ],
     {
-      input: JSON.stringify({ model: modelYaml, scene: sceneYamlTemplate }),
+      input: JSON.stringify({ model: modelYaml, scene: sceneYamlTemplate, pkg_roots: pkgRoots }),
       encoding: "utf8",
     },
   );
