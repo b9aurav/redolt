@@ -1,5 +1,5 @@
 import { mergeSpatialMetadata } from "../catalog/metadata";
-import { loadBundledModelSource } from "../catalog/models";
+import { loadBundledModelSource, parseModelParams } from "../catalog/models";
 import { StudioTransport } from "../transport/studio-transport";
 import type { StudioEditor } from "../ui/editor";
 import type { CameraViewPreset, StudioViewport } from "../ui/viewport";
@@ -167,6 +167,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       return {
         ok: true,
         path: normPath,
+        params: parseModelParams(yaml),
         dirty: ctx.editor.isModelDirty(normPath),
         line_count: lines,
         byte_length: encoder.encode(yaml).length,

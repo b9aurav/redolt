@@ -1,6 +1,10 @@
 import type { SceneIR } from "@engine-three/types";
 import { buildSceneMetadataSnapshot } from "../catalog/metadata";
-import { loadBundledModelSource, loadFallbackModelCatalog } from "../catalog/models";
+import {
+  loadBundledModelSource,
+  loadFallbackModelCatalog,
+  parseModelParams,
+} from "../catalog/models";
 import {
   StudioTransport,
   type CallerStorageLike,
@@ -286,6 +290,7 @@ export function registerActions(registry: ActionRegistryFacade): void {
       return {
         ok: true,
         path: pathCheck.normalized,
+        params: parseModelParams(yaml),
         yaml,
       };
     },
