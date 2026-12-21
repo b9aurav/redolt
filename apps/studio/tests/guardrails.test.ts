@@ -36,6 +36,12 @@ import {
 import { registerActions as registerBridgeActions } from "../src/bridge/bridge-actions";
 import { mergeSpatialMetadata, type SceneMetadataSnapshot } from "../src/catalog/metadata";
 import type { SpatialSummary, WorkerRequest, WorkerResponse } from "../src/worker/protocol";
+import {
+  applyYamlTabIndentation,
+  highlightYaml,
+  highlightYamlLine,
+  highlightYamlLines,
+} from "../src/yaml-highlight";
 
 class FakeWorker implements WorkerLike {
   onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
@@ -1004,4 +1010,88 @@ test("create new files: slug validation, custom file cap, template helpers, upse
   assert.ok(bundle.entries.some((e) => e.path === "models/custom_knob.model.yaml"));
 
   transport.dispose();
+});
+
+test("yaml-highlight: escapes HTML, preserves quoted hex colors, tokenizes YAML constructs, and matches trailing lines", () => {
+  // 1. XSS escaping
+  const xss = highlightYamlLine('title: "<script>alert(\'a&b\')</script>"');
+  assert.equal(xss.includes("<script>"), false);
+  assert.ok(xss.includes("&lt;script&gt;"));
+  assert.ok(xss.includes("&amp;"));
+
+  // 2. Quoted '#' is string, not comment; unquoted '#' after space is comment
+  const hexLine = highlightYamlLine('dial_color: "#FF551A" # brand accent');
+  assert.ok(hexLine.includes('<span class="tok-key">dial_color</span>'));
+  assert.ok(hexLine.includes('<span class="tok-string">"#FF551A"</span>'));
+  assert.ok(hexLine.includes('<span class="tok-comment"># brand accent</span>'));
+
+  const singleHex = highlightYamlLine("floor_color: '#0E1118'");
+  assert.ok(singleHex.includes('<span class="tok-string">\'#0E1118\'</span>'));
+  assert.equal(singleHex.includes("tok-comment"), false);
+
+  // 3. Numbers, durations, booleans, null, anchors, flow mappings, and list dashes
+  const flow = highlightYamlLine("video: {length: 8s, ratio: 1.5e-3, fast: true, empty: null, alt: ~}");
+  assert.ok(flow.includes('<span class="tok-key">length</span>'));
+  assert.ok(flow.includes('<span class="tok-number">8s</span>'));
+  assert.ok(flow.includes('<span class="tok-number">1.5e-3</span>'));
+  assert.ok(flow.includes('<span class="tok-bool">true</span>'));
+  assert.ok(flow.includes('<span class="tok-null">null</span>'));
+  assert.ok(flow.includes('<span class="tok-null">~</span>'));
+
+  const listAnchor = highlightYamlLine("  - my-item: *base_anchor &self");
+  assert.ok(listAnchor.includes('<span class="tok-punct">-</span>'));
+  assert.ok(listAnchor.includes('<span class="tok-key">my-item</span>'));
+  assert.ok(listAnchor.includes('<span class="tok-anchor">*base_anchor</span>'));
+  assert.ok(listAnchor.includes('<span class="tok-anchor">&amp;self</span>'));
+
+  // 4. Trailing newline & line count parity
+  const multi = "a: 1\nb: 2\n";
+  const lines = highlightYamlLines(multi);
+  assert.equal(lines.length, multi.split("\n").length);
+  assert.equal(highlightYaml(multi).endsWith("\n "), true);
+
+  // 5. Large-input guard falls back cleanly without throwing
+  const huge = Array.from({ length: 2600 }, (_, i) => `k_${i}: <tag> & ${i}`).join("\n");
+  const hugeLines = highlightYamlLines(huge);
+  assert.equal(hugeLines.length, 2600);
+  assert.ok(hugeLines[0].includes("&lt;tag&gt; &amp; 0"));
+  assert.equal(hugeLines[0].includes("tok-key"), false);
+});
+
+test("yaml-highlight: 2-space Tab and Shift+Tab indentation preserves cursor and selections", () => {
+  // 1. Collapsed cursor Tab inserts 2 spaces
+  assert.deepEqual(applyYamlTabIndentation("objects:\nknob: 1", 9, 9, false), {
+    value: "objects:\n  knob: 1",
+    selectionStart: 11,
+    selectionEnd: 11,
+  });
+
+  // 2. Collapsed cursor Shift+Tab outdents up to 2 spaces and clamps at line start
+  assert.deepEqual(applyYamlTabIndentation("objects:\n  knob: 1", 12, 12, true), {
+    value: "objects:\nknob: 1",
+    selectionStart: 10,
+    selectionEnd: 10,
+  });
+  assert.deepEqual(applyYamlTabIndentation("objects:\n knob: 1", 10, 10, true), {
+    value: "objects:\nknob: 1",
+    selectionStart: 9,
+    selectionEnd: 9,
+  });
+  assert.deepEqual(applyYamlTabIndentation("objects:\nknob: 1", 9, 9, true), {
+    value: "objects:\nknob: 1",
+    selectionStart: 9,
+    selectionEnd: 9,
+  });
+
+  // 3. Multi-line block indent with Tab then outdent with Shift+Tab
+  const block = "a: 1\nb: 2\nc: 3\n";
+  const indented = applyYamlTabIndentation(block, 0, 10, false);
+  assert.equal(indented.value, "  a: 1\n  b: 2\nc: 3\n");
+  assert.equal(indented.selectionStart, 0);
+  assert.equal(indented.selectionEnd, 14);
+
+  const outdented = applyYamlTabIndentation(indented.value, indented.selectionStart, indented.selectionEnd, true);
+  assert.equal(outdented.value, block);
+  assert.equal(outdented.selectionStart, 0);
+  assert.equal(outdented.selectionEnd, 10);
 });
