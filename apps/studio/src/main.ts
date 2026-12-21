@@ -11,8 +11,6 @@ import {
 } from "./bridge/update-window";
 import { loadBundledModelSource, loadFallbackModelCatalog } from "./catalog/models";
 import { StudioTransport } from "./transport/studio-transport";
-import { AgentReplayPanel } from "./ui/agent-panel";
-import { BenchPanel } from "./ui/bench-panel";
 import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
 import {
@@ -233,7 +231,6 @@ async function bootAssistant(
   siteBase: string,
   options?: { hasModelPath?: (relPath: string) => boolean },
 ): Promise<void> {
-  const statusEl = document.querySelector<HTMLElement>("#assistant-status");
   try {
     const runtimeIndexUrl = new URL("runtime/index.js", siteBase).href;
     const runtimeMod = (await import(/* @vite-ignore */ runtimeIndexUrl)) as {
@@ -277,15 +274,6 @@ async function bootAssistant(
     };
 
     const needsKey = needsByokKey(engine);
-    if (statusEl) {
-      if (needsKey) {
-        statusEl.textContent = "Add your API key in ⚙ AI model settings, or open Replays ▾.";
-        statusEl.classList.remove("is-connected");
-      } else {
-        statusEl.textContent = "Assistant connected.";
-        statusEl.classList.add("is-connected");
-      }
-    }
     if (!needsKey) {
       const first = document.querySelector("#ns-msgs .ns-msg.bot");
       if (first) {
@@ -293,10 +281,6 @@ async function bootAssistant(
       }
     }
   } catch (error) {
-    if (statusEl) {
-      statusEl.textContent =
-        "The assistant could not load. You can still use the editor, Pyodide compiler, and viewport directly.";
-    }
     console.error("Assistant startup failed", error);
   }
 }
@@ -614,7 +598,6 @@ async function main(): Promise<void> {
     setNewPopoverOpen(Boolean(newFilePopover?.hidden));
   });
   newSceneBtn?.addEventListener("click", () => {
-    if (replaysPopover) replaysPopover.open = false;
     setNewPopoverOpen(true, { kind: "scene", prefillSlug: suggestSceneSlug() });
   });
   newKindModelBtn?.addEventListener("click", () => {
@@ -654,30 +637,11 @@ async function main(): Promise<void> {
     }
   });
 
-  // Mount Scripted Replay (real validator) & Benchmark Evidence drawer
-  const replayMount = document.getElementById("replay-mount");
-  if (replayMount) {
-    new AgentReplayPanel({
-      container: replayMount,
-      activity,
-      depsFactory: ({ onLog, onStatus }) => ({
-        transport,
-        editor,
-        actionsByName,
-        confirmIrreversible: confirmStudioAction,
-        onLog,
-        onStatus,
-      }),
-    });
-  }
-
   // Subscribe UI surfaces to centralized ActivityTracker
   const topbarProgressEl = document.getElementById("topbar-progress");
   const viewportActivityBadgeEl = document.getElementById("viewport-activity-badge");
   const viewportActivityLabelEl = document.getElementById("viewport-activity-label");
   const viewportVeilEl = document.getElementById("viewport-veil");
-  const replaysSpinnerEl = document.getElementById("replays-spinner");
-  const replaysSummaryLabelEl = document.getElementById("replays-summary-label");
   const checkBtnEl = document.getElementById("check-btn") as HTMLButtonElement | null;
   const compileBtnEl = document.getElementById("compile-btn") as HTMLButtonElement | null;
   const resetFileBtnEl = document.getElementById("reset-file-btn") as HTMLButtonElement | null;
@@ -718,24 +682,11 @@ async function main(): Promise<void> {
     setBtnBusy(resetFileBtnEl, isCompileBusy, snap.showBarSpinner, false);
     setBtnBusy(deleteFileBtnEl, isCompileBusy, snap.showBarSpinner, false);
 
-    // Scripted Replay trigger indicator even when popover is closed
-    const replayTask = snap.activeTasks.find((t) => t.kind === "replay");
-    if (replaysSpinnerEl && replaysSummaryLabelEl) {
-      if (replayTask && snap.showBarSpinner) {
-        replaysSpinnerEl.hidden = false;
-        replaysSummaryLabelEl.textContent = replayTask.label;
-      } else {
-        replaysSpinnerEl.hidden = true;
-        replaysSummaryLabelEl.textContent = "Replays ▾";
-      }
-    }
-
     // Non-blocking 3D viewport activity badge & gentle veil (>250ms compiles/loads)
     const vpTask = snap.activeTasks.find(
       (t) =>
         t.kind === "compile" ||
         t.kind === "load-scene" ||
-        t.kind === "replay" ||
         t.kind === "pyodide-boot",
     );
     if (viewportActivityBadgeEl && viewportActivityLabelEl) {
@@ -750,15 +701,7 @@ async function main(): Promise<void> {
     viewportVeilEl?.classList.toggle("is-active", snap.showViewportDim);
   });
 
-  const benchMount = document.getElementById("bench-mount");
-  if (benchMount) {
-    new BenchPanel({
-      container: benchMount,
-      baseUrl: siteBase,
-    });
-  }
-
-  // Wire Swiss-grid chrome controls (badge collapse, toast dismiss, Replays popover, Benchmarks drawer, splitter)
+  // Wire Swiss-grid chrome controls (badge collapse, toast dismiss, splitter)
   const vpStatusBtn = document.getElementById("viewport-status");
   vpStatusBtn?.addEventListener("click", () => {
     vpStatusBtn.classList.toggle("is-compact");
@@ -767,22 +710,6 @@ async function main(): Promise<void> {
   document.getElementById("export-hint-close")?.addEventListener("click", () => {
     document.getElementById("export-hint")?.setAttribute("hidden", "");
   });
-
-  const replaysPopover = document.getElementById("replays-popover") as HTMLDetailsElement | null;
-  const benchToggle = document.getElementById("benchmarks-toggle") as HTMLButtonElement | null;
-  const benchDrawer = document.getElementById("benchmarks-drawer") as HTMLElement | null;
-  const benchCloseBtn = document.getElementById("bench-close-btn") as HTMLButtonElement | null;
-
-  const setBenchOpen = (open: boolean) => {
-    if (!benchDrawer || !benchToggle) return;
-    benchDrawer.hidden = !open;
-    benchToggle.setAttribute("aria-expanded", open ? "true" : "false");
-  };
-  benchToggle?.addEventListener("click", () => {
-    if (replaysPopover) replaysPopover.open = false;
-    setBenchOpen(Boolean(benchDrawer?.hidden));
-  });
-  benchCloseBtn?.addEventListener("click", () => setBenchOpen(false));
 
   const workspaceEl = document.getElementById("workspace");
   const splitterEl = document.getElementById("workspace-splitter");
@@ -874,8 +801,6 @@ async function main(): Promise<void> {
   });
 
   topbarModelBtn?.addEventListener("click", () => {
-    if (replaysPopover) replaysPopover.open = false;
-    setBenchOpen(false);
     if (isDevOpen()) getDevToggle()?.click();
     settingsSummary?.click();
   });
@@ -891,9 +816,6 @@ async function main(): Promise<void> {
       !newSceneBtn?.contains(target)
     ) {
       setNewPopoverOpen(false);
-    }
-    if (replaysPopover?.open && !replaysPopover.contains(target)) {
-      replaysPopover.open = false;
     }
     if (
       settingsDisclosure?.open &&
@@ -920,14 +842,6 @@ async function main(): Promise<void> {
     if (document.querySelector("dialog.assistant-review[open]")) return;
     if (newFilePopover && !newFilePopover.hidden) {
       setNewPopoverOpen(false);
-      return;
-    }
-    if (replaysPopover?.open) {
-      replaysPopover.open = false;
-      return;
-    }
-    if (benchDrawer && !benchDrawer.hidden) {
-      setBenchOpen(false);
       return;
     }
     if (isDevOpen()) {

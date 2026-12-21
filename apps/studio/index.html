@@ -40,25 +40,9 @@
           <option value="pedestal">pedestal</option>
         </select>
         <button type="button" id="load-example-btn" class="btn-ghost btn-trackable">Load</button>
-        <button type="button" id="new-scene-btn" class="btn-ghost" title="Start a new scene from scratch">New Scene</button>
+        <button type="button" id="new-scene-btn" class="btn-ghost" title="Start a new scene from scratch">New
+          Scene</button>
       </div>
-
-      <span class="topbar-sep" aria-hidden="true"></span>
-
-      <details id="replays-popover" class="topbar-popover">
-        <summary id="replays-summary" class="btn-ghost">
-          <span id="replays-spinner" class="redolt-spinner is-inline" hidden aria-hidden="true"></span>
-          <span id="replays-summary-label">Replays ▾</span>
-        </summary>
-        <div class="popover-surface" role="region" aria-label="Scripted replays">
-          <div id="replay-mount"></div>
-        </div>
-      </details>
-
-      <button type="button" id="benchmarks-toggle" class="btn-ghost" aria-expanded="false"
-        aria-controls="benchmarks-drawer">
-        Benchmarks
-      </button>
 
       <span class="topbar-sep" aria-hidden="true"></span>
 
@@ -145,7 +129,8 @@
           <div class="editor-actions">
             <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm btn-trackable" hidden
               disabled>Delete</button>
-            <button type="button" id="reset-file-btn" class="btn-ghost btn-sm btn-trackable" hidden disabled>Reset file</button>
+            <button type="button" id="reset-file-btn" class="btn-ghost btn-sm btn-trackable" hidden disabled>Reset
+              file</button>
             <button type="button" id="check-btn" class="btn-ghost btn-sm btn-trackable" disabled>Check</button>
             <button type="button" id="compile-btn" class="btn-accent btn-sm btn-trackable" disabled>Compile</button>
           </div>
@@ -179,9 +164,6 @@
       title="Drag to resize workspace"></div>
 
     <aside id="assistant" class="assistant" aria-label="Studio assistant">
-      <p id="assistant-status" class="assistant-status-bar" role="status">
-        Connecting assistant…
-      </p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <details id="studio-settings-disclosure" class="studio-settings-disclosure">
@@ -196,14 +178,6 @@
       <button type="button" id="studio-dev-close" class="dev-flyout-close" hidden>Close ×</button>
     </aside>
   </main>
-
-  <aside id="benchmarks-drawer" class="bench-slideover" hidden aria-label="Benchmark Evidence">
-    <div class="drawer-header">
-      <span class="drawer-title">Benchmark Evidence (model_agent_bench)</span>
-      <button type="button" id="bench-close-btn" class="btn-ghost btn-sm" aria-label="Close benchmarks">Close</button>
-    </div>
-    <div id="bench-mount" class="drawer-body"></div>
-  </aside>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

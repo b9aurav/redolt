@@ -4,8 +4,7 @@ export type ActivityKind =
   | "load-model"
   | "check"
   | "compile"
-  | "export"
-  | "replay";
+  | "export";
 
 export interface ActivityTask {
   id: number;
@@ -39,7 +38,6 @@ const PRIORITY_ORDER: ActivityKind[] = [
   "compile",
   "check",
   "load-model",
-  "replay",
   "pyodide-boot",
 ];
 
@@ -59,7 +57,6 @@ function emptyKindCounts(): Record<ActivityKind, number> {
     check: 0,
     compile: 0,
     export: 0,
-    replay: 0,
   };
 }
 

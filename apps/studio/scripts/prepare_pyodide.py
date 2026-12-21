@@ -195,60 +195,6 @@ def sync_preload_models_and_examples() -> tuple[list[str], list[str], list[str]]
     return mounted_models, mounted_examples, mounted_assets
 
 
-def generate_bench_snapshot() -> None:
-    """Writes verified model_agent_bench prompts + deterministic reference summary to preload/bench.json."""
-    prompts_path = REPO_ROOT / "benchmarks" / "model_agent_bench" / "prompts.json"
-    if not prompts_path.is_file():
-        return
-
-    bench_dir = REPO_ROOT / "benchmarks" / "model_agent_bench"
-    if str(bench_dir) not in sys.path:
-        sys.path.insert(0, str(bench_dir))
-    for pkg in ("engine_ir", "engine_geometry", "engine_core"):
-        pkg_src = str(REPO_ROOT / "packages" / pkg / "src")
-        if pkg_src not in sys.path:
-            sys.path.insert(0, pkg_src)
-
-    from harness import evaluate_model_text, summarize_runs
-
-    prompts = json.loads(prompts_path.read_text(encoding="utf-8"))
-    builtin_dir = REPO_ROOT / "packages" / "engine_core" / "src" / "engine_core" / "builtin_models"
-    examples_dir = REPO_ROOT / "examples"
-    fixtures_dir = REPO_ROOT / "tests" / "fixtures"
-
-    ref_sources = {
-        "bottle_revolve": builtin_dir / "bottle.model.yaml",
-        "device_enclosure": builtin_dir / "device_body.model.yaml",
-        "spur_gear": builtin_dir / "gear.model.yaml",
-        "phone_v2": examples_dir / "models" / "iphone_v2.model.yaml",
-        "stylized_robot": examples_dir / "models" / "robot.model.yaml",
-        "owl_figurine": fixtures_dir / "models" / "owl.model.yaml",
-        "potted_plant": examples_dir / "models" / "potted_plant.model.yaml",
-    }
-
-    results = []
-    for prompt in prompts:
-        pid = str(prompt["id"])
-        src_path = ref_sources.get(pid)
-        if src_path and src_path.is_file():
-            results.append(evaluate_model_text(pid, src_path.read_text(encoding="utf-8")))
-
-    summary = summarize_runs(results, model_name="h6-reference")
-    payload = {
-        "source": "benchmarks/model_agent_bench/prompts.json & harness.py",
-        "prompt_count": len(prompts),
-        "prompts": prompts,
-        "reference_run": summary,
-        "comparative_runs_available": False,
-        "note": (
-            "Verified deterministic Stage 1 + manifold geometry check over the 7 benchmark tasks "
-            "using reference .model.yaml sources. No external LLM vs. no-feedback comparison runs "
-            "are archived in benchmarks/model_agent_bench/."
-        ),
-    }
-    (PRELOAD_DIR / "bench.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
-
 def dir_size_mb(path: Path) -> float:
     if not path.exists():
         return 0.0
@@ -269,7 +215,6 @@ def main(argv: list[str] | None = None) -> int:
     pyodide_pkgs = download_pyodide_pydantic_tree()
     wheel_names = build_wheels()
     mounted_models, mounted_examples, mounted_assets = sync_preload_models_and_examples()
-    generate_bench_snapshot()
 
     manifest = {
         "pyodideVersion": PYODIDE_VERSION,
