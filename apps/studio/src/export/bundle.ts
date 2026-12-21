@@ -6,6 +6,7 @@ export interface SceneBundleFile {
   path: string;
   content: string;
   dirty: boolean;
+  custom?: boolean;
 }
 
 export interface CollectedSceneBundle {
@@ -35,6 +36,7 @@ export async function collectSceneBundle(options: {
   sceneYaml: string;
   modelBuffers?: Record<string, string>;
   dirtyModelPaths?: Iterable<string>;
+  customModelPaths?: Iterable<string>;
   resolveModelSource?: (relPath: string) => Promise<string | null>;
 }): Promise<CollectedSceneBundle> {
   const sceneId = safeSceneId(options.sceneFilename);
@@ -43,6 +45,7 @@ export async function collectSceneBundle(options: {
 
   const modelBuffers = options.modelBuffers ?? {};
   const dirtySet = new Set<string>(options.dirtyModelPaths ?? []);
+  const customSet = new Set<string>(options.customModelPaths ?? []);
 
   const resolvedModels: SceneBundleFile[] = [];
   const missingPaths: string[] = [];
@@ -82,6 +85,7 @@ export async function collectSceneBundle(options: {
       path: normPath,
       content,
       dirty: dirtySet.has(normPath),
+      custom: customSet.has(normPath),
     });
 
     for (const nestedRef of parseRawImportRefs(content)) {
@@ -89,10 +93,28 @@ export async function collectSceneBundle(options: {
     }
   }
 
+  const unimportedCustomModels: SceneBundleFile[] = [];
+  for (const customPath of customSet) {
+    const check = validateModelOverridePath(customPath);
+    if (!check.ok || visited.has(check.normalized)) continue;
+    if (!Object.hasOwn(modelBuffers, check.normalized)) continue;
+    unimportedCustomModels.push({
+      path: check.normalized,
+      content: modelBuffers[check.normalized],
+      dirty: true,
+      custom: true,
+    });
+  }
+
+  const allExportedModels = [...resolvedModels, ...unimportedCustomModels];
+
   const fileListLines = [
-    `- ${sceneEntryName} (scene entrypoint${dirtySet.size > 0 ? ", uses local model overrides" : ""})`,
+    `- ${sceneEntryName} (scene entrypoint${dirtySet.size > 0 || unimportedCustomModels.length > 0 ? ", uses local model overrides" : ""})`,
     ...resolvedModels.map(
-      (m) => `- ${m.path} (${m.dirty ? "edited locally" : "bundled"})`,
+      (m) => `- ${m.path} (${m.custom ? "created locally" : m.dirty ? "edited locally" : "bundled"})`,
+    ),
+    ...unimportedCustomModels.map(
+      (m) => `- ${m.path} (created locally, not imported by scene)`,
     ),
   ];
   if (missingPaths.length > 0) {
@@ -119,7 +141,7 @@ export async function collectSceneBundle(options: {
 
   const entries: ZipEntryInput[] = [
     { path: sceneEntryName, content: options.sceneYaml },
-    ...resolvedModels.map((m) => ({ path: m.path, content: m.content })),
+    ...allExportedModels.map((m) => ({ path: m.path, content: m.content })),
     { path: "README.txt", content: readmeText },
   ];
 
@@ -130,7 +152,7 @@ export async function collectSceneBundle(options: {
     entries,
     files: [
       { path: sceneEntryName, content: options.sceneYaml, dirty: true },
-      ...resolvedModels,
+      ...allExportedModels,
       { path: "README.txt", content: readmeText, dirty: false },
     ],
     missingPaths,

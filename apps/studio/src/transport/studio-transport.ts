@@ -682,10 +682,12 @@ export class StudioTransport {
     return result;
   }
 
-  async listModels(): Promise<ModelInfo[]> {
+  async listModels(modelOverrides?: Record<string, string>): Promise<ModelInfo[]> {
     if (this.state !== "READY" || !this.worker) {
       return this.models;
     }
+    const cleanOverrides =
+      modelOverrides && Object.keys(modelOverrides).length > 0 ? modelOverrides : undefined;
     const id = `mdl_${this.nextId++}`;
     return new Promise<ModelInfo[]>((resolve) => {
       const timer = setTimeout(() => {
@@ -703,6 +705,7 @@ export class StudioTransport {
       this.worker!.postMessage({
         id,
         type: "LIST_MODELS",
+        modelOverrides: cleanOverrides,
       });
     });
   }

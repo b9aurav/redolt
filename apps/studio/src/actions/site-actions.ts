@@ -325,7 +325,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const listAvailableModels: ActionDefinition = {
     name: "list_available_models",
     description:
-      "List all bundled parametric .model.yaml files and built-in models available in Redolt Studio along with their configurable parameter names.",
+      "List all bundled, custom in-session, and built-in parametric .model.yaml models available in Redolt Studio along with their configurable parameter names.",
     effect: "read",
     inputSchema: {
       type: "object",
@@ -333,13 +333,24 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       additionalProperties: false,
     },
     execute: async () => {
-      const models =
+      const overrides = ctx.editor.getModelOverrides();
+      const customModels = ctx.editor.getCustomModels?.() ?? [];
+      const baseModels =
         ctx.transport.getState() === "READY"
-          ? await ctx.transport.listModels()
+          ? await ctx.transport.listModels(overrides)
           : ctx.fallbackModels;
+      const merged = new Map<string, ModelCatalogEntry>();
+      for (const m of baseModels.length > 0 ? baseModels : ctx.fallbackModels) {
+        merged.set(m.path, m);
+      }
+      for (const cm of customModels) {
+        if (!merged.has(cm.path)) {
+          merged.set(cm.path, cm);
+        }
+      }
       return {
         ok: true,
-        models: models.length > 0 ? models : ctx.fallbackModels,
+        models: Array.from(merged.values()),
       };
     },
   };
@@ -514,7 +525,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const updateModelYaml: ActionDefinition = {
     name: "update_model_yaml",
     description:
-      "Validate, compile, and update an imported .model.yaml tab in Redolt Studio after visitor confirmation. Enforces models/*.model.yaml allowlist and combined 64 KB / 1,500-line limits.",
+      "Validate, compile, and create or update a models/<slug>.model.yaml file in Redolt Studio after visitor confirmation (upsert). Enforces lowercase models/<slug>.model.yaml allowlist and combined 64 KB / 1,500-line limits.",
     effect: "irreversible",
     availability: "local-only",
     inputSchema: {
@@ -526,19 +537,19 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           type: "string",
           minLength: 1,
           maxLength: 160,
-          description: "Relative model path under models/, e.g. 'models/audio_console.model.yaml'.",
+          description: "Relative model path under models/, e.g. 'models/custom_knob.model.yaml'.",
         },
         yaml: {
           type: "string",
           minLength: 1,
           maxLength: 65536,
-          description: "Full replacement .model.yaml content.",
+          description: "Full .model.yaml content to create or replace.",
         },
         summary: {
           type: "string",
           minLength: 1,
           maxLength: 200,
-          description: "Short plain-language summary of what changed.",
+          description: "Short plain-language summary of what changed or was created.",
         },
       },
     },
@@ -571,6 +582,11 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         };
       }
 
+      const baseline = await loadBundledModelSource(ctx.baseUrl, normPath);
+      const existedBefore =
+        (ctx.editor.hasModel?.(normPath) ?? Boolean(ctx.editor.getModelYaml(normPath))) ||
+        baseline !== null;
+
       if (callCtx?.confirmMutation) {
         const confirmed = await callCtx.confirmMutation("update_model_yaml", {
           ...args,
@@ -580,6 +596,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           return {
             ok: false,
             applied: false,
+            created: false,
             path: normPath,
             reason: "user_declined",
             message: "Visitor declined update_model_yaml confirmation.",
@@ -587,7 +604,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         }
       }
 
-      const baseline = await loadBundledModelSource(ctx.baseUrl, normPath);
       const caller = callCtx?.callerOrigin || "local";
       const compiled = await ctx.transport.compile(sceneYaml, {
         fileLabel: ctx.editor.getFilename(),
@@ -601,6 +617,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         return {
           ok: false,
           applied: false,
+          created: false,
           path: normPath,
           reason: compiled.reason ?? "E_SCHEMA",
           retry_after_ms: compiled.retry_after_ms,
@@ -626,6 +643,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       return {
         ok: true,
         applied: true,
+        created: !existedBefore,
         path: normPath,
         version,
         line_count: nextModelYaml === "" ? 0 : nextModelYaml.split(/\r?\n/).length,

@@ -36,7 +36,7 @@ export interface SpatialSummary {
 export interface ModelInfo {
   name: string;
   path: string;
-  source: "bundled" | "builtin";
+  source: "bundled" | "builtin" | "custom";
   params: string[];
 }
 
@@ -64,6 +64,7 @@ export type WorkerRequest =
   | {
       id: string;
       type: "LIST_MODELS";
+      modelOverrides?: Record<string, string>;
     };
 
 export interface InitResponse {

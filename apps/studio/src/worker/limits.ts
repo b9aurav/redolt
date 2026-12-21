@@ -9,6 +9,51 @@ export const MAX_NESTING_DEPTH = 32;
 export const MAX_OBJECTS = 2000;
 export const MAX_PARTS_PER_OBJECT = 64;
 export const MAX_ACTIONS = 200;
+export const MAX_CUSTOM_MODEL_FILES = 10;
+
+const MODEL_SLUG_PATH_RE = /^models\/[a-z][a-z0-9_-]{1,40}\.model\.yaml$/;
+const SCENE_SLUG_FILENAME_RE = /^[a-z][a-z0-9_-]{1,40}\.yaml$/;
+
+const BUNDLED_MODEL_PATHS = new Set<string>([
+  "models/audio_console.model.yaml",
+  "models/audio_dial.model.yaml",
+  "models/iphone_v2.model.yaml",
+  "models/lowpoly_owl.model.yaml",
+  "models/potted_plant.model.yaml",
+  "models/robot.model.yaml",
+  "models/studio_plinth.model.yaml",
+]);
+
+export function isBundledModelPath(relPath: string): boolean {
+  return BUNDLED_MODEL_PATHS.has(relPath);
+}
+
+export function validateSceneFilename(
+  filename: string,
+): { ok: true; normalized: string } | { ok: false; detail: string } {
+  if (typeof filename !== "string" || !filename.trim()) {
+    return { ok: false, detail: "Scene filename must be a non-empty string." };
+  }
+  if (
+    filename.includes("\\") ||
+    filename.startsWith("/") ||
+    filename.includes("://") ||
+    filename.includes("\0")
+  ) {
+    return { ok: false, detail: `Invalid scene filename '${filename}': disallowed separator or scheme.` };
+  }
+  const normalized = filename.trim().replace(/^\.\//, "");
+  if (normalized.includes("..") || normalized.includes("/")) {
+    return { ok: false, detail: `Invalid scene filename '${filename}': subdirectories and path traversal are forbidden.` };
+  }
+  if (!SCENE_SLUG_FILENAME_RE.test(normalized)) {
+    return {
+      ok: false,
+      detail: `Scene filename '${filename}' must match '<slug>.yaml' using lowercase letters, digits, '-' or '_' (2-41 chars, starting with a-z).`,
+    };
+  }
+  return { ok: true, normalized };
+}
 
 export interface LimitCheckResult {
   ok: boolean;
@@ -235,10 +280,10 @@ export function validateModelOverridePath(relPath: string): { ok: true; normaliz
   if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
     return { ok: false, detail: `Invalid model override path '${relPath}': path traversal is forbidden.` };
   }
-  if (!/^models\/[A-Za-z0-9._-]+\.model\.yaml$/.test(normalized)) {
+  if (!MODEL_SLUG_PATH_RE.test(normalized)) {
     return {
       ok: false,
-      detail: `Model override path '${relPath}' must match 'models/<name>.model.yaml'.`,
+      detail: `Model override path '${relPath}' must match 'models/<slug>.model.yaml' using lowercase letters, digits, '-' or '_' (2-41 chars, starting with a-z).`,
     };
   }
   return { ok: true, normalized };
@@ -275,10 +320,20 @@ export function validateScenePayloadLimits(
     actionCount: maxActions,
   });
 
+  let customCount = 0;
+
   for (const [rawPath, content] of Object.entries(modelOverrides)) {
     const pathCheck = validateModelOverridePath(rawPath);
     if (!pathCheck.ok) {
       return fail(pathCheck.detail);
+    }
+    if (!BUNDLED_MODEL_PATHS.has(pathCheck.normalized)) {
+      customCount += 1;
+      if (customCount > MAX_CUSTOM_MODEL_FILES) {
+        return fail(
+          `Custom model count (${customCount}) exceeds maximum ${MAX_CUSTOM_MODEL_FILES} custom model files per session.`,
+        );
+      }
     }
     if (typeof content !== "string") {
       return fail(`Model override '${pathCheck.normalized}' must be a string.`);

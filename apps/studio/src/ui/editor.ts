@@ -1,7 +1,19 @@
-import { parseSceneImports } from "../catalog/models";
+import { parseModelParams, parseSceneImports } from "../catalog/models";
+import {
+  appendImportToSceneYaml,
+  buildNewModelTemplate,
+  buildNewSceneTemplate,
+  removeImportFromSceneYaml,
+} from "../catalog/templates";
 import { buildSceneZipBlob } from "../export/bundle";
 import type { CompilerState } from "../transport/studio-transport";
-import type { Diagnostic } from "../worker/protocol";
+import {
+  isBundledModelPath,
+  MAX_CUSTOM_MODEL_FILES,
+  validateModelOverridePath,
+  validateSceneFilename,
+} from "../worker/limits";
+import type { Diagnostic, ModelInfo } from "../worker/protocol";
 
 export type EditorDiagnostic = Diagnostic;
 
@@ -23,13 +35,16 @@ export class StudioEditor {
   private readonly compileBtn: HTMLButtonElement | null;
   private readonly tabsEl: HTMLElement | null;
   private readonly resetFileBtn: HTMLButtonElement | null;
+  private readonly deleteFileBtn: HTMLButtonElement | null;
   private readonly problemsToggleBtn: HTMLButtonElement | null;
   private readonly loadModelSource?: (relPath: string) => Promise<string | null>;
+  private readonly onCompile?: () => void;
 
   private sceneFilename = "audio_dial.yaml";
   private sceneYaml = "";
   private activeTabPath = "audio_dial.yaml";
   private importedModelPaths: string[] = [];
+  private customModelPaths = new Set<string>();
   private modelBaselines = new Map<string, string>();
   private modelBuffers = new Map<string, string>();
   private loadingModels = new Set<string>();
@@ -51,6 +66,7 @@ export class StudioEditor {
     compileBtn?: HTMLButtonElement | null;
     tabsEl?: HTMLElement | null;
     resetFileBtn?: HTMLButtonElement | null;
+    deleteFileBtn?: HTMLButtonElement | null;
     problemsToggleBtn?: HTMLButtonElement | null;
     loadModelSource?: (relPath: string) => Promise<string | null>;
     onCheck?: () => void;
@@ -67,8 +83,10 @@ export class StudioEditor {
     this.compileBtn = options.compileBtn ?? null;
     this.tabsEl = options.tabsEl ?? null;
     this.resetFileBtn = options.resetFileBtn ?? null;
+    this.deleteFileBtn = options.deleteFileBtn ?? null;
     this.problemsToggleBtn = options.problemsToggleBtn ?? null;
     this.loadModelSource = options.loadModelSource;
+    this.onCompile = options.onCompile;
 
     this.sceneYaml = options.textarea.value;
     this.setCompilerState("BOOTING");
@@ -85,7 +103,7 @@ export class StudioEditor {
       } else {
         this.modelBuffers.set(this.activeTabPath, this.textarea.value);
         this.renderTabs();
-        this.updateResetButton();
+        this.updateTabButtons();
       }
       this.version += 1;
       syncCursor();
@@ -104,6 +122,11 @@ export class StudioEditor {
         for (const cb of this.onEditCallbacks) {
           cb();
         }
+      }
+    });
+    this.deleteFileBtn?.addEventListener("click", () => {
+      if (this.deleteCustomModel(this.activeTabPath)) {
+        this.onCompile?.();
       }
     });
     this.checkBtn?.addEventListener("click", () => onCheck?.());
@@ -184,14 +207,21 @@ export class StudioEditor {
     return cleaned;
   }
 
+  private getVisibleModelTabs(): string[] {
+    const seen = new Set<string>(this.importedModelPaths);
+    const extras = Array.from(this.customModelPaths).filter((p) => !seen.has(p));
+    return [...this.importedModelPaths, ...extras];
+  }
+
   private resolveTabForFile(rawFile?: string | null): string {
     const norm = this.normalizeFileRef(rawFile);
     if (!norm) return this.sceneFilename;
-    if (this.importedModelPaths.includes(norm)) {
+    const visibleModels = this.getVisibleModelTabs();
+    if (visibleModels.includes(norm)) {
       return norm;
     }
     const base = norm.split("/").pop() ?? norm;
-    const matched = this.importedModelPaths.find((p) => p.endsWith(`/${base}`) || p === base);
+    const matched = visibleModels.find((p) => p.endsWith(`/${base}`) || p === base);
     return matched ?? this.sceneFilename;
   }
 
@@ -202,9 +232,40 @@ export class StudioEditor {
     return tabPath.startsWith("models/") ? tabPath.slice("models/".length) : tabPath;
   }
 
+  isCustomModel(relPath: string): boolean {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    return this.customModelPaths.has(norm) && !isBundledModelPath(norm);
+  }
+
+  hasModel(relPath: string): boolean {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    return (
+      isBundledModelPath(norm) ||
+      this.modelBaselines.has(norm) ||
+      this.modelBuffers.has(norm) ||
+      this.customModelPaths.has(norm)
+    );
+  }
+
+  getCustomModels(): ModelInfo[] {
+    return Array.from(this.customModelPaths)
+      .sort()
+      .map((path) => {
+        const name = path.slice("models/".length, -".model.yaml".length);
+        const yamlText = this.getModelYaml(path) ?? "";
+        return {
+          name,
+          path,
+          source: "custom" as const,
+          params: parseModelParams(yamlText),
+        };
+      });
+  }
+
   isModelDirty(relPath: string): boolean {
     const norm = relPath.trim().replace(/^\.\//, "");
     if (norm === this.sceneFilename) return false;
+    if (this.isCustomModel(norm)) return true;
     const buf = this.modelBuffers.get(norm);
     if (buf === undefined) return false;
     const base = this.modelBaselines.get(norm);
@@ -216,7 +277,12 @@ export class StudioEditor {
     this.importedModelPaths = imports;
 
     for (const relPath of imports) {
-      if (!this.modelBaselines.has(relPath) && !this.loadingModels.has(relPath) && this.loadModelSource) {
+      if (
+        !this.customModelPaths.has(relPath) &&
+        !this.modelBaselines.has(relPath) &&
+        !this.loadingModels.has(relPath) &&
+        this.loadModelSource
+      ) {
         this.loadingModels.add(relPath);
         void this.loadModelSource(relPath).then((source) => {
           this.loadingModels.delete(relPath);
@@ -230,18 +296,21 @@ export class StudioEditor {
             }
           }
           this.renderTabs();
-          this.updateResetButton();
+          this.updateTabButtons();
         });
       }
     }
 
-    if (this.activeTabPath !== this.sceneFilename && !this.importedModelPaths.includes(this.activeTabPath)) {
+    if (
+      this.activeTabPath !== this.sceneFilename &&
+      !this.getVisibleModelTabs().includes(this.activeTabPath)
+    ) {
       this.switchTab(this.sceneFilename);
       return;
     }
 
     this.renderTabs();
-    this.updateResetButton();
+    this.updateTabButtons();
   }
 
   private saveCurrentTabViewState(): void {
@@ -256,7 +325,7 @@ export class StudioEditor {
     if (tabPath === this.activeTabPath) {
       return;
     }
-    if (tabPath !== this.sceneFilename && !this.importedModelPaths.includes(tabPath)) {
+    if (tabPath !== this.sceneFilename && !this.getVisibleModelTabs().includes(tabPath)) {
       return;
     }
 
@@ -287,14 +356,14 @@ export class StudioEditor {
     }
 
     this.renderTabs();
-    this.updateResetButton();
+    this.updateTabButtons();
     this.updateCursorInfo();
   }
 
   private renderTabs(): void {
     if (!this.tabsEl) return;
 
-    const allTabs = [this.sceneFilename, ...this.importedModelPaths];
+    const allTabs = [this.sceneFilename, ...this.getVisibleModelTabs()];
     const counts = new Map<string, { errors: number; warnings: number }>();
     for (const tab of allTabs) {
       counts.set(tab, { errors: 0, warnings: 0 });
@@ -349,11 +418,17 @@ export class StudioEditor {
     }
   }
 
-  private updateResetButton(): void {
-    if (!this.resetFileBtn) return;
+  private updateTabButtons(): void {
     const isModelTab = this.activeTabPath !== this.sceneFilename;
-    this.resetFileBtn.hidden = !isModelTab;
-    this.resetFileBtn.disabled = !isModelTab || !this.isModelDirty(this.activeTabPath);
+    const isCustom = this.isCustomModel(this.activeTabPath);
+    if (this.resetFileBtn) {
+      this.resetFileBtn.hidden = !isModelTab || isCustom;
+      this.resetFileBtn.disabled = !isModelTab || isCustom || !this.isModelDirty(this.activeTabPath);
+    }
+    if (this.deleteFileBtn) {
+      this.deleteFileBtn.hidden = !isCustom;
+      this.deleteFileBtn.disabled = !isCustom;
+    }
   }
 
   resetActiveModelFile(): boolean {
@@ -367,12 +442,13 @@ export class StudioEditor {
     this.textarea.value = baseline;
     this.version += 1;
     this.renderTabs();
-    this.updateResetButton();
+    this.updateTabButtons();
     this.updateCursorInfo();
     return true;
   }
 
   clearModelOverrides(): void {
+    this.customModelPaths.clear();
     this.modelBuffers.clear();
     for (const [relPath, baseline] of this.modelBaselines.entries()) {
       this.modelBuffers.set(relPath, baseline);
@@ -382,12 +458,14 @@ export class StudioEditor {
       this.textarea.value = this.sceneYaml;
       this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
     }
-    this.renderTabs();
-    this.updateResetButton();
+    this.syncTabsFromSceneImports();
     this.updateCursorInfo();
   }
 
   getModelOverrides(): Record<string, string> {
+    if (this.activeTabPath !== this.sceneFilename) {
+      this.modelBuffers.set(this.activeTabPath, this.textarea.value);
+    }
     const overrides: Record<string, string> = {};
     for (const [relPath, buf] of this.modelBuffers.entries()) {
       const base = this.modelBaselines.get(relPath);
@@ -411,8 +489,11 @@ export class StudioEditor {
     if (baseline !== undefined && baseline !== null && !this.modelBaselines.has(norm)) {
       this.modelBaselines.set(norm, baseline);
     }
+    if (!this.modelBaselines.has(norm) && !isBundledModelPath(norm)) {
+      this.customModelPaths.add(norm);
+    }
     this.modelBuffers.set(norm, yamlText);
-    if (this.importedModelPaths.includes(norm) && this.activeTabPath !== norm) {
+    if (this.activeTabPath !== norm) {
       this.switchTab(norm);
     }
     if (this.activeTabPath === norm) {
@@ -421,9 +502,104 @@ export class StudioEditor {
     }
     this.version += 1;
     this.renderTabs();
-    this.updateResetButton();
+    this.updateTabButtons();
     this.updateCursorInfo();
     return this.version;
+  }
+
+  createNewModel(
+    slugOrPath: string,
+    opts?: { importIntoScene?: boolean },
+  ): { ok: true; path: string } | { ok: false; error: string } {
+    const trimmed = slugOrPath.trim();
+    const rawCandidate =
+      trimmed.startsWith("models/") || trimmed.endsWith(".model.yaml")
+        ? trimmed
+        : `models/${trimmed}.model.yaml`;
+    const check = validateModelOverridePath(rawCandidate);
+    if (!check.ok) {
+      return { ok: false, error: check.detail };
+    }
+    if (this.hasModel(check.normalized)) {
+      return { ok: false, error: `'${check.normalized}' already exists.` };
+    }
+    if (!isBundledModelPath(check.normalized) && this.customModelPaths.size >= MAX_CUSTOM_MODEL_FILES) {
+      return {
+        ok: false,
+        error: `Maximum ${MAX_CUSTOM_MODEL_FILES} custom model files reached for this session.`,
+      };
+    }
+
+    const modelName = check.normalized.slice("models/".length, -".model.yaml".length);
+    const starter = buildNewModelTemplate(modelName);
+    this.customModelPaths.add(check.normalized);
+    this.modelBuffers.set(check.normalized, starter);
+
+    if (opts?.importIntoScene !== false) {
+      const updatedScene = appendImportToSceneYaml(this.getYaml(), check.normalized);
+      this.sceneYaml = updatedScene;
+      if (this.activeTabPath === this.sceneFilename) {
+        this.textarea.value = updatedScene;
+      }
+      this.importedModelPaths = parseSceneImports(updatedScene);
+    }
+
+    this.version += 1;
+    this.switchTab(check.normalized);
+    this.textarea.focus();
+    for (const cb of this.onEditCallbacks) {
+      cb();
+    }
+    return { ok: true, path: check.normalized };
+  }
+
+  createNewScene(
+    slugOrFilename: string,
+  ): { ok: true; filename: string } | { ok: false; error: string } {
+    const trimmed = slugOrFilename.trim();
+    const rawCandidate = trimmed.endsWith(".yaml") ? trimmed : `${trimmed}.yaml`;
+    const check = validateSceneFilename(rawCandidate);
+    if (!check.ok) {
+      return { ok: false, error: check.detail };
+    }
+    if (check.normalized === this.sceneFilename) {
+      return { ok: false, error: `Scene '${check.normalized}' is already open.` };
+    }
+
+    const sceneName = check.normalized.slice(0, -".yaml".length);
+    const starter = buildNewSceneTemplate(sceneName);
+    this.setYaml(starter, check.normalized, { clearModelOverrides: true });
+    this.textarea.focus();
+    for (const cb of this.onEditCallbacks) {
+      cb();
+    }
+    return { ok: true, filename: check.normalized };
+  }
+
+  deleteCustomModel(relPath: string): boolean {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    if (!this.isCustomModel(norm)) return false;
+
+    this.customModelPaths.delete(norm);
+    this.modelBuffers.delete(norm);
+    this.tabViewStates.delete(norm);
+
+    const updatedScene = removeImportFromSceneYaml(this.getYaml(), norm);
+    this.sceneYaml = updatedScene;
+    this.importedModelPaths = parseSceneImports(updatedScene);
+
+    if (this.activeTabPath === norm) {
+      this.activeTabPath = this.sceneFilename;
+      this.textarea.value = this.sceneYaml;
+      this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
+    } else if (this.activeTabPath === this.sceneFilename) {
+      this.textarea.value = this.sceneYaml;
+    }
+
+    this.version += 1;
+    this.syncTabsFromSceneImports();
+    this.updateCursorInfo();
+    return true;
   }
 
   getActiveTabPath(): string {
@@ -442,6 +618,7 @@ export class StudioEditor {
     this.sceneYaml = yamlText;
 
     if (options?.clearModelOverrides) {
+      this.customModelPaths.clear();
       this.modelBuffers.clear();
       for (const [relPath, baseline] of this.modelBaselines.entries()) {
         this.modelBuffers.set(relPath, baseline);
@@ -623,6 +800,7 @@ export class StudioEditor {
         sceneYaml: sceneText,
         modelBuffers,
         dirtyModelPaths,
+        customModelPaths: this.customModelPaths,
         resolveModelSource: this.loadModelSource,
       });
 

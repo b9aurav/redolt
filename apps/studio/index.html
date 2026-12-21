@@ -40,6 +40,12 @@
             <option value="pedestal">pedestal</option>
           </select>
           <button type="button" id="load-example-btn" class="btn-ghost">Load</button>
+          <button
+            type="button"
+            id="new-scene-btn"
+            class="btn-ghost"
+            title="Start a new scene from scratch"
+          >New Scene</button>
         </div>
 
         <span class="topbar-sep" aria-hidden="true"></span>
@@ -105,8 +111,51 @@
 
         <div class="pane-surface editor-card">
           <div class="editor-toolbar">
-            <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
+            <div class="editor-tabs-wrap">
+              <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
+              <div class="new-file-wrap">
+                <button
+                  type="button"
+                  id="new-file-btn"
+                  class="editor-new-btn"
+                  aria-expanded="false"
+                  aria-controls="new-file-popover"
+                  aria-label="Create new file"
+                  title="New .model.yaml or .yaml scene"
+                >+ New</button>
+                <div id="new-file-popover" class="new-file-popover" role="region" aria-label="Create new YAML file" hidden>
+                  <div class="new-file-modes" role="group" aria-label="File kind">
+                    <button type="button" id="new-kind-model" class="new-kind-btn is-active" data-file-kind="model">Model (.model.yaml)</button>
+                    <button type="button" id="new-kind-scene" class="new-kind-btn" data-file-kind="scene">Scene (.yaml)</button>
+                  </div>
+                  <div id="new-file-desc" class="new-file-desc" hidden>
+                    Starts a fresh scene with lighting, camera, and a starter object (replaces active tabs).
+                  </div>
+                  <label for="new-file-slug" class="new-file-label">File slug</label>
+                  <input
+                    id="new-file-slug"
+                    type="text"
+                    class="new-file-input"
+                    placeholder="custom_knob"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="New file slug name"
+                  />
+                  <div id="new-file-preview" class="new-file-preview">models/custom_knob.model.yaml</div>
+                  <div id="new-file-error" class="new-file-error" hidden></div>
+                  <label id="new-file-import-row" class="new-file-check">
+                    <input id="new-file-import" type="checkbox" checked />
+                    <span>Import into current scene</span>
+                  </label>
+                  <div class="new-file-footer">
+                    <button type="button" id="new-file-cancel" class="btn-ghost btn-sm">Cancel</button>
+                    <button type="button" id="new-file-create" class="btn-accent btn-sm">Create</button>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="editor-actions">
+              <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm" hidden disabled>Delete</button>
               <button type="button" id="reset-file-btn" class="btn-ghost btn-sm" hidden disabled>Reset file</button>
               <button type="button" id="check-btn" class="btn-ghost btn-sm" disabled>Check</button>
               <button type="button" id="compile-btn" class="btn-accent btn-sm" disabled>Compile</button>

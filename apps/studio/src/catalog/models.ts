@@ -67,7 +67,7 @@ export async function loadFallbackModelCatalog(baseUrl: string): Promise<ModelIn
   return [...entries, ...BUILTIN_MODELS];
 }
 
-const IMPORT_MODEL_PATTERN = /^models\/[A-Za-z0-9._-]+\.model\.yaml$/;
+const IMPORT_MODEL_PATTERN = /^models\/[a-z][a-z0-9_-]{1,40}\.model\.yaml$/;
 
 function normalizeImportedModelPath(raw: string): string | null {
   let cleaned = raw.trim();

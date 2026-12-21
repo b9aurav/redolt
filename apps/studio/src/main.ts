@@ -14,7 +14,12 @@ import { AgentReplayPanel } from "./ui/agent-panel";
 import { BenchPanel } from "./ui/bench-panel";
 import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
-import { validateYamlLimits } from "./worker/limits";
+import {
+  MAX_CUSTOM_MODEL_FILES,
+  validateModelOverridePath,
+  validateSceneFilename,
+  validateYamlLimits,
+} from "./worker/limits";
 
 interface ActionItem {
   action: string;
@@ -175,7 +180,11 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
   });
 }
 
-function confirmStudioAction(action: string, args: Record<string, unknown>): Promise<boolean> {
+function confirmStudioAction(
+  action: string,
+  args: Record<string, unknown>,
+  options?: { hasModelPath?: (relPath: string) => boolean },
+): Promise<boolean> {
   const details = reviewDetails(action, args);
   if (details.refusal) {
     throw new Error(details.refusal);
@@ -186,13 +195,22 @@ function confirmStudioAction(action: string, args: Record<string, unknown>): Pro
     confirm: "Confirm",
     decline: "Decline",
   };
-  const copy =
-    action === "update_model_yaml" && details["Model file"]
+  let copy = baseCopy;
+  if (action === "update_model_yaml" && details["Model file"]) {
+    const modelPath = details["Model file"];
+    const exists = options?.hasModelPath ? options.hasModelPath(modelPath) : true;
+    copy = exists
       ? {
           ...baseCopy,
-          title: `Apply model YAML update to ${details["Model file"]}?`,
+          title: `Apply model YAML update to ${modelPath}?`,
         }
-      : baseCopy;
+      : {
+          title: `Create new model file ${modelPath}?`,
+          sentence: "This will validate, compile, and add a new model tab in Redolt Studio.",
+          confirm: "Create model file",
+          decline: "Do not create",
+        };
+  }
   return openConfirmationDialog({
     ...copy,
     details,
@@ -210,7 +228,10 @@ function needsByokKey(engine: RuntimeEngine): boolean {
   return !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
 }
 
-async function bootAssistant(siteBase: string): Promise<void> {
+async function bootAssistant(
+  siteBase: string,
+  options?: { hasModelPath?: (relPath: string) => boolean },
+): Promise<void> {
   const statusEl = document.querySelector<HTMLElement>("#assistant-status");
   try {
     const runtimeIndexUrl = new URL("runtime/index.js", siteBase).href;
@@ -240,7 +261,7 @@ async function bootAssistant(siteBase: string): Promise<void> {
       const own = items.length === 1 && items[0].origin === pageOrigin;
       if (own && Object.hasOwn(DIALOGS, items[0].action)) {
         const item = items[0];
-        confirmed = await confirmStudioAction(item.action, item.arguments || {});
+        confirmed = await confirmStudioAction(item.action, item.arguments || {}, options);
       } else {
         confirmed = await defaultReview(items);
       }
@@ -309,6 +330,7 @@ async function main(): Promise<void> {
     compileBtn: document.getElementById("compile-btn") as HTMLButtonElement,
     tabsEl: document.getElementById("editor-tabs"),
     resetFileBtn: document.getElementById("reset-file-btn") as HTMLButtonElement,
+    deleteFileBtn: document.getElementById("delete-file-btn") as HTMLButtonElement,
     problemsToggleBtn: document.getElementById("problems-toggle") as HTMLButtonElement,
     loadModelSource: (relPath) => loadBundledModelSource(siteBase, relPath),
     onCheck: () => void runCheckNow(),
@@ -386,6 +408,177 @@ async function main(): Promise<void> {
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
   );
+
+  // Wire "+ New" file popover (create new .model.yaml or standalone .yaml scene)
+  const newFileBtn = document.getElementById("new-file-btn") as HTMLButtonElement | null;
+  const newSceneBtn = document.getElementById("new-scene-btn") as HTMLButtonElement | null;
+  const newFilePopover = document.getElementById("new-file-popover") as HTMLElement | null;
+  const newKindModelBtn = document.getElementById("new-kind-model") as HTMLButtonElement | null;
+  const newKindSceneBtn = document.getElementById("new-kind-scene") as HTMLButtonElement | null;
+  const newFileDesc = document.getElementById("new-file-desc") as HTMLElement | null;
+  const newSlugInput = document.getElementById("new-file-slug") as HTMLInputElement | null;
+  const newFilePreview = document.getElementById("new-file-preview") as HTMLElement | null;
+  const newFileError = document.getElementById("new-file-error") as HTMLElement | null;
+  const newFileImportRow = document.getElementById("new-file-import-row") as HTMLElement | null;
+  const newFileImportCheck = document.getElementById("new-file-import") as HTMLInputElement | null;
+  const newFileCancelBtn = document.getElementById("new-file-cancel") as HTMLButtonElement | null;
+  const newFileCreateBtn = document.getElementById("new-file-create") as HTMLButtonElement | null;
+
+  let newFileKind: "model" | "scene" = "model";
+
+  const validateNewFileInputs = (): { ok: true } | { ok: false; error: string } => {
+    const rawSlug = (newSlugInput?.value ?? "").trim();
+    const previewSlug = rawSlug || (newFileKind === "model" ? "custom_knob" : "custom_scene");
+    if (newFileKind === "model") {
+      const candidate =
+        previewSlug.startsWith("models/") || previewSlug.endsWith(".model.yaml")
+          ? previewSlug
+          : `models/${previewSlug}.model.yaml`;
+      if (newFilePreview) newFilePreview.textContent = candidate;
+      if (!rawSlug) {
+        return { ok: false, error: "Enter a lowercase slug (e.g. custom_knob)." };
+      }
+      const pathCheck = validateModelOverridePath(candidate);
+      if (!pathCheck.ok) {
+        return { ok: false, error: pathCheck.detail };
+      }
+      if (editor.hasModel(pathCheck.normalized)) {
+        return { ok: false, error: `'${pathCheck.normalized}' already exists.` };
+      }
+      if (editor.getCustomModels().length >= MAX_CUSTOM_MODEL_FILES) {
+        return { ok: false, error: `Maximum ${MAX_CUSTOM_MODEL_FILES} custom models reached.` };
+      }
+      return { ok: true };
+    }
+    const candidate = previewSlug.endsWith(".yaml") ? previewSlug : `${previewSlug}.yaml`;
+    if (newFilePreview) newFilePreview.textContent = candidate;
+    if (!rawSlug) {
+      return { ok: false, error: "Enter a lowercase slug (e.g. custom_scene)." };
+    }
+    const sceneCheck = validateSceneFilename(candidate);
+    if (!sceneCheck.ok) {
+      return { ok: false, error: sceneCheck.detail };
+    }
+    if (sceneCheck.normalized === editor.getFilename()) {
+      return { ok: false, error: `Scene '${sceneCheck.normalized}' is already open.` };
+    }
+    return { ok: true };
+  };
+
+  const syncNewFileUi = (showEmptyError = false) => {
+    newKindModelBtn?.classList.toggle("is-active", newFileKind === "model");
+    newKindSceneBtn?.classList.toggle("is-active", newFileKind === "scene");
+    if (newFileImportRow) {
+      newFileImportRow.hidden = newFileKind !== "model";
+    }
+    if (newFileDesc) {
+      newFileDesc.hidden = newFileKind !== "scene";
+    }
+    if (newSlugInput) {
+      newSlugInput.placeholder = newFileKind === "model" ? "custom_knob" : "my_scene";
+    }
+    const raw = (newSlugInput?.value ?? "").trim();
+    const res = validateNewFileInputs();
+    if (newFileError) {
+      if (!res.ok && (raw.length > 0 || showEmptyError)) {
+        newFileError.textContent = res.error;
+        newFileError.hidden = false;
+      } else {
+        newFileError.textContent = "";
+        newFileError.hidden = true;
+      }
+    }
+    if (newFileCreateBtn) {
+      newFileCreateBtn.disabled = raw.length === 0 || !res.ok;
+    }
+  };
+
+  const suggestSceneSlug = (): string => {
+    const active = editor.getFilename();
+    if (active !== "my_scene.yaml") return "my_scene";
+    for (let i = 2; i <= 99; i += 1) {
+      const candidate = `my_scene_${i}`;
+      if (`${candidate}.yaml` !== active) return candidate;
+    }
+    return "custom_scene";
+  };
+
+  const setNewPopoverOpen = (
+    open: boolean,
+    opts?: { kind?: "model" | "scene"; prefillSlug?: string },
+  ) => {
+    if (!newFilePopover || !newFileBtn) return;
+    if (opts?.kind) {
+      newFileKind = opts.kind;
+    }
+    newFilePopover.hidden = !open;
+    newFileBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      if (newSlugInput) {
+        newSlugInput.value = opts?.prefillSlug ?? "";
+      }
+      if (newFileImportCheck) newFileImportCheck.checked = true;
+      syncNewFileUi(false);
+      newSlugInput?.focus();
+      if (opts?.prefillSlug) {
+        newSlugInput?.select();
+      }
+    }
+  };
+
+  const submitNewFile = () => {
+    const rawSlug = (newSlugInput?.value ?? "").trim();
+    const check = validateNewFileInputs();
+    if (!check.ok) {
+      syncNewFileUi(true);
+      return;
+    }
+    const result =
+      newFileKind === "model"
+        ? editor.createNewModel(rawSlug, { importIntoScene: Boolean(newFileImportCheck?.checked) })
+        : editor.createNewScene(rawSlug);
+    if (!result.ok) {
+      if (newFileError) {
+        newFileError.textContent = result.error;
+        newFileError.hidden = false;
+      }
+      return;
+    }
+    setNewPopoverOpen(false);
+    if (transport.getState() === "READY") {
+      void runCompileNow();
+    }
+  };
+
+  newFileBtn?.addEventListener("click", () => {
+    setNewPopoverOpen(Boolean(newFilePopover?.hidden));
+  });
+  newSceneBtn?.addEventListener("click", () => {
+    if (replaysPopover) replaysPopover.open = false;
+    setNewPopoverOpen(true, { kind: "scene", prefillSlug: suggestSceneSlug() });
+  });
+  newKindModelBtn?.addEventListener("click", () => {
+    newFileKind = "model";
+    syncNewFileUi(false);
+    newSlugInput?.focus();
+  });
+  newKindSceneBtn?.addEventListener("click", () => {
+    newFileKind = "scene";
+    syncNewFileUi(false);
+    newSlugInput?.focus();
+  });
+  newSlugInput?.addEventListener("input", () => syncNewFileUi(false));
+  newSlugInput?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      submitNewFile();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setNewPopoverOpen(false);
+    }
+  });
+  newFileCancelBtn?.addEventListener("click", () => setNewPopoverOpen(false));
+  newFileCreateBtn?.addEventListener("click", () => submitNewFile());
 
   // Wire example loader button
   const exampleSelect = document.getElementById("example-select") as HTMLSelectElement;
@@ -486,7 +679,9 @@ async function main(): Promise<void> {
 
   // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
   // before preload meshes and Pyodide worker downloads compete for connections.
-  await bootAssistant(siteBase);
+  await bootAssistant(siteBase, {
+    hasModelPath: (relPath) => editor.hasModel(relPath),
+  });
 
   // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure
   const topbarModelBtn = document.getElementById("topbar-model-btn");
@@ -545,6 +740,15 @@ async function main(): Promise<void> {
   document.addEventListener("pointerdown", (event) => {
     const target = event.target as Node | null;
     if (!target) return;
+    if (
+      newFilePopover &&
+      !newFilePopover.hidden &&
+      !newFilePopover.contains(target) &&
+      !newFileBtn?.contains(target) &&
+      !newSceneBtn?.contains(target)
+    ) {
+      setNewPopoverOpen(false);
+    }
     if (replaysPopover?.open && !replaysPopover.contains(target)) {
       replaysPopover.open = false;
     }
@@ -571,6 +775,10 @@ async function main(): Promise<void> {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (document.querySelector("dialog.assistant-review[open]")) return;
+    if (newFilePopover && !newFilePopover.hidden) {
+      setNewPopoverOpen(false);
+      return;
+    }
     if (replaysPopover?.open) {
       replaysPopover.open = false;
       return;

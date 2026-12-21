@@ -167,9 +167,18 @@ def _studio_verify_meshes(ir_dict, pack_emsh: bool):
     return diags, mesh_buffers
 
 
-def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str = "scene.yaml") -> str:
+def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str = "scene.yaml", override_paths_json: str = "[]") -> str:
     try:
         parsed = _parse_config_text(yaml_text, file_label=file_label)
+        override_paths = _json.loads(override_paths_json) if override_paths_json else []
+        imported_set = {
+            str(x).lstrip("./")
+            for x in ((parsed.data.get("import") or []) if isinstance(parsed.data, dict) else [])
+            if isinstance(x, str)
+        }
+        for rel_p in override_paths:
+            if rel_p not in imported_set:
+                _load_model_file(rel_p, project_root=_Path("/tmp/project"))
         out = _compile_parsed(
             parsed,
             target="threejs",
@@ -223,9 +232,18 @@ def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str 
         })
 
 
-def studio_compile(yaml_text: str, file_label: str = "scene.yaml"):
+def studio_compile(yaml_text: str, file_label: str = "scene.yaml", override_paths_json: str = "[]"):
     try:
         parsed = _parse_config_text(yaml_text, file_label=file_label)
+        override_paths = _json.loads(override_paths_json) if override_paths_json else []
+        imported_set = {
+            str(x).lstrip("./")
+            for x in ((parsed.data.get("import") or []) if isinstance(parsed.data, dict) else [])
+            if isinstance(x, str)
+        }
+        for rel_p in override_paths:
+            if rel_p not in imported_set:
+                _load_model_file(rel_p, project_root=_Path("/tmp/project"))
         out = _compile_parsed(
             parsed,
             target="threejs",
@@ -472,13 +490,17 @@ function handleCheck(
   }
 
   restoreAndApplyModelOverrides(modelOverrides);
+  const overridePathsJson = JSON.stringify(
+    modelOverrides ? Array.from(dirtyModelPaths.values()) : [],
+  );
 
   const t0 = performance.now();
   pyodide.globals.set("_studio_yaml_in", yaml);
   pyodide.globals.set("_studio_verify_geom", verifyGeometry);
   pyodide.globals.set("_studio_file_label", fileLabel);
+  pyodide.globals.set("_studio_override_paths", overridePathsJson);
   const raw = String(
-    pyodide.runPython("studio_check(_studio_yaml_in, bool(_studio_verify_geom), str(_studio_file_label))"),
+    pyodide.runPython("studio_check(_studio_yaml_in, bool(_studio_verify_geom), str(_studio_file_label), str(_studio_override_paths))"),
   );
   const parsed = JSON.parse(raw) as {
     ok: boolean;
@@ -535,11 +557,15 @@ function handleCompile(
   }
 
   restoreAndApplyModelOverrides(modelOverrides);
+  const overridePathsJson = JSON.stringify(
+    modelOverrides ? Array.from(dirtyModelPaths.values()) : [],
+  );
 
   const t0 = performance.now();
   pyodide.globals.set("_studio_yaml_in", yaml);
   pyodide.globals.set("_studio_file_label", fileLabel);
-  const tupleProxy = pyodide.runPython("studio_compile(_studio_yaml_in, str(_studio_file_label))") as PyProxyLike;
+  pyodide.globals.set("_studio_override_paths", overridePathsJson);
+  const tupleProxy = pyodide.runPython("studio_compile(_studio_yaml_in, str(_studio_file_label), str(_studio_override_paths))") as PyProxyLike;
   const pair = tupleProxy.toJs({ dict_converter: Object.fromEntries }) as [
     string,
     Record<string, Uint8Array>,
@@ -589,7 +615,7 @@ function handleCompile(
   );
 }
 
-function handleListModels(id: string): void {
+function handleListModels(id: string, modelOverrides?: Record<string, string>): void {
   if (!pyodide || !initialized) {
     ctx.postMessage({
       id,
@@ -600,8 +626,15 @@ function handleListModels(id: string): void {
     } satisfies WorkerResponse);
     return;
   }
+  restoreAndApplyModelOverrides(modelOverrides);
   const raw = String(pyodide.runPython("studio_list_models()"));
-  const models = JSON.parse(raw) as ModelInfo[];
+  const models = (JSON.parse(raw) as ModelInfo[]).map((entry) => {
+    if (entry.source === "builtin") return entry;
+    return {
+      ...entry,
+      source: bundledModelContents.has(entry.path) ? ("bundled" as const) : ("custom" as const),
+    };
+  });
   ctx.postMessage({
     id,
     type: "LIST_MODELS_RESULT",
@@ -637,7 +670,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       return;
     }
     if (req.type === "LIST_MODELS") {
-      handleListModels(req.id);
+      handleListModels(req.id, req.modelOverrides);
     }
   } catch (error) {
     if (req.type === "INIT") {
