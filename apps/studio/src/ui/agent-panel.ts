@@ -1,3 +1,4 @@
+import type { ActivityTracker } from "../activity-tracker";
 import {
   runErrorRepairReplay,
   runLookdevFramingReplay,
@@ -13,6 +14,7 @@ export class AgentReplayPanel {
 
   constructor(options: {
     container: HTMLElement;
+    activity?: ActivityTracker;
     depsFactory: (hooks: {
       onLog: (line: string) => void;
       onStatus: (status: string) => void;
@@ -67,34 +69,53 @@ export class AgentReplayPanel {
         : line;
     };
 
+    let currentReplayLabel = "";
+
     const setStatus = (status: string) => {
       this.statusEl.textContent = status;
+      if (this.running && options.activity && currentReplayLabel) {
+        const stepMatch = status.match(/Step\s+\d+\/\d+/i);
+        const label = stepMatch
+          ? `${currentReplayLabel} · ${stepMatch[0]}…`
+          : `${currentReplayLabel}…`;
+        options.activity.updateTaskLabel("replay", label);
+      }
     };
 
-    const runWithLock = async (runner: (deps: ScriptedReplayDeps) => Promise<void>) => {
+    const runWithLock = async (
+      replayLabel: string,
+      runner: (deps: ScriptedReplayDeps) => Promise<void>,
+    ) => {
       if (this.running) return;
       this.running = true;
+      currentReplayLabel = replayLabel;
       this.replay1Btn.disabled = true;
       this.replay2Btn.disabled = true;
       this.logEl.textContent = "";
       this.logEl.hidden = true;
       try {
-        await runner(options.depsFactory({ onLog: appendLog, onStatus: setStatus }));
+        const exec = () => runner(options.depsFactory({ onLog: appendLog, onStatus: setStatus }));
+        if (options.activity) {
+          await options.activity.run("replay", `${replayLabel}…`, exec);
+        } else {
+          await exec();
+        }
       } catch (error) {
         setStatus("Scripted replay (real validator): Failed");
         appendLog(`Error: ${String(error)}`);
       } finally {
         this.running = false;
+        currentReplayLabel = "";
         this.replay1Btn.disabled = false;
         this.replay2Btn.disabled = false;
       }
     };
 
     this.replay1Btn.addEventListener("click", () => {
-      void runWithLock(runErrorRepairReplay);
+      void runWithLock("Replay 1", runErrorRepairReplay);
     });
     this.replay2Btn.addEventListener("click", () => {
-      void runWithLock(runLookdevFramingReplay);
+      void runWithLock("Replay 2", runLookdevFramingReplay);
     });
   }
 }

@@ -1,3 +1,4 @@
+import type { ActivitySnapshot, ActivityTracker } from "../activity-tracker";
 import { parseModelParams, parseSceneImports } from "../catalog/models";
 import {
   appendImportToSceneYaml,
@@ -41,6 +42,7 @@ export class StudioEditor {
   private readonly gutterEl: HTMLElement | null;
   private readonly highlightPreEl: HTMLElement | null;
   private readonly highlightCodeEl: HTMLElement | null;
+  private readonly activity?: ActivityTracker;
   private readonly loadModelSource?: (relPath: string) => Promise<string | null>;
   private readonly onCompile?: () => void;
 
@@ -62,6 +64,12 @@ export class StudioEditor {
   private renderedActiveLine = 1;
   private pulsedLine: number | null = null;
   private pulseTimer: ReturnType<typeof setTimeout> | null = null;
+  private compilerState: CompilerState = "BOOTING";
+  private statusSummary = "Ready";
+  private statusErrorLabel: string | null = null;
+  private currentActivity: ActivitySnapshot | null = null;
+  private activeFileTabs = new Set<string>();
+  private exportDoneTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: {
     textarea: HTMLTextAreaElement;
@@ -80,6 +88,7 @@ export class StudioEditor {
     gutterEl?: HTMLElement | null;
     highlightPreEl?: HTMLElement | null;
     highlightCodeEl?: HTMLElement | null;
+    activity?: ActivityTracker;
     loadModelSource?: (relPath: string) => Promise<string | null>;
     onCheck?: () => void;
     onCompile?: () => void;
@@ -100,6 +109,7 @@ export class StudioEditor {
     this.gutterEl = options.gutterEl ?? null;
     this.highlightPreEl = options.highlightPreEl ?? null;
     this.highlightCodeEl = options.highlightCodeEl ?? null;
+    this.activity = options.activity;
     this.loadModelSource = options.loadModelSource;
     this.onCompile = options.onCompile;
 
@@ -195,18 +205,117 @@ export class StudioEditor {
     this.compilerStatusEl.title = text;
   }
 
-  private syncDiagnosticsTrayState(): void {
+  private syncCompilerPill(): void {
+    const snap = this.currentActivity;
+    this.compilerStatusEl.classList.remove("is-ready", "is-busy", "is-restarting", "is-error");
+
+    if (snap?.showBarSpinner && snap.visualLabel) {
+      this.compilerStatusEl.classList.add("is-busy");
+      this.setCompilerLabelText(snap.visualLabel);
+      return;
+    }
+
+    if (this.compilerState === "BOOTING") {
+      this.compilerStatusEl.classList.add("is-busy");
+      this.setCompilerLabelText("Initializing compiler…");
+      return;
+    }
+
+    if (this.compilerState === "RESTARTING") {
+      this.compilerStatusEl.classList.add("is-restarting");
+      this.setCompilerLabelText("Restarting compiler…");
+      return;
+    }
+
+    if (this.statusErrorLabel) {
+      this.compilerStatusEl.classList.add("is-error");
+      this.setCompilerLabelText(this.statusErrorLabel);
+      return;
+    }
+
+    this.compilerStatusEl.classList.add("is-ready");
+    this.setCompilerLabelText(this.statusSummary || "Ready");
+  }
+
+  setStatusError(label: string | null): void {
+    this.statusErrorLabel = label;
+    this.syncCompilerPill();
+  }
+
+  setActivityState(snap: ActivitySnapshot): void {
+    this.currentActivity = snap;
+    this.syncCompilerPill();
+
+    const nextActiveFiles = new Set<string>(
+      snap.showBarSpinner ? snap.activeFiles : [],
+    );
+    const prevKey = Array.from(this.activeFileTabs).sort().join("|");
+    const nextKey = Array.from(nextActiveFiles).sort().join("|");
+    if (prevKey !== nextKey) {
+      this.activeFileTabs = nextActiveFiles;
+      this.renderTabs();
+    }
+
+    const isCheckOrCompile = snap.byKind.check > 0 || snap.byKind.compile > 0;
+    if (isCheckOrCompile && this.lastDiagnostics.length > 0) {
+      this.diagnosticsEl.setAttribute("data-stale", "true");
+      if (!this.diagnosticsEl.querySelector(".diag-updating")) {
+        const notice = document.createElement("div");
+        notice.className = "diag-updating";
+        notice.textContent = "Updating…";
+        this.diagnosticsEl.prepend(notice);
+      }
+    }
+
+    this.updateTabButtons();
+    this.syncProblemsControl();
+  }
+
+  private syncProblemsControl(): void {
+    if (!this.problemsToggleBtn) return;
+
+    const snap = this.currentActivity;
+    const isEditorOp =
+      snap !== null &&
+      snap.showBarSpinner &&
+      (snap.byKind.check > 0 || snap.byKind.compile > 0 || snap.byKind["load-model"] > 0);
+
+    if (isEditorOp) {
+      const target = snap.primaryTask?.file
+        ? this.shortLabel(snap.primaryTask.file)
+        : this.shortLabel(this.activeTabPath);
+      const verb =
+        snap.byKind.compile > 0
+          ? "Compiling"
+          : snap.byKind.check > 0
+            ? "Checking"
+            : "Loading";
+      this.problemsToggleBtn.classList.remove("has-errors", "has-warnings");
+      this.problemsToggleBtn.classList.add("is-busy");
+      this.problemsToggleBtn.innerHTML = "";
+      const spinner = document.createElement("span");
+      spinner.className = "redolt-spinner is-inline";
+      spinner.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = `${verb} ${target}…`;
+      this.problemsToggleBtn.append(spinner, label);
+      return;
+    }
+
+    this.problemsToggleBtn.classList.remove("is-busy");
     const count = this.lastDiagnostics.length;
     const errors = this.lastDiagnostics.filter((d) => d.severity === "error").length;
     const warnings = this.lastDiagnostics.filter((d) => d.severity === "warning").length;
+    this.problemsToggleBtn.classList.remove("has-errors", "has-warnings");
+    if (errors > 0) this.problemsToggleBtn.classList.add("has-errors");
+    else if (warnings > 0) this.problemsToggleBtn.classList.add("has-warnings");
+    this.problemsToggleBtn.textContent =
+      count === 0 ? "✓ 0 errors · 0 warnings" : `Problems (${count})`;
+  }
 
-    if (this.problemsToggleBtn) {
-      this.problemsToggleBtn.classList.remove("has-errors", "has-warnings");
-      if (errors > 0) this.problemsToggleBtn.classList.add("has-errors");
-      else if (warnings > 0) this.problemsToggleBtn.classList.add("has-warnings");
-      this.problemsToggleBtn.textContent =
-        count === 0 ? "✓ 0 errors · 0 warnings" : `Problems (${count})`;
-    }
+  private syncDiagnosticsTrayState(): void {
+    this.syncProblemsControl();
+    const count = this.lastDiagnostics.length;
 
     if (count === 0) {
       this.diagnosticsEl.classList.add("is-collapsed");
@@ -226,18 +335,19 @@ export class StudioEditor {
   }
 
   setCompilerState(state: CompilerState, detail?: string): void {
-    this.compilerStatusEl.classList.remove("is-ready", "is-restarting");
-    if (state === "BOOTING") {
-      this.setCompilerLabelText("Booting…");
-    } else if (state === "READY") {
-      this.setCompilerLabelText(detail || "Ready");
-      this.compilerStatusEl.classList.add("is-ready");
-    } else {
-      this.setCompilerLabelText("Restarting…");
-      this.compilerStatusEl.classList.add("is-restarting");
+    this.compilerState = state;
+    if (state === "READY") {
+      this.statusErrorLabel = null;
+      this.statusSummary = detail || "Ready";
+    } else if (detail) {
+      this.statusSummary = detail;
     }
-    if (this.checkBtn) this.checkBtn.disabled = state !== "READY";
-    if (this.compileBtn) this.compileBtn.disabled = state !== "READY";
+    this.syncCompilerPill();
+
+    const busyCheck = (this.currentActivity?.byKind.check ?? 0) > 0;
+    const busyCompile = (this.currentActivity?.byKind.compile ?? 0) > 0;
+    if (this.checkBtn) this.checkBtn.disabled = state !== "READY" || busyCheck;
+    if (this.compileBtn) this.compileBtn.disabled = state !== "READY" || busyCompile;
   }
 
   private normalizeFileRef(rawFile?: string | null): string | null {
@@ -328,20 +438,32 @@ export class StudioEditor {
         this.loadModelSource
       ) {
         this.loadingModels.add(relPath);
-        void this.loadModelSource(relPath).then((source) => {
-          this.loadingModels.delete(relPath);
-          if (source === null) return;
-          this.modelBaselines.set(relPath, source);
-          if (!this.modelBuffers.has(relPath)) {
-            this.modelBuffers.set(relPath, source);
-            if (this.activeTabPath === relPath && this.textarea.value === "") {
-              this.textarea.value = source;
-              this.updateCursorInfo();
+        const fetchSource = () => this.loadModelSource!(relPath);
+        const loader = this.activity
+          ? this.activity.run("load-model", `Loading ${this.shortLabel(relPath)}…`, fetchSource, {
+              file: relPath,
+            })
+          : fetchSource();
+        void loader
+          .then((source) => {
+            if (source === null) return;
+            this.modelBaselines.set(relPath, source);
+            if (!this.modelBuffers.has(relPath)) {
+              this.modelBuffers.set(relPath, source);
+              if (this.activeTabPath === relPath && this.textarea.value === "") {
+                this.textarea.value = source;
+                this.updateCursorInfo();
+              }
             }
-          }
-          this.renderTabs();
-          this.updateTabButtons();
-        });
+          })
+          .catch(() => {
+            // Non-blocking: baseline stays absent if fetch fails
+          })
+          .finally(() => {
+            this.loadingModels.delete(relPath);
+            this.renderTabs();
+            this.updateTabButtons();
+          });
       }
     }
 
@@ -436,24 +558,31 @@ export class StudioEditor {
       label.textContent = this.shortLabel(tabPath);
       btn.appendChild(label);
 
-      if (this.isModelDirty(tabPath)) {
-        const dirty = document.createElement("span");
-        dirty.className = "editor-tab-dirty";
-        dirty.title = "Modified locally";
-        dirty.textContent = "•";
-        btn.appendChild(dirty);
-      }
+      const indicator = document.createElement("span");
+      indicator.className = "editor-tab-indicator";
 
       const diagCount = counts.get(tabPath);
-      if (diagCount && (diagCount.errors > 0 || diagCount.warnings > 0)) {
+      if (this.activeFileTabs.has(tabPath)) {
+        const spinner = document.createElement("span");
+        spinner.className = "redolt-spinner is-tab";
+        spinner.setAttribute("aria-hidden", "true");
+        indicator.appendChild(spinner);
+      } else if (diagCount && (diagCount.errors > 0 || diagCount.warnings > 0)) {
         const badge = document.createElement("span");
         badge.className =
           diagCount.errors > 0
             ? "editor-tab-badge is-error"
             : "editor-tab-badge is-warning";
         badge.textContent = String(diagCount.errors > 0 ? diagCount.errors : diagCount.warnings);
-        btn.appendChild(badge);
+        indicator.appendChild(badge);
+      } else if (this.isModelDirty(tabPath)) {
+        const dirty = document.createElement("span");
+        dirty.className = "editor-tab-dirty";
+        dirty.title = "Modified locally";
+        dirty.textContent = "•";
+        indicator.appendChild(dirty);
       }
+      btn.appendChild(indicator);
 
       btn.addEventListener("click", () => {
         this.switchTab(tabPath);
@@ -466,13 +595,15 @@ export class StudioEditor {
   private updateTabButtons(): void {
     const isModelTab = this.activeTabPath !== this.sceneFilename;
     const isCustom = this.isCustomModel(this.activeTabPath);
+    const isBusyCompile = (this.currentActivity?.byKind.compile ?? 0) > 0;
     if (this.resetFileBtn) {
       this.resetFileBtn.hidden = !isModelTab || isCustom;
-      this.resetFileBtn.disabled = !isModelTab || isCustom || !this.isModelDirty(this.activeTabPath);
+      this.resetFileBtn.disabled =
+        !isModelTab || isCustom || isBusyCompile || !this.isModelDirty(this.activeTabPath);
     }
     if (this.deleteFileBtn) {
       this.deleteFileBtn.hidden = !isCustom;
-      this.deleteFileBtn.disabled = !isCustom;
+      this.deleteFileBtn.disabled = !isCustom || isBusyCompile;
     }
   }
 
@@ -826,8 +957,11 @@ export class StudioEditor {
   setDiagnostics(diagnostics: Diagnostic[], statusSummary?: string): void {
     this.lastDiagnostics = diagnostics;
     this.diagnosticsManuallyToggled = null;
+    this.diagnosticsEl.removeAttribute("data-stale");
     if (statusSummary) {
-      this.setCompilerLabelText(statusSummary);
+      this.statusErrorLabel = null;
+      this.statusSummary = statusSummary;
+      this.syncCompilerPill();
     }
 
     const errors = diagnostics.filter((d) => d.severity === "error");
@@ -932,9 +1066,23 @@ export class StudioEditor {
       }
     }
 
+    if (this.exportDoneTimer !== null) {
+      clearTimeout(this.exportDoneTimer);
+      this.exportDoneTimer = null;
+    }
     this.exportBtn.disabled = true;
-    try {
-      const { bundle, blob } = await buildSceneZipBlob({
+    this.exportBtn.setAttribute("aria-busy", "true");
+    this.exportBtn.setAttribute("aria-label", "Export");
+    this.exportBtn.classList.remove("is-done");
+    this.exportBtn.innerHTML = "";
+    const exportSpinner = document.createElement("span");
+    exportSpinner.className = "redolt-spinner is-inline is-on-accent";
+    exportSpinner.setAttribute("aria-hidden", "true");
+    const exportText = document.createElement("span");
+    exportText.textContent = "Exporting…";
+    this.exportBtn.append(exportSpinner, exportText);
+    const runBuild = () =>
+      buildSceneZipBlob({
         sceneFilename: this.sceneFilename,
         sceneYaml: sceneText,
         modelBuffers,
@@ -942,6 +1090,11 @@ export class StudioEditor {
         customModelPaths: this.customModelPaths,
         resolveModelSource: this.loadModelSource,
       });
+
+    try {
+      const { bundle, blob } = this.activity
+        ? await this.activity.run("export", "Exporting ZIP…", runBuild)
+        : await runBuild();
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -963,7 +1116,18 @@ export class StudioEditor {
         hintTextEl.textContent = `Downloaded ${bundle.zipFilename} (${bundle.entries.length} files) · Run: redolt check ${bundle.sceneFilename} && redolt render ${bundle.sceneFilename}`;
       }
       this.exportHintEl.hidden = false;
+
+      this.exportBtn.classList.add("is-done");
+      this.exportBtn.textContent = "✓ Downloaded";
+      this.exportDoneTimer = setTimeout(() => {
+        this.exportDoneTimer = null;
+        this.exportBtn.classList.remove("is-done");
+        this.exportBtn.textContent = "Export";
+      }, 1800);
     } catch (error) {
+      this.setStatusError("Export failed");
+      this.exportBtn.classList.remove("is-done");
+      this.exportBtn.textContent = "Export";
       const hintTextEl =
         this.exportHintEl.querySelector<HTMLElement>("#export-hint-text") ??
         this.exportHintEl;
@@ -972,6 +1136,7 @@ export class StudioEditor {
       this.exportHintEl.hidden = false;
     } finally {
       this.exportBtn.disabled = false;
+      this.exportBtn.removeAttribute("aria-busy");
     }
   }
 

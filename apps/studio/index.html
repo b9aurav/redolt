@@ -14,9 +14,12 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <strong class="brand-title">Redolt Studio</strong>
       <span class="topbar-sep" aria-hidden="true"></span>
-      <span id="compiler-status" class="compiler-pill" title="Pyodide Stage 1 compiler status">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span class="compiler-label">Booting…</span>
+      <span id="compiler-status" class="compiler-pill" aria-live="polite" title="Pyodide Stage 1 compiler status">
+        <span class="status-indicator" aria-hidden="true">
+          <span class="status-dot"></span>
+          <span class="redolt-spinner"></span>
+        </span>
+        <span class="compiler-label">Initializing compiler…</span>
       </span>
       <button type="button" id="topbar-model-btn" class="model-shortcut-pill" title="Open AI model settings">
         <span class="model-dot" aria-hidden="true"></span>
@@ -36,15 +39,17 @@
           <option value="zen_courtyard">zen_courtyard</option>
           <option value="pedestal">pedestal</option>
         </select>
-        <button type="button" id="load-example-btn" class="btn-ghost">Load</button>
-        <button type="button" id="new-scene-btn" class="btn-ghost" title="Start a new scene from scratch">New
-          Scene</button>
+        <button type="button" id="load-example-btn" class="btn-ghost btn-trackable">Load</button>
+        <button type="button" id="new-scene-btn" class="btn-ghost" title="Start a new scene from scratch">New Scene</button>
       </div>
 
       <span class="topbar-sep" aria-hidden="true"></span>
 
       <details id="replays-popover" class="topbar-popover">
-        <summary class="btn-ghost">Replays ▾</summary>
+        <summary id="replays-summary" class="btn-ghost">
+          <span id="replays-spinner" class="redolt-spinner is-inline" hidden aria-hidden="true"></span>
+          <span id="replays-summary-label">Replays ▾</span>
+        </summary>
         <div class="popover-surface" role="region" aria-label="Scripted replays">
           <div id="replay-mount"></div>
         </div>
@@ -58,8 +63,9 @@
       <span class="topbar-sep" aria-hidden="true"></span>
 
       <span id="approx-notice" class="approx-badge" hidden></span>
-      <button type="button" id="export-blender-btn" class="btn-accent">Export</button>
+      <button type="button" id="export-blender-btn" class="btn-accent btn-export">Export</button>
     </div>
+    <div id="topbar-progress" class="topbar-progress" aria-hidden="true"></div>
   </header>
 
   <div id="export-hint" class="export-banner" hidden>
@@ -72,10 +78,17 @@
     <section class="studio-left" aria-label="3D viewport and YAML editor">
       <div class="pane-surface viewport-card">
         <div id="viewport-wrap" class="viewport-wrap">
-          <button type="button" id="viewport-status" class="viewport-badge"
-            title="Click to collapse/expand telemetry badge">
-            audio_dial · loading
-          </button>
+          <div class="viewport-top-left">
+            <button type="button" id="viewport-status" class="viewport-badge"
+              title="Click to collapse/expand telemetry badge">
+              audio_dial · loading
+            </button>
+            <div id="viewport-activity-badge" class="viewport-activity-badge" aria-live="polite" hidden>
+              <span class="redolt-spinner" aria-hidden="true"></span>
+              <span id="viewport-activity-label">Compiling scene…</span>
+            </div>
+          </div>
+          <div id="viewport-veil" class="viewport-veil" aria-hidden="true"></div>
 
           <div class="viewport-cam-strip" role="group" aria-label="Camera views">
             <button type="button" class="vp-pill" data-cam-preset="left">Left</button>
@@ -130,29 +143,23 @@
             </div>
           </div>
           <div class="editor-actions">
-            <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm" hidden
+            <button type="button" id="delete-file-btn" class="btn-ghost btn-danger btn-sm btn-trackable" hidden
               disabled>Delete</button>
-            <button type="button" id="reset-file-btn" class="btn-ghost btn-sm" hidden disabled>Reset file</button>
-            <button type="button" id="check-btn" class="btn-ghost btn-sm" disabled>Check</button>
-            <button type="button" id="compile-btn" class="btn-accent btn-sm" disabled>Compile</button>
+            <button type="button" id="reset-file-btn" class="btn-ghost btn-sm btn-trackable" hidden disabled>Reset file</button>
+            <button type="button" id="check-btn" class="btn-ghost btn-sm btn-trackable" disabled>Check</button>
+            <button type="button" id="compile-btn" class="btn-accent btn-sm btn-trackable" disabled>Compile</button>
           </div>
         </div>
 
-          <div id="editor-viewport" class="editor-viewport">
-            <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
-            <div class="editor-code-stage">
-              <pre id="yaml-highlight" class="yaml-highlight" aria-hidden="true"><code id="yaml-highlight-code"></code></pre>
-              <textarea
-                id="yaml-editor"
-                class="yaml-textarea"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                wrap="off"
-                aria-label="Scene YAML editor"
-              ></textarea>
-            </div>
+        <div id="editor-viewport" class="editor-viewport">
+          <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
+          <div class="editor-code-stage">
+            <pre id="yaml-highlight" class="yaml-highlight"
+              aria-hidden="true"><code id="yaml-highlight-code"></code></pre>
+            <textarea id="yaml-editor" class="yaml-textarea" spellcheck="false" autocapitalize="off" autocomplete="off"
+              wrap="off" aria-label="Scene YAML editor"></textarea>
           </div>
+        </div>
 
         <div class="editor-statusbar">
           <span id="editor-cursor" class="cursor-meta">audio_dial.yaml · ln 1, col 1 · v1</span>

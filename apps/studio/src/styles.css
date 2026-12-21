@@ -49,8 +49,62 @@ body {
   border: 0;
 }
 
+/* Shared Swiss-grid motion & progress animations */
+@keyframes redolt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes redolt-indeterminate {
+  0% {
+    transform: translateX(-45%);
+  }
+  100% {
+    transform: translateX(245%);
+  }
+}
+
+@keyframes redolt-pulse-fade {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.redolt-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 85, 26, 0.25);
+  border-top-color: var(--studio-accent);
+  animation: redolt-spin 0.72s linear infinite;
+  flex: 0 0 auto;
+}
+
+.redolt-spinner.is-inline {
+  width: 11px;
+  height: 11px;
+}
+
+.redolt-spinner.is-on-accent {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+}
+
+.redolt-spinner.is-tab {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+
 /* Top bar (46px Swiss grid strip) */
 .topbar {
+  position: relative;
   height: 46px;
   display: flex;
   align-items: center;
@@ -59,6 +113,34 @@ body {
   padding: 0 14px;
   background: var(--studio-surface);
   border-bottom: 1px solid var(--studio-border);
+}
+
+.topbar-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.topbar-progress.is-active {
+  opacity: 1;
+}
+
+.topbar-progress::before {
+  content: "";
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--studio-accent), transparent);
+}
+
+.topbar-progress.is-active::before {
+  animation: redolt-indeterminate 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .topbar-left,
@@ -118,6 +200,16 @@ body {
   border-color: #36455c;
 }
 
+.status-indicator {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 12px;
+}
+
 .status-dot,
 .model-dot {
   width: 7px;
@@ -125,6 +217,22 @@ body {
   border-radius: 50%;
   background: var(--studio-muted);
   flex: 0 0 auto;
+}
+
+.compiler-pill .redolt-spinner {
+  display: none;
+}
+
+.compiler-pill.is-busy .status-dot {
+  display: none;
+}
+
+.compiler-pill.is-busy .redolt-spinner {
+  display: inline-block;
+}
+
+.compiler-pill.is-busy {
+  color: var(--studio-fg);
 }
 
 .compiler-pill.is-ready .status-dot {
@@ -137,6 +245,15 @@ body {
 
 .compiler-pill.is-restarting .status-dot {
   background: var(--studio-warn);
+}
+
+.compiler-pill.is-error .status-dot {
+  background: var(--studio-error);
+}
+
+.compiler-pill.is-error {
+  color: var(--studio-error);
+  border-color: rgba(248, 113, 113, 0.45);
 }
 
 .model-shortcut-pill.is-ok .model-dot {
@@ -217,6 +334,51 @@ input:focus-visible {
 .btn-ghost:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.btn-trackable {
+  position: relative;
+}
+
+.btn-trackable.is-busy {
+  color: transparent !important;
+  opacity: 0.88;
+}
+
+.btn-trackable.is-busy::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 85, 26, 0.3);
+  border-top-color: var(--studio-accent);
+  animation: redolt-spin 0.72s linear infinite;
+}
+
+.btn-accent.btn-trackable.is-busy::after {
+  border-color: rgba(255, 255, 255, 0.32);
+  border-top-color: #ffffff;
+}
+
+.btn-export {
+  min-width: 112px;
+  gap: 6px;
+}
+
+.btn-export.is-done {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: var(--studio-ok);
+}
+
+#replays-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .approx-badge {
@@ -350,12 +512,22 @@ input:focus-visible {
   height: 100%;
 }
 
-.viewport-badge {
+.viewport-top-left {
   position: absolute;
   top: 10px;
   left: 10px;
   z-index: 4;
-  max-width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 260px);
+  pointer-events: none;
+}
+
+.viewport-badge {
+  position: static;
+  pointer-events: auto;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -368,6 +540,36 @@ input:focus-visible {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+.viewport-activity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 85, 26, 0.45);
+  border-radius: 4px;
+  background: rgba(18, 23, 32, 0.88);
+  color: var(--studio-fg);
+  font-family: var(--studio-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.viewport-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgba(12, 15, 20, 0.36);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.viewport-veil.is-active {
+  opacity: 1;
 }
 
 .viewport-badge.is-compact {
@@ -668,6 +870,15 @@ input:focus-visible {
   font-weight: 600;
 }
 
+.editor-tab-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
 .editor-tab-dirty {
   color: var(--studio-accent);
   font-weight: 700;
@@ -913,6 +1124,9 @@ input:focus-visible {
 }
 
 .problems-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 0;
   background: transparent;
   color: #9fb0c6;
@@ -921,6 +1135,10 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   padding: 2px 4px;
+}
+
+.problems-toggle.is-busy {
+  color: var(--studio-fg);
 }
 
 .problems-toggle.has-errors {
@@ -978,8 +1196,35 @@ input:focus-visible {
   cursor: pointer;
 }
 
+.diagnostics-panel[data-stale="true"] .diag-item {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.diag-updating {
+  color: var(--studio-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
 .diag-item:hover {
   background: rgba(255, 255, 255, 0.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .redolt-spinner,
+  .btn-trackable.is-busy::after {
+    animation: redolt-pulse-fade 1.2s ease-in-out infinite;
+    border-color: var(--studio-accent);
+  }
+  .btn-accent.btn-trackable.is-busy::after {
+    border-color: #ffffff;
+  }
+  .topbar-progress.is-active::before {
+    width: 100%;
+    background: var(--studio-accent);
+    animation: redolt-pulse-fade 1.2s ease-in-out infinite;
+  }
 }
 
 .diag-error {

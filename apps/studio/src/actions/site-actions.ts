@@ -1,3 +1,4 @@
+import type { ActivityTracker } from "../activity-tracker";
 import { mergeSpatialMetadata } from "../catalog/metadata";
 import { loadBundledModelSource, parseModelParams } from "../catalog/models";
 import { StudioTransport } from "../transport/studio-transport";
@@ -19,6 +20,7 @@ export interface StudioActionContext {
   transport: StudioTransport;
   baseUrl: string;
   fallbackModels: ModelCatalogEntry[];
+  activity?: ActivityTracker;
   onSceneLoaded?: (name: string) => void;
 }
 
@@ -284,12 +286,16 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         };
       }
 
-      const res = await ctx.transport.check(candidate, {
-        verifyGeometry: Boolean(args.verify_geometry),
-        fileLabel,
-        caller,
-        modelOverrides: activeOverrides,
-      });
+      const runCheck = () =>
+        ctx.transport.check(candidate, {
+          verifyGeometry: Boolean(args.verify_geometry),
+          fileLabel,
+          caller,
+          modelOverrides: activeOverrides,
+        });
+      const res = ctx.activity
+        ? await ctx.activity.run("check", `Checking ${fileLabel}…`, runCheck, { file: fileLabel })
+        : await runCheck();
 
       if (!res.ok) {
         if (caller === "local" && res.diagnostics.length > 0) {
@@ -471,15 +477,20 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         }
       }
 
-      const compiled = await ctx.transport.compile(nextYaml, {
-        fileLabel: ctx.editor.getFilename(),
-        caller,
-        modelOverrides,
-      });
+      const sceneFilename = ctx.editor.getFilename();
+      const runCompile = () =>
+        ctx.transport.compile(nextYaml, {
+          fileLabel: sceneFilename,
+          caller,
+          modelOverrides,
+        });
+      const compiled = ctx.activity
+        ? await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, runCompile, { file: sceneFilename })
+        : await runCompile();
 
       if (!compiled.ok || !compiled.ir || !compiled.meshes) {
         ctx.editor.setDiagnostics(compiled.diagnostics);
-        const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
+        const formatted = formatDiags(compiled.diagnostics, sceneFilename);
         return {
           ok: false,
           applied: false,
@@ -496,11 +507,17 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const version = ctx.editor.setYaml(nextYaml);
-      await ctx.viewport.loadCompiledScene(
-        ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
-        compiled.ir,
-        compiled.meshes,
-      );
+      const loadVp = () =>
+        ctx.viewport.loadCompiledScene(
+          sceneFilename.replace(/\.ya?ml$/i, ""),
+          compiled.ir!,
+          compiled.meshes!,
+        );
+      if (ctx.activity) {
+        await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, loadVp, { file: sceneFilename });
+      } else {
+        await loadVp();
+      }
       ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
       const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
 
@@ -605,11 +622,15 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const caller = callCtx?.callerOrigin || "local";
-      const compiled = await ctx.transport.compile(sceneYaml, {
-        fileLabel: ctx.editor.getFilename(),
-        caller,
-        modelOverrides: candidateOverrides,
-      });
+      const runModelCompile = () =>
+        ctx.transport.compile(sceneYaml, {
+          fileLabel: ctx.editor.getFilename(),
+          caller,
+          modelOverrides: candidateOverrides,
+        });
+      const compiled = ctx.activity
+        ? await ctx.activity.run("compile", `Compiling ${normPath}…`, runModelCompile, { file: normPath })
+        : await runModelCompile();
 
       if (!compiled.ok || !compiled.ir || !compiled.meshes) {
         ctx.editor.setDiagnostics(compiled.diagnostics);
@@ -632,11 +653,17 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const version = ctx.editor.setModelYaml(normPath, nextModelYaml, baseline);
-      await ctx.viewport.loadCompiledScene(
-        ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
-        compiled.ir,
-        compiled.meshes,
-      );
+      const loadModelVp = () =>
+        ctx.viewport.loadCompiledScene(
+          ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
+          compiled.ir!,
+          compiled.meshes!,
+        );
+      if (ctx.activity) {
+        await ctx.activity.run("compile", `Compiling ${normPath}…`, loadModelVp, { file: normPath });
+      } else {
+        await loadModelVp();
+      }
       ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
       const formatted = formatDiags(compiled.diagnostics, normPath);
 
@@ -687,72 +714,78 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         };
       }
 
-      const yamlRes = await fetch(`${ctx.baseUrl}${spec.yamlPath}`, { cache: "no-store" });
-      if (!yamlRes.ok) {
-        return {
-          ok: false,
-          reason: "E_ASSET_MISSING",
-          message: `Failed to load ${spec.yamlPath} (${yamlRes.status}).`,
-        };
-      }
-      const yamlText = await yamlRes.text();
-
-      if (ctx.transport.getState() === "READY") {
-        const compiled = await ctx.transport.compile(yamlText, {
-          fileLabel: spec.filename,
-          caller: "local",
-        });
-        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-          ctx.editor.setDiagnostics(compiled.diagnostics);
+      const runLoadExample = async () => {
+        const yamlRes = await fetch(`${ctx.baseUrl}${spec.yamlPath}`, { cache: "no-store" });
+        if (!yamlRes.ok) {
           return {
             ok: false,
-            reason: compiled.reason ?? "E_SCHEMA",
-            message: compiled.detail ?? compiled.diagnostics[0]?.message ?? "Failed to compile example.",
-            diagnostics: compiled.diagnostics,
+            reason: "E_ASSET_MISSING",
+            message: `Failed to load ${spec.yamlPath} (${yamlRes.status}).`,
           };
         }
-        const version = ctx.editor.setYaml(yamlText, spec.filename, {
-          clearModelOverrides: true,
-        });
-        await ctx.viewport.loadCompiledScene(key, compiled.ir, compiled.meshes);
-        ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
-        ctx.onSceneLoaded?.(key);
-        return {
-          ok: true,
-          example: key,
-          filename: spec.filename,
-          version,
-          object_count: compiled.ir.objects.length,
-          diagnostics: compiled.diagnostics as Diagnostic[],
-          elapsed_ms: compiled.elapsedMs,
-        };
-      }
+        const yamlText = await yamlRes.text();
 
-      if (spec.preloadIrPath) {
-        await ctx.viewport.loadPreload(
-          key,
-          `${ctx.baseUrl}${spec.preloadIrPath}`,
-          `${ctx.baseUrl}preload/meshes/`,
-        );
-        const version = ctx.editor.setYaml(yamlText, spec.filename, {
-          clearModelOverrides: true,
-        });
-        ctx.editor.setDiagnostics([]);
-        ctx.onSceneLoaded?.(key);
-        return {
-          ok: true,
-          example: key,
-          filename: spec.filename,
-          version,
-        };
-      }
+        if (ctx.transport.getState() === "READY") {
+          const compiled = await ctx.transport.compile(yamlText, {
+            fileLabel: spec.filename,
+            caller: "local",
+          });
+          if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+            ctx.editor.setDiagnostics(compiled.diagnostics);
+            return {
+              ok: false,
+              reason: compiled.reason ?? "E_SCHEMA",
+              message: compiled.detail ?? compiled.diagnostics[0]?.message ?? "Failed to compile example.",
+              diagnostics: compiled.diagnostics,
+            };
+          }
+          const version = ctx.editor.setYaml(yamlText, spec.filename, {
+            clearModelOverrides: true,
+          });
+          await ctx.viewport.loadCompiledScene(key, compiled.ir, compiled.meshes);
+          ctx.editor.setDiagnostics(compiled.diagnostics, "Ready");
+          ctx.onSceneLoaded?.(key);
+          return {
+            ok: true,
+            example: key,
+            filename: spec.filename,
+            version,
+            object_count: compiled.ir.objects.length,
+            diagnostics: compiled.diagnostics as Diagnostic[],
+            elapsed_ms: compiled.elapsedMs,
+          };
+        }
 
-      return {
-        ok: false,
-        reason: "E_NOT_READY",
-        retry_after_ms: 2000,
-        message: "Pyodide compiler is still booting; retry in 2 seconds.",
+        if (spec.preloadIrPath) {
+          await ctx.viewport.loadPreload(
+            key,
+            `${ctx.baseUrl}${spec.preloadIrPath}`,
+            `${ctx.baseUrl}preload/meshes/`,
+          );
+          const version = ctx.editor.setYaml(yamlText, spec.filename, {
+            clearModelOverrides: true,
+          });
+          ctx.editor.setDiagnostics([]);
+          ctx.onSceneLoaded?.(key);
+          return {
+            ok: true,
+            example: key,
+            filename: spec.filename,
+            version,
+          };
+        }
+
+        return {
+          ok: false,
+          reason: "E_NOT_READY",
+          retry_after_ms: 2000,
+          message: "Pyodide compiler is still booting; retry in 2 seconds.",
+        };
       };
+
+      return ctx.activity
+        ? ctx.activity.run("load-scene", `Loading ${key}…`, runLoadExample, { file: spec.filename })
+        : runLoadExample();
     },
   };
 

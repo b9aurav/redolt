@@ -1,4 +1,5 @@
 import "./styles.css";
+import { ActivityTracker } from "./activity-tracker";
 import {
   BUNDLED_EXAMPLES,
   bindStudioActions,
@@ -303,6 +304,7 @@ async function bootAssistant(
 async function main(): Promise<void> {
   const siteBase = new URL(import.meta.env.BASE_URL, window.location.origin).href;
 
+  const activity = new ActivityTracker();
   const transport = new StudioTransport({ baseUrl: siteBase });
 
   const viewport = new StudioViewport({
@@ -335,48 +337,102 @@ async function main(): Promise<void> {
     gutterEl: document.getElementById("editor-gutter"),
     highlightPreEl: document.getElementById("yaml-highlight"),
     highlightCodeEl: document.getElementById("yaml-highlight-code"),
+    activity,
     loadModelSource: (relPath) => loadBundledModelSource(siteBase, relPath),
     onCheck: () => void runCheckNow(),
     onCompile: () => void runCompileNow(),
   });
 
+  let endBootTask: (() => void) | null = activity.begin("pyodide-boot", "Loading Pyodide…");
+
   transport.onStateChange((state, detail) => {
+    if (state === "READY") {
+      endBootTask?.();
+      endBootTask = null;
+      editor.setStatusError(null);
+    } else if (state === "RESTARTING") {
+      if (detail) {
+        endBootTask?.();
+        endBootTask = null;
+        editor.setStatusError("Compiler error");
+      } else if (!endBootTask) {
+        endBootTask = activity.begin("pyodide-boot", "Restarting compiler…");
+      }
+    } else if (!endBootTask) {
+      endBootTask = activity.begin("pyodide-boot", "Loading Pyodide…");
+    }
     editor.setCompilerState(state, detail);
   });
 
   runCheckNow = async () => {
+    const activeFile = editor.getActiveTabPath();
     const modelOverrides = editor.getModelOverrides();
-    const res = await transport.check(editor.getYaml(), {
-      verifyGeometry: false,
-      fileLabel: editor.getFilename(),
-      caller: "local",
-      modelOverrides,
-    });
-    if (res.ok) {
-      editor.setDiagnostics(res.diagnostics, `Ready · checked in ${res.elapsedMs ?? 0} ms`);
-    } else if (res.diagnostics.length > 0) {
-      editor.setDiagnostics(res.diagnostics);
-    }
+    await activity.run(
+      "check",
+      `Checking ${activeFile === editor.getFilename() ? activeFile : activeFile.replace(/^models\//, "")}…`,
+      async () => {
+        try {
+          const res = await transport.check(editor.getYaml(), {
+            verifyGeometry: false,
+            fileLabel: editor.getFilename(),
+            caller: "local",
+            modelOverrides,
+          });
+          if (res.ok) {
+            editor.setDiagnostics(res.diagnostics, `Ready · checked in ${res.elapsedMs ?? 0} ms`);
+          } else {
+            if (res.reason !== "E_NOT_READY") {
+              editor.setStatusError(res.reason === "E_COMPILE_TIMEOUT" ? "Check timed out" : "Compiler error");
+            }
+            if (res.diagnostics.length > 0) {
+              editor.setDiagnostics(res.diagnostics);
+            }
+          }
+        } catch (error) {
+          editor.setStatusError("Check failed");
+          throw error;
+        }
+      },
+      { file: activeFile },
+    );
   };
 
   runCompileNow = async () => {
+    const activeFile = editor.getActiveTabPath();
     const yaml = editor.getYaml();
     const modelOverrides = editor.getModelOverrides();
-    const res = await transport.compile(yaml, {
-      fileLabel: editor.getFilename(),
-      caller: "local",
-      modelOverrides,
-    });
-    if (res.ok && res.ir && res.meshes) {
-      await viewport.loadCompiledScene(
-        editor.getFilename().replace(/\.ya?ml$/i, ""),
-        res.ir,
-        res.meshes,
-      );
-      editor.setDiagnostics(res.diagnostics, `Ready · compiled in ${res.elapsedMs ?? 0} ms`);
-    } else if (res.diagnostics.length > 0) {
-      editor.setDiagnostics(res.diagnostics);
-    }
+    await activity.run(
+      "compile",
+      `Compiling ${activeFile === editor.getFilename() ? activeFile : activeFile.replace(/^models\//, "")}…`,
+      async () => {
+        try {
+          const res = await transport.compile(yaml, {
+            fileLabel: editor.getFilename(),
+            caller: "local",
+            modelOverrides,
+          });
+          if (res.ok && res.ir && res.meshes) {
+            await viewport.loadCompiledScene(
+              editor.getFilename().replace(/\.ya?ml$/i, ""),
+              res.ir,
+              res.meshes,
+            );
+            editor.setDiagnostics(res.diagnostics, `Ready · compiled in ${res.elapsedMs ?? 0} ms`);
+          } else {
+            if (res.reason !== "E_NOT_READY") {
+              editor.setStatusError(res.reason === "E_COMPILE_TIMEOUT" ? "Compile timed out" : "Compiler error");
+            }
+            if (res.diagnostics.length > 0) {
+              editor.setDiagnostics(res.diagnostics);
+            }
+          }
+        } catch (error) {
+          editor.setStatusError("Compile failed");
+          throw error;
+        }
+      },
+      { file: activeFile },
+    );
   };
 
   // Debounced live check when user edits YAML while compiler is READY
@@ -407,6 +463,7 @@ async function main(): Promise<void> {
     transport,
     baseUrl: siteBase,
     fallbackModels,
+    activity,
   });
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
@@ -591,7 +648,10 @@ async function main(): Promise<void> {
     if (!Object.hasOwn(BUNDLED_EXAMPLES, key)) return;
     const loadAction = actionsByName.get("load_example_scene");
     if (!loadAction) return;
-    await loadAction.execute({ example: key }, { callerOrigin: "local" });
+    const res = (await loadAction.execute({ example: key }, { callerOrigin: "local" })) as { ok?: boolean };
+    if (res?.ok === false) {
+      editor.setStatusError("Load failed");
+    }
   });
 
   // Mount Scripted Replay (real validator) & Benchmark Evidence drawer
@@ -599,6 +659,7 @@ async function main(): Promise<void> {
   if (replayMount) {
     new AgentReplayPanel({
       container: replayMount,
+      activity,
       depsFactory: ({ onLog, onStatus }) => ({
         transport,
         editor,
@@ -609,6 +670,85 @@ async function main(): Promise<void> {
       }),
     });
   }
+
+  // Subscribe UI surfaces to centralized ActivityTracker
+  const topbarProgressEl = document.getElementById("topbar-progress");
+  const viewportActivityBadgeEl = document.getElementById("viewport-activity-badge");
+  const viewportActivityLabelEl = document.getElementById("viewport-activity-label");
+  const viewportVeilEl = document.getElementById("viewport-veil");
+  const replaysSpinnerEl = document.getElementById("replays-spinner");
+  const replaysSummaryLabelEl = document.getElementById("replays-summary-label");
+  const checkBtnEl = document.getElementById("check-btn") as HTMLButtonElement | null;
+  const compileBtnEl = document.getElementById("compile-btn") as HTMLButtonElement | null;
+  const resetFileBtnEl = document.getElementById("reset-file-btn") as HTMLButtonElement | null;
+  const deleteFileBtnEl = document.getElementById("delete-file-btn") as HTMLButtonElement | null;
+
+  const setBtnBusy = (btn: HTMLButtonElement | null, immediateBusy: boolean, showSpinner: boolean, alsoDisabled = immediateBusy) => {
+    if (!btn) return;
+    if (immediateBusy) {
+      btn.setAttribute("aria-busy", "true");
+    } else {
+      btn.removeAttribute("aria-busy");
+    }
+    btn.classList.toggle("is-busy", immediateBusy && showSpinner);
+    if (alsoDisabled) {
+      btn.disabled = true;
+    }
+  };
+
+  activity.subscribe((snap) => {
+    editor.setActivityState(snap);
+
+    topbarProgressEl?.classList.toggle("is-active", snap.showBarSpinner);
+
+    const isCheckBusy = snap.byKind.check > 0;
+    const isCompileBusy = snap.byKind.compile > 0;
+    const isLoadSceneBusy = snap.byKind["load-scene"] > 0;
+    const isReady = transport.getState() === "READY";
+
+    setBtnBusy(loadExampleBtn, isLoadSceneBusy, snap.showBarSpinner, false);
+    loadExampleBtn.disabled = isLoadSceneBusy;
+    if (newFileCreateBtn) {
+      setBtnBusy(newFileCreateBtn, isCompileBusy, snap.showBarSpinner, false);
+    }
+    setBtnBusy(checkBtnEl, isCheckBusy, snap.showBarSpinner, false);
+    if (checkBtnEl) checkBtnEl.disabled = !isReady || isCheckBusy;
+    setBtnBusy(compileBtnEl, isCompileBusy, snap.showBarSpinner, false);
+    if (compileBtnEl) compileBtnEl.disabled = !isReady || isCompileBusy;
+    setBtnBusy(resetFileBtnEl, isCompileBusy, snap.showBarSpinner, false);
+    setBtnBusy(deleteFileBtnEl, isCompileBusy, snap.showBarSpinner, false);
+
+    // Scripted Replay trigger indicator even when popover is closed
+    const replayTask = snap.activeTasks.find((t) => t.kind === "replay");
+    if (replaysSpinnerEl && replaysSummaryLabelEl) {
+      if (replayTask && snap.showBarSpinner) {
+        replaysSpinnerEl.hidden = false;
+        replaysSummaryLabelEl.textContent = replayTask.label;
+      } else {
+        replaysSpinnerEl.hidden = true;
+        replaysSummaryLabelEl.textContent = "Replays ▾";
+      }
+    }
+
+    // Non-blocking 3D viewport activity badge & gentle veil (>250ms compiles/loads)
+    const vpTask = snap.activeTasks.find(
+      (t) =>
+        t.kind === "compile" ||
+        t.kind === "load-scene" ||
+        t.kind === "replay" ||
+        t.kind === "pyodide-boot",
+    );
+    if (viewportActivityBadgeEl && viewportActivityLabelEl) {
+      if (vpTask && snap.showBarSpinner) {
+        viewportActivityBadgeEl.hidden = false;
+        viewportActivityLabelEl.textContent =
+          vpTask.kind === "pyodide-boot" ? "Initializing compiler…" : vpTask.label;
+      } else {
+        viewportActivityBadgeEl.hidden = true;
+      }
+    }
+    viewportVeilEl?.classList.toggle("is-active", snap.showViewportDim);
+  });
 
   const benchMount = document.getElementById("bench-mount");
   if (benchMount) {
