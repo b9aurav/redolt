@@ -89,10 +89,12 @@
               <span id="editor-cursor" class="pane-meta">audio_dial.yaml · Ln 1, Col 1 · v1</span>
             </div>
             <div class="editor-header-actions">
+              <button type="button" id="reset-file-btn" class="btn-secondary" hidden disabled>Reset file</button>
               <button type="button" id="check-btn" class="btn-secondary" disabled>Check</button>
               <button type="button" id="compile-btn" class="btn-primary" disabled>Compile &amp; Preview</button>
             </div>
           </div>
+          <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="Scene and model files"></div>
           <textarea
             id="yaml-editor"
             class="yaml-textarea"

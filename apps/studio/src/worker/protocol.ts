@@ -3,6 +3,7 @@ import type { SceneIR } from "@engine-three/types";
 export interface Diagnostic {
   code: string;
   severity: "error" | "warning";
+  file?: string | null;
   line: number;
   column: number;
   path: string;
@@ -51,12 +52,14 @@ export type WorkerRequest =
       yaml: string;
       verifyGeometry?: boolean;
       fileLabel?: string;
+      modelOverrides?: Record<string, string>;
     }
   | {
       id: string;
       type: "COMPILE";
       yaml: string;
       fileLabel?: string;
+      modelOverrides?: Record<string, string>;
     }
   | {
       id: string;

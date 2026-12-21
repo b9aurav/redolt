@@ -8,7 +8,7 @@ import {
 import {
   STUDIO_SYNC_CHANNEL,
 } from "./bridge/update-window";
-import { loadFallbackModelCatalog } from "./catalog/models";
+import { loadBundledModelSource, loadFallbackModelCatalog } from "./catalog/models";
 import { StudioTransport } from "./transport/studio-transport";
 import { AgentReplayPanel } from "./ui/agent-panel";
 import { BenchPanel } from "./ui/bench-panel";
@@ -273,6 +273,9 @@ async function main(): Promise<void> {
     approxNoticeEl: document.getElementById("approx-notice"),
     checkBtn: document.getElementById("check-btn") as HTMLButtonElement,
     compileBtn: document.getElementById("compile-btn") as HTMLButtonElement,
+    tabsEl: document.getElementById("editor-tabs"),
+    resetFileBtn: document.getElementById("reset-file-btn") as HTMLButtonElement,
+    loadModelSource: (relPath) => loadBundledModelSource(siteBase, relPath),
     onCheck: () => void runCheckNow(),
     onCompile: () => void runCompileNow(),
   });
@@ -282,10 +285,12 @@ async function main(): Promise<void> {
   });
 
   runCheckNow = async () => {
+    const modelOverrides = editor.getModelOverrides();
     const res = await transport.check(editor.getYaml(), {
       verifyGeometry: false,
       fileLabel: editor.getFilename(),
       caller: "local",
+      modelOverrides,
     });
     if (res.ok) {
       editor.setDiagnostics(res.diagnostics, `Compiler Ready (checked in ${res.elapsedMs ?? 0} ms)`);
@@ -296,9 +301,11 @@ async function main(): Promise<void> {
 
   runCompileNow = async () => {
     const yaml = editor.getYaml();
+    const modelOverrides = editor.getModelOverrides();
     const res = await transport.compile(yaml, {
       fileLabel: editor.getFilename(),
       caller: "local",
+      modelOverrides,
     });
     if (res.ok && res.ir && res.meshes) {
       await viewport.loadCompiledScene(

@@ -1,4 +1,4 @@
-import { validateYamlLimits } from "../worker/limits";
+import { validateScenePayloadLimits, validateYamlLimits } from "../worker/limits";
 import type {
   CheckResponse,
   CompileResponse,
@@ -513,7 +513,12 @@ export class StudioTransport {
 
   async check(
     yaml: string,
-    options: { verifyGeometry?: boolean; fileLabel?: string; caller?: string } = {},
+    options: {
+      verifyGeometry?: boolean;
+      fileLabel?: string;
+      caller?: string;
+      modelOverrides?: Record<string, string>;
+    } = {},
   ): Promise<TransportCheckResult> {
     const caller = options.caller ?? "local";
     const guard = this.checkCallerGuard(caller);
@@ -537,7 +542,13 @@ export class StudioTransport {
       };
     }
 
-    const limitCheck = validateYamlLimits(yaml);
+    const modelOverrides =
+      options.modelOverrides && Object.keys(options.modelOverrides).length > 0
+        ? options.modelOverrides
+        : undefined;
+    const limitCheck = modelOverrides
+      ? validateScenePayloadLimits(yaml, modelOverrides)
+      : validateYamlLimits(yaml);
     if (!limitCheck.ok) {
       const detail = limitCheck.detail ?? "YAML input limit exceeded.";
       return {
@@ -577,6 +588,7 @@ export class StudioTransport {
         yaml,
         verifyGeometry: options.verifyGeometry ?? false,
         fileLabel: options.fileLabel ?? "scene.yaml",
+        modelOverrides,
       });
     });
 
@@ -588,7 +600,11 @@ export class StudioTransport {
 
   async compile(
     yaml: string,
-    options: { fileLabel?: string; caller?: string } = {},
+    options: {
+      fileLabel?: string;
+      caller?: string;
+      modelOverrides?: Record<string, string>;
+    } = {},
   ): Promise<TransportCompileResult> {
     const caller = options.caller ?? "local";
     const guard = this.checkCallerGuard(caller);
@@ -612,7 +628,13 @@ export class StudioTransport {
       };
     }
 
-    const limitCheck = validateYamlLimits(yaml);
+    const modelOverrides =
+      options.modelOverrides && Object.keys(options.modelOverrides).length > 0
+        ? options.modelOverrides
+        : undefined;
+    const limitCheck = modelOverrides
+      ? validateScenePayloadLimits(yaml, modelOverrides)
+      : validateYamlLimits(yaml);
     if (!limitCheck.ok) {
       const detail = limitCheck.detail ?? "YAML input limit exceeded.";
       return {
@@ -650,6 +672,7 @@ export class StudioTransport {
         type: "COMPILE",
         yaml,
         fileLabel: options.fileLabel ?? "scene.yaml",
+        modelOverrides,
       });
     });
 

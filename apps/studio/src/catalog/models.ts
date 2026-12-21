@@ -66,3 +66,103 @@ export async function loadFallbackModelCatalog(baseUrl: string): Promise<ModelIn
   );
   return [...entries, ...BUILTIN_MODELS];
 }
+
+const IMPORT_MODEL_PATTERN = /^models\/[A-Za-z0-9._-]+\.model\.yaml$/;
+
+function normalizeImportedModelPath(raw: string): string | null {
+  let cleaned = raw.trim();
+  if (!cleaned) return null;
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  if (!cleaned || cleaned.startsWith("builtin:")) return null;
+  cleaned = cleaned.replace(/^\.\//, "");
+  if (cleaned.includes("..") || cleaned.includes("\\")) return null;
+  return IMPORT_MODEL_PATTERN.test(cleaned) ? cleaned : null;
+}
+
+/** Extract imported relative `models/*.model.yaml` paths from scene YAML text. */
+export function parseSceneImports(yamlText: string): string[] {
+  const results: string[] = [];
+  const seen = new Set<string>();
+  const addPath = (candidate: string) => {
+    const norm = normalizeImportedModelPath(candidate);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      results.push(norm);
+    }
+  };
+
+  const lines = yamlText.split(/\r?\n/);
+  let inImportList = false;
+  let importIndent = 0;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    const indent = rawLine.length - rawLine.trimStart().length;
+
+    if (inImportList) {
+      if (indent <= importIndent && !trimmed.startsWith("-")) {
+        inImportList = false;
+      } else {
+        const itemMatch = trimmed.match(/^-\s+([^#]+)/);
+        if (itemMatch) {
+          addPath(itemMatch[1]);
+        }
+        continue;
+      }
+    }
+
+    const topMatch = rawLine.match(/^(\s*)import\s*:\s*(.*)$/);
+    if (!topMatch) continue;
+
+    importIndent = topMatch[1].length;
+    const rhs = topMatch[2].replace(/\s+#.*$/, "").trim();
+    if (!rhs) {
+      inImportList = true;
+      continue;
+    }
+    if (rhs.startsWith("[") && rhs.endsWith("]")) {
+      const inner = rhs.slice(1, -1);
+      for (const part of inner.split(",")) {
+        addPath(part);
+      }
+      continue;
+    }
+    addPath(rhs);
+  }
+
+  return results;
+}
+
+const bundledSourceCache = new Map<string, string>();
+
+/** Fetch the baseline source text of a bundled `.model.yaml` file. */
+export async function loadBundledModelSource(
+  baseUrl: string,
+  relPath: string,
+): Promise<string | null> {
+  const norm = normalizeImportedModelPath(relPath);
+  if (!norm) return null;
+  const cacheKey = `${baseUrl}|${norm}`;
+  const cached = bundledSourceCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+  try {
+    const res = await fetch(`${baseUrl}preload/${norm}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const text = await res.text();
+    bundledSourceCache.set(cacheKey, text);
+    return text;
+  } catch {
+    return null;
+  }
+}

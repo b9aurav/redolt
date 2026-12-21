@@ -130,10 +130,12 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
     execute: async (args, callCtx) => {
       const candidate = typeof args.yaml === "string" ? args.yaml : ctx.editor.getYaml();
       const caller = callCtx?.callerOrigin || "local";
+      const modelOverrides = caller === "local" ? ctx.editor.getModelOverrides() : undefined;
       const res = await ctx.transport.check(candidate, {
         verifyGeometry: Boolean(args.verify_geometry),
         fileLabel: ctx.editor.getFilename(),
         caller,
+        modelOverrides,
       });
 
       if (!res.ok) {
@@ -280,9 +282,11 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const caller = callCtx?.callerOrigin || "local";
+      const modelOverrides = caller === "local" ? ctx.editor.getModelOverrides() : undefined;
       const compiled = await ctx.transport.compile(nextYaml, {
         fileLabel: ctx.editor.getFilename(),
         caller,
+        modelOverrides,
       });
 
       if (!compiled.ok || !compiled.ir || !compiled.meshes) {
@@ -374,7 +378,9 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
             diagnostics: compiled.diagnostics,
           };
         }
-        const version = ctx.editor.setYaml(yamlText, spec.filename);
+        const version = ctx.editor.setYaml(yamlText, spec.filename, {
+          clearModelOverrides: true,
+        });
         await ctx.viewport.loadCompiledScene(key, compiled.ir, compiled.meshes);
         ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
         ctx.onSceneLoaded?.(key);
@@ -395,7 +401,9 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           `${ctx.baseUrl}${spec.preloadIrPath}`,
           `${ctx.baseUrl}preload/meshes/`,
         );
-        const version = ctx.editor.setYaml(yamlText, spec.filename);
+        const version = ctx.editor.setYaml(yamlText, spec.filename, {
+          clearModelOverrides: true,
+        });
         ctx.editor.setDiagnostics([]);
         ctx.onSceneLoaded?.(key);
         return {

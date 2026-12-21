@@ -1,7 +1,15 @@
+import { parseSceneImports } from "../catalog/models";
+import { buildZipBlob } from "../export/zip";
 import type { CompilerState } from "../transport/studio-transport";
 import type { Diagnostic } from "../worker/protocol";
 
 export type EditorDiagnostic = Diagnostic;
+
+interface TabViewState {
+  selectionStart: number;
+  selectionEnd: number;
+  scrollTop: number;
+}
 
 export class StudioEditor {
   private readonly textarea: HTMLTextAreaElement;
@@ -13,8 +21,19 @@ export class StudioEditor {
   private readonly approxNoticeEl: HTMLElement | null;
   private readonly checkBtn: HTMLButtonElement | null;
   private readonly compileBtn: HTMLButtonElement | null;
+  private readonly tabsEl: HTMLElement | null;
+  private readonly resetFileBtn: HTMLButtonElement | null;
+  private readonly loadModelSource?: (relPath: string) => Promise<string | null>;
 
-  private filename = "audio_dial.yaml";
+  private sceneFilename = "audio_dial.yaml";
+  private sceneYaml = "";
+  private activeTabPath = "audio_dial.yaml";
+  private importedModelPaths: string[] = [];
+  private modelBaselines = new Map<string, string>();
+  private modelBuffers = new Map<string, string>();
+  private loadingModels = new Set<string>();
+  private tabViewStates = new Map<string, TabViewState>();
+  private lastDiagnostics: Diagnostic[] = [];
   private version = 1;
   private onEditCallbacks = new Set<() => void>();
 
@@ -28,6 +47,9 @@ export class StudioEditor {
     approxNoticeEl?: HTMLElement | null;
     checkBtn?: HTMLButtonElement | null;
     compileBtn?: HTMLButtonElement | null;
+    tabsEl?: HTMLElement | null;
+    resetFileBtn?: HTMLButtonElement | null;
+    loadModelSource?: (relPath: string) => Promise<string | null>;
     onCheck?: () => void;
     onCompile?: () => void;
   }) {
@@ -40,14 +62,27 @@ export class StudioEditor {
     this.approxNoticeEl = options.approxNoticeEl ?? null;
     this.checkBtn = options.checkBtn ?? null;
     this.compileBtn = options.compileBtn ?? null;
+    this.tabsEl = options.tabsEl ?? null;
+    this.resetFileBtn = options.resetFileBtn ?? null;
+    this.loadModelSource = options.loadModelSource;
 
+    this.sceneYaml = options.textarea.value;
     this.setCompilerState("BOOTING");
     this.bindEvents(options.onCheck, options.onCompile);
+    this.syncTabsFromSceneImports();
   }
 
   private bindEvents(onCheck?: () => void, onCompile?: () => void): void {
     const syncCursor = () => this.updateCursorInfo();
     this.textarea.addEventListener("input", () => {
+      if (this.activeTabPath === this.sceneFilename) {
+        this.sceneYaml = this.textarea.value;
+        this.syncTabsFromSceneImports();
+      } else {
+        this.modelBuffers.set(this.activeTabPath, this.textarea.value);
+        this.renderTabs();
+        this.updateResetButton();
+      }
       this.version += 1;
       syncCursor();
       for (const cb of this.onEditCallbacks) {
@@ -58,7 +93,14 @@ export class StudioEditor {
     this.textarea.addEventListener("keyup", syncCursor);
 
     this.exportBtn.addEventListener("click", () => {
-      this.downloadSceneYaml();
+      this.downloadBlenderExport();
+    });
+    this.resetFileBtn?.addEventListener("click", () => {
+      if (this.resetActiveModelFile()) {
+        for (const cb of this.onEditCallbacks) {
+          cb();
+        }
+      }
     });
     this.checkBtn?.addEventListener("click", () => onCheck?.());
     this.compileBtn?.addEventListener("click", () => onCompile?.());
@@ -84,22 +126,278 @@ export class StudioEditor {
     if (this.compileBtn) this.compileBtn.disabled = state !== "READY";
   }
 
-  setYaml(yamlText: string, filename?: string): number {
-    this.textarea.value = yamlText;
-    if (filename) {
-      this.filename = filename;
+  private normalizeFileRef(rawFile?: string | null): string | null {
+    if (!rawFile) return null;
+    const cleaned = rawFile.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!cleaned) return null;
+    const idx = cleaned.indexOf("models/");
+    if (idx >= 0) {
+      return cleaned.slice(idx);
     }
+    return cleaned;
+  }
+
+  private resolveTabForFile(rawFile?: string | null): string {
+    const norm = this.normalizeFileRef(rawFile);
+    if (!norm) return this.sceneFilename;
+    if (this.importedModelPaths.includes(norm)) {
+      return norm;
+    }
+    const base = norm.split("/").pop() ?? norm;
+    const matched = this.importedModelPaths.find((p) => p.endsWith(`/${base}`) || p === base);
+    return matched ?? this.sceneFilename;
+  }
+
+  private shortLabel(tabPath: string): string {
+    if (tabPath === this.sceneFilename) {
+      return tabPath;
+    }
+    return tabPath.startsWith("models/") ? tabPath.slice("models/".length) : tabPath;
+  }
+
+  private isModelDirty(relPath: string): boolean {
+    if (relPath === this.sceneFilename) return false;
+    const buf = this.modelBuffers.get(relPath);
+    if (buf === undefined) return false;
+    const base = this.modelBaselines.get(relPath);
+    return base !== undefined && buf !== base;
+  }
+
+  private syncTabsFromSceneImports(): void {
+    const imports = parseSceneImports(this.sceneYaml);
+    this.importedModelPaths = imports;
+
+    for (const relPath of imports) {
+      if (!this.modelBaselines.has(relPath) && !this.loadingModels.has(relPath) && this.loadModelSource) {
+        this.loadingModels.add(relPath);
+        void this.loadModelSource(relPath).then((source) => {
+          this.loadingModels.delete(relPath);
+          if (source === null) return;
+          this.modelBaselines.set(relPath, source);
+          if (!this.modelBuffers.has(relPath)) {
+            this.modelBuffers.set(relPath, source);
+            if (this.activeTabPath === relPath && this.textarea.value === "") {
+              this.textarea.value = source;
+              this.updateCursorInfo();
+            }
+          }
+          this.renderTabs();
+          this.updateResetButton();
+        });
+      }
+    }
+
+    if (this.activeTabPath !== this.sceneFilename && !this.importedModelPaths.includes(this.activeTabPath)) {
+      this.switchTab(this.sceneFilename);
+      return;
+    }
+
+    this.renderTabs();
+    this.updateResetButton();
+  }
+
+  private saveCurrentTabViewState(): void {
+    this.tabViewStates.set(this.activeTabPath, {
+      selectionStart: this.textarea.selectionStart ?? 0,
+      selectionEnd: this.textarea.selectionEnd ?? 0,
+      scrollTop: this.textarea.scrollTop ?? 0,
+    });
+  }
+
+  switchTab(tabPath: string): void {
+    if (tabPath === this.activeTabPath) {
+      return;
+    }
+    if (tabPath !== this.sceneFilename && !this.importedModelPaths.includes(tabPath)) {
+      return;
+    }
+
+    this.saveCurrentTabViewState();
+    if (this.activeTabPath === this.sceneFilename) {
+      this.sceneYaml = this.textarea.value;
+    } else {
+      this.modelBuffers.set(this.activeTabPath, this.textarea.value);
+    }
+
+    this.activeTabPath = tabPath;
+    if (tabPath === this.sceneFilename) {
+      this.textarea.value = this.sceneYaml;
+      this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
+    } else {
+      const content = this.modelBuffers.get(tabPath) ?? this.modelBaselines.get(tabPath) ?? "";
+      this.textarea.value = content;
+      this.textarea.setAttribute("aria-label", `Model YAML editor (${tabPath})`);
+    }
+
+    const saved = this.tabViewStates.get(tabPath);
+    if (saved) {
+      this.textarea.setSelectionRange(saved.selectionStart, saved.selectionEnd);
+      this.textarea.scrollTop = saved.scrollTop;
+    } else {
+      this.textarea.setSelectionRange(0, 0);
+      this.textarea.scrollTop = 0;
+    }
+
+    this.renderTabs();
+    this.updateResetButton();
+    this.updateCursorInfo();
+  }
+
+  private renderTabs(): void {
+    if (!this.tabsEl) return;
+
+    const allTabs = [this.sceneFilename, ...this.importedModelPaths];
+    const counts = new Map<string, { errors: number; warnings: number }>();
+    for (const tab of allTabs) {
+      counts.set(tab, { errors: 0, warnings: 0 });
+    }
+    for (const d of this.lastDiagnostics) {
+      const targetTab = this.resolveTabForFile(d.file);
+      const entry = counts.get(targetTab);
+      if (!entry) continue;
+      if (d.severity === "error") entry.errors += 1;
+      else entry.warnings += 1;
+    }
+
+    this.tabsEl.innerHTML = "";
+    for (const tabPath of allTabs) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      const isActive = tabPath === this.activeTabPath;
+      btn.setAttribute("aria-selected", isActive ? "true" : "false");
+      btn.dataset.tabPath = tabPath;
+      btn.className = isActive ? "editor-tab active" : "editor-tab";
+      btn.title = tabPath;
+
+      const label = document.createElement("span");
+      label.textContent = this.shortLabel(tabPath);
+      btn.appendChild(label);
+
+      if (this.isModelDirty(tabPath)) {
+        const dirty = document.createElement("span");
+        dirty.className = "editor-tab-dirty";
+        dirty.title = "Modified locally";
+        dirty.textContent = "•";
+        btn.appendChild(dirty);
+      }
+
+      const diagCount = counts.get(tabPath);
+      if (diagCount && (diagCount.errors > 0 || diagCount.warnings > 0)) {
+        const badge = document.createElement("span");
+        badge.className =
+          diagCount.errors > 0
+            ? "editor-tab-badge is-error"
+            : "editor-tab-badge is-warning";
+        badge.textContent = String(diagCount.errors > 0 ? diagCount.errors : diagCount.warnings);
+        btn.appendChild(badge);
+      }
+
+      btn.addEventListener("click", () => {
+        this.switchTab(tabPath);
+      });
+
+      this.tabsEl.appendChild(btn);
+    }
+  }
+
+  private updateResetButton(): void {
+    if (!this.resetFileBtn) return;
+    const isModelTab = this.activeTabPath !== this.sceneFilename;
+    this.resetFileBtn.hidden = !isModelTab;
+    this.resetFileBtn.disabled = !isModelTab || !this.isModelDirty(this.activeTabPath);
+  }
+
+  resetActiveModelFile(): boolean {
+    if (this.activeTabPath === this.sceneFilename) return false;
+    const baseline = this.modelBaselines.get(this.activeTabPath);
+    if (baseline === undefined) return false;
+    const prev = this.modelBuffers.get(this.activeTabPath);
+    if (prev === baseline) return false;
+
+    this.modelBuffers.set(this.activeTabPath, baseline);
+    this.textarea.value = baseline;
     this.version += 1;
+    this.renderTabs();
+    this.updateResetButton();
+    this.updateCursorInfo();
+    return true;
+  }
+
+  clearModelOverrides(): void {
+    this.modelBuffers.clear();
+    for (const [relPath, baseline] of this.modelBaselines.entries()) {
+      this.modelBuffers.set(relPath, baseline);
+    }
+    if (this.activeTabPath !== this.sceneFilename) {
+      this.activeTabPath = this.sceneFilename;
+      this.textarea.value = this.sceneYaml;
+      this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
+    }
+    this.renderTabs();
+    this.updateResetButton();
+    this.updateCursorInfo();
+  }
+
+  getModelOverrides(): Record<string, string> {
+    const overrides: Record<string, string> = {};
+    for (const relPath of this.importedModelPaths) {
+      const buf = this.modelBuffers.get(relPath);
+      if (buf === undefined) continue;
+      const base = this.modelBaselines.get(relPath);
+      if (base === undefined || buf !== base) {
+        overrides[relPath] = buf;
+      }
+    }
+    return overrides;
+  }
+
+  getActiveTabPath(): string {
+    return this.activeTabPath;
+  }
+
+  setYaml(
+    yamlText: string,
+    filename?: string,
+    options?: { clearModelOverrides?: boolean },
+  ): number {
+    const prevSceneFilename = this.sceneFilename;
+    if (filename) {
+      this.sceneFilename = filename;
+    }
+    this.sceneYaml = yamlText;
+
+    if (options?.clearModelOverrides) {
+      this.modelBuffers.clear();
+      for (const [relPath, baseline] of this.modelBaselines.entries()) {
+        this.modelBuffers.set(relPath, baseline);
+      }
+      this.tabViewStates.clear();
+      this.activeTabPath = this.sceneFilename;
+    } else if (this.activeTabPath === prevSceneFilename) {
+      this.activeTabPath = this.sceneFilename;
+    }
+
+    if (this.activeTabPath === this.sceneFilename) {
+      this.textarea.value = yamlText;
+      this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
+    }
+
+    this.version += 1;
+    this.syncTabsFromSceneImports();
     this.updateCursorInfo();
     return this.version;
   }
 
   getYaml(): string {
-    return this.textarea.value;
+    if (this.activeTabPath === this.sceneFilename) {
+      this.sceneYaml = this.textarea.value;
+    }
+    return this.sceneYaml;
   }
 
   getFilename(): string {
-    return this.filename;
+    return this.sceneFilename;
   }
 
   getVersion(): number {
@@ -107,7 +405,7 @@ export class StudioEditor {
   }
 
   getLineCount(): number {
-    const text = this.textarea.value;
+    const text = this.getYaml();
     return text === "" ? 0 : text.split(/\r?\n/).length;
   }
 
@@ -130,7 +428,16 @@ export class StudioEditor {
     this.updateCursorInfo();
   }
 
+  focusDiagnostic(diag: Diagnostic): void {
+    const targetTab = this.resolveTabForFile(diag.file);
+    if (targetTab !== this.activeTabPath) {
+      this.switchTab(targetTab);
+    }
+    this.jumpTo(diag.line, diag.column);
+  }
+
   setDiagnostics(diagnostics: Diagnostic[], statusSummary?: string): void {
+    this.lastDiagnostics = diagnostics;
     if (statusSummary) {
       this.compilerStatusEl.textContent = statusSummary;
     }
@@ -148,6 +455,8 @@ export class StudioEditor {
         this.approxNoticeEl.textContent = "";
       }
     }
+
+    this.renderTabs();
 
     this.diagnosticsEl.innerHTML = "";
     this.diagnosticsEl.classList.remove("has-errors", "has-warnings");
@@ -170,11 +479,15 @@ export class StudioEditor {
       const row = document.createElement("button");
       row.type = "button";
       row.className = `diag-item diag-${d.severity}`;
-      row.addEventListener("click", () => this.jumpTo(d.line, d.column));
+      row.addEventListener("click", () => this.focusDiagnostic(d));
+
+      const targetTab = this.resolveTabForFile(d.file);
+      const locPrefix =
+        targetTab !== this.sceneFilename ? `${this.shortLabel(targetTab)}:` : "";
 
       const badge = document.createElement("span");
       badge.className = "diag-code";
-      badge.textContent = `${d.code} [${d.line}:${d.column}]`;
+      badge.textContent = `${d.code} [${locPrefix}${d.line}:${d.column}]`;
 
       const loc = document.createElement("span");
       loc.className = "diag-path";
@@ -203,11 +516,43 @@ export class StudioEditor {
     const lines = before.split("\n");
     const line = lines.length;
     const col = lines[lines.length - 1].length + 1;
-    this.cursorEl.textContent = `${this.filename} · Ln ${line}, Col ${col} · v${this.version}`;
+    this.cursorEl.textContent = `${this.activeTabPath} · Ln ${line}, Col ${col} · v${this.version}`;
+  }
+
+  downloadBlenderExport(): void {
+    const sceneText = this.getYaml();
+    const overrides = this.getModelOverrides();
+    const hasModelEdits = Object.keys(overrides).length > 0;
+
+    if (!hasModelEdits) {
+      this.downloadSceneYaml();
+      return;
+    }
+
+    const entries = [{ path: "scene.yaml", content: sceneText }];
+    for (const relPath of this.importedModelPaths) {
+      const content = this.modelBuffers.get(relPath) ?? this.modelBaselines.get(relPath);
+      if (content !== undefined) {
+        entries.push({ path: relPath, content });
+      }
+    }
+
+    const blob = buildZipBlob(entries);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "redolt_scene_bundle.zip";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    this.exportHintEl.textContent =
+      "Unzip redolt_scene_bundle.zip (includes edited models/*.model.yaml) and run: redolt render scene.yaml";
+    this.exportHintEl.hidden = false;
   }
 
   downloadSceneYaml(): void {
-    const blob = new Blob([this.textarea.value], { type: "text/yaml;charset=utf-8" });
+    const blob = new Blob([this.getYaml()], { type: "text/yaml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -216,6 +561,8 @@ export class StudioEditor {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    this.exportHintEl.innerHTML =
+      "Run locally with Blender: <code>redolt render scene.yaml</code>";
     this.exportHintEl.hidden = false;
   }
 }

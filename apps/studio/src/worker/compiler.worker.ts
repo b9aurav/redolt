@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { validateYamlLimits } from "./limits";
+import { validateModelOverridePath, validateScenePayloadLimits } from "./limits";
 import type { Diagnostic, ModelInfo, SpatialSummary, WorkerRequest, WorkerResponse } from "./protocol";
 
 interface PyProxyLike {
@@ -12,6 +12,7 @@ interface PyodideInstance {
   FS: {
     mkdir: (path: string) => void;
     writeFile: (path: string, data: string | Uint8Array, opts?: { encoding?: string }) => void;
+    unlink?: (path: string) => void;
   };
   globals: {
     set: (name: string, value: unknown) => void;
@@ -32,6 +33,8 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 let pyodide: PyodideInstance | null = null;
 let initialized = false;
+const bundledModelContents = new Map<string, string>();
+const dirtyModelPaths = new Set<string>();
 
 function ensureDir(fs: PyodideInstance["FS"], dirPath: string): void {
   const parts = dirPath.split("/").filter(Boolean);
@@ -87,11 +90,38 @@ def _diag_to_dict(diag, severity: str):
     return {
         "code": str(diag.code),
         "severity": severity,
+        "file": str(diag.src.file) if getattr(diag.src, "file", None) else None,
         "line": int(diag.src.line),
         "column": int(diag.src.column),
         "path": str(diag.src.yaml_path),
         "message": str(diag.message),
         "hint": str(diag.hint) if diag.hint is not None else None,
+    }
+
+
+def _model_error_to_dict(exc):
+    src = getattr(exc, "src", None)
+    if isinstance(src, dict):
+        f = src.get("file")
+        line = int(src.get("line") or 1)
+        col = int(src.get("column") or 1)
+        ypath = str(src.get("yaml_path") or "<model>")
+    elif src is not None:
+        f = getattr(src, "file", None)
+        line = int(getattr(src, "line", 1) or 1)
+        col = int(getattr(src, "column", 1) or 1)
+        ypath = str(getattr(src, "yaml_path", "<model>") or "<model>")
+    else:
+        f, line, col, ypath = None, 1, 1, "<model>"
+    return {
+        "code": str(exc.code),
+        "severity": "error",
+        "file": str(f) if f else None,
+        "line": line,
+        "column": col,
+        "path": ypath,
+        "message": str(exc.message),
+        "hint": getattr(exc, "hint", None),
     }
 
 
@@ -127,6 +157,7 @@ def _studio_verify_meshes(ir_dict, pack_emsh: bool):
             diags.append({
                 "code": str(exc.code),
                 "severity": "error",
+                "file": str(src["file"]) if src.get("file") else None,
                 "line": int(src.get("line", 1)),
                 "column": int(src.get("column", 1)),
                 "path": str(src.get("yaml_path", node.get("id", "<node>"))),
@@ -173,15 +204,7 @@ def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str 
         return _json.dumps({
             "ok": True,
             "valid": False,
-            "diagnostics": [{
-                "code": str(exc.code),
-                "severity": "error",
-                "line": 1,
-                "column": 1,
-                "path": "<root>",
-                "message": str(exc.message),
-                "hint": getattr(exc, "hint", None),
-            }],
+            "diagnostics": [_model_error_to_dict(exc)],
         })
     except Exception as exc:
         return _json.dumps({
@@ -190,6 +213,7 @@ def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str 
             "diagnostics": [{
                 "code": "E_INTERNAL",
                 "severity": "error",
+                "file": file_label,
                 "line": 1,
                 "column": 1,
                 "path": "<root>",
@@ -234,15 +258,7 @@ def studio_compile(yaml_text: str, file_label: str = "scene.yaml"):
     except _ModelError as exc:
         return _json.dumps({
             "ok": False,
-            "diagnostics": [{
-                "code": str(exc.code),
-                "severity": "error",
-                "line": 1,
-                "column": 1,
-                "path": "<root>",
-                "message": str(exc.message),
-                "hint": getattr(exc, "hint", None),
-            }],
+            "diagnostics": [_model_error_to_dict(exc)],
         }), {}
     except Exception as exc:
         return _json.dumps({
@@ -250,6 +266,7 @@ def studio_compile(yaml_text: str, file_label: str = "scene.yaml"):
             "diagnostics": [{
                 "code": "E_INTERNAL",
                 "severity": "error",
+                "file": file_label,
                 "line": 1,
                 "column": 1,
                 "path": "<root>",
@@ -332,18 +349,31 @@ async function handleInit(id: string, baseUrl: string): Promise<void> {
   const fs = pyodide.FS;
   ensureDir(fs, "/tmp/project");
 
-  const mountTextFiles = async (paths: string[], stripPrefix: string, targetPrefix: string) => {
+  bundledModelContents.clear();
+  dirtyModelPaths.clear();
+
+  const mountTextFiles = async (
+    paths: string[],
+    stripPrefix: string,
+    targetPrefix: string,
+    recordModels = false,
+  ) => {
     await Promise.all(
       paths.map(async (relPath) => {
         const res = await fetch(new URL(relPath, normalizedBase).href, { cache: "no-store" });
         if (!res.ok) return;
         const suffix = relPath.startsWith(stripPrefix) ? relPath.slice(stripPrefix.length) : relPath;
-        writeEmscriptenFile(fs, `/tmp/project/${targetPrefix}${suffix}`, await res.text());
+        const text = await res.text();
+        const projectRel = `${targetPrefix}${suffix}`;
+        writeEmscriptenFile(fs, `/tmp/project/${projectRel}`, text);
+        if (recordModels) {
+          bundledModelContents.set(projectRel, text);
+        }
       }),
     );
   };
 
-  await mountTextFiles(manifest.mountedModels || [], "preload/models/", "models/");
+  await mountTextFiles(manifest.mountedModels || [], "preload/models/", "models/", true);
   await mountTextFiles(manifest.mountedExamples || [], "preload/examples/", "");
 
   await Promise.all(
@@ -373,13 +403,42 @@ async function handleInit(id: string, baseUrl: string): Promise<void> {
   ctx.postMessage(response);
 }
 
+function restoreAndApplyModelOverrides(modelOverrides?: Record<string, string>): void {
+  if (!pyodide) return;
+  const fs = pyodide.FS;
+  for (const prevPath of dirtyModelPaths) {
+    const baseline = bundledModelContents.get(prevPath);
+    if (baseline !== undefined) {
+      writeEmscriptenFile(fs, `/tmp/project/${prevPath}`, baseline);
+    } else {
+      try {
+        fs.unlink?.(`/tmp/project/${prevPath}`);
+      } catch {
+        // Ignore missing temporary files
+      }
+    }
+  }
+  dirtyModelPaths.clear();
+
+  if (!modelOverrides) return;
+  for (const [rawPath, content] of Object.entries(modelOverrides)) {
+    const pathCheck = validateModelOverridePath(rawPath);
+    if (!pathCheck.ok) {
+      throw new Error(pathCheck.detail);
+    }
+    writeEmscriptenFile(fs, `/tmp/project/${pathCheck.normalized}`, content);
+    dirtyModelPaths.add(pathCheck.normalized);
+  }
+}
+
 function handleCheck(
   id: string,
   yaml: string,
   verifyGeometry: boolean,
   fileLabel: string,
+  modelOverrides?: Record<string, string>,
 ): void {
-  const limitCheck = validateYamlLimits(yaml);
+  const limitCheck = validateScenePayloadLimits(yaml, modelOverrides);
   if (!limitCheck.ok) {
     const diag: Diagnostic = {
       code: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
@@ -411,6 +470,8 @@ function handleCheck(
     } satisfies WorkerResponse);
     return;
   }
+
+  restoreAndApplyModelOverrides(modelOverrides);
 
   const t0 = performance.now();
   pyodide.globals.set("_studio_yaml_in", yaml);
@@ -436,8 +497,13 @@ function handleCheck(
   } satisfies WorkerResponse);
 }
 
-function handleCompile(id: string, yaml: string, fileLabel: string): void {
-  const limitCheck = validateYamlLimits(yaml);
+function handleCompile(
+  id: string,
+  yaml: string,
+  fileLabel: string,
+  modelOverrides?: Record<string, string>,
+): void {
+  const limitCheck = validateScenePayloadLimits(yaml, modelOverrides);
   if (!limitCheck.ok) {
     const diag: Diagnostic = {
       code: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
@@ -467,6 +533,8 @@ function handleCompile(id: string, yaml: string, fileLabel: string): void {
     } satisfies WorkerResponse);
     return;
   }
+
+  restoreAndApplyModelOverrides(modelOverrides);
 
   const t0 = performance.now();
   pyodide.globals.set("_studio_yaml_in", yaml);
@@ -550,11 +618,22 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       return;
     }
     if (req.type === "CHECK") {
-      handleCheck(req.id, req.yaml, Boolean(req.verifyGeometry), req.fileLabel || "scene.yaml");
+      handleCheck(
+        req.id,
+        req.yaml,
+        Boolean(req.verifyGeometry),
+        req.fileLabel || "scene.yaml",
+        req.modelOverrides,
+      );
       return;
     }
     if (req.type === "COMPILE") {
-      handleCompile(req.id, req.yaml, req.fileLabel || "scene.yaml");
+      handleCompile(
+        req.id,
+        req.yaml,
+        req.fileLabel || "scene.yaml",
+        req.modelOverrides,
+      );
       return;
     }
     if (req.type === "LIST_MODELS") {

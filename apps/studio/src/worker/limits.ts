@@ -222,3 +222,91 @@ export function validateYamlLimits(yamlText: string): LimitCheckResult {
     actionCount: scan.actionCount,
   };
 }
+
+export function validateModelOverridePath(relPath: string): { ok: true; normalized: string } | { ok: false; detail: string } {
+  if (typeof relPath !== "string" || !relPath.trim()) {
+    return { ok: false, detail: "Model override path must be a non-empty string." };
+  }
+  if (relPath.includes("\\") || relPath.startsWith("/") || relPath.includes("://") || relPath.includes("\0")) {
+    return { ok: false, detail: `Invalid model override path '${relPath}': disallowed separator or scheme.` };
+  }
+  const normalized = relPath.trim().replace(/^\.\//, "");
+  const segments = normalized.split("/");
+  if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
+    return { ok: false, detail: `Invalid model override path '${relPath}': path traversal is forbidden.` };
+  }
+  if (!/^models\/[A-Za-z0-9._-]+\.model\.yaml$/.test(normalized)) {
+    return {
+      ok: false,
+      detail: `Model override path '${relPath}' must match 'models/<name>.model.yaml'.`,
+    };
+  }
+  return { ok: true, normalized };
+}
+
+export function validateScenePayloadLimits(
+  yamlText: string,
+  modelOverrides?: Record<string, string>,
+): LimitCheckResult {
+  const baseCheck = validateYamlLimits(yamlText);
+  if (!baseCheck.ok) {
+    return baseCheck;
+  }
+
+  if (!modelOverrides || typeof modelOverrides !== "object") {
+    return baseCheck;
+  }
+
+  let totalBytes = baseCheck.bytes;
+  let totalLines = baseCheck.lines;
+  let maxDepth = baseCheck.maxDepth;
+  let maxObjects = baseCheck.objectCount;
+  let maxActions = baseCheck.actionCount;
+
+  const fail = (detail: string): LimitCheckResult => ({
+    ok: false,
+    reason: "E_LIMIT_EXCEEDED",
+    detail,
+    message: detail,
+    bytes: totalBytes,
+    lines: totalLines,
+    maxDepth,
+    objectCount: maxObjects,
+    actionCount: maxActions,
+  });
+
+  for (const [rawPath, content] of Object.entries(modelOverrides)) {
+    const pathCheck = validateModelOverridePath(rawPath);
+    if (!pathCheck.ok) {
+      return fail(pathCheck.detail);
+    }
+    if (typeof content !== "string") {
+      return fail(`Model override '${pathCheck.normalized}' must be a string.`);
+    }
+    const modelCheck = validateYamlLimits(content);
+    totalBytes += encoder.encode(content).length;
+    totalLines += content === "" ? 0 : content.split(/\r?\n/).length;
+    maxDepth = Math.max(maxDepth, modelCheck.maxDepth);
+    maxObjects = Math.max(maxObjects, modelCheck.objectCount);
+    maxActions = Math.max(maxActions, modelCheck.actionCount);
+
+    if (!modelCheck.ok) {
+      return fail(`Model '${pathCheck.normalized}': ${modelCheck.detail ?? "limit exceeded"}`);
+    }
+    if (totalBytes > MAX_YAML_BYTES) {
+      return fail(`Combined scene + model payload (${totalBytes} bytes) exceeds ${MAX_YAML_BYTES} byte limit.`);
+    }
+    if (totalLines > MAX_YAML_LINES) {
+      return fail(`Combined scene + model line count (${totalLines}) exceeds ${MAX_YAML_LINES} line limit.`);
+    }
+  }
+
+  return {
+    ok: true,
+    bytes: totalBytes,
+    lines: totalLines,
+    maxDepth,
+    objectCount: maxObjects,
+    actionCount: maxActions,
+  };
+}
