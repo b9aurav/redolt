@@ -6,7 +6,7 @@
 #     --runtime public/runtime --out public/redolt_studio.network.json
 {
     "metadata": {
-        "description": "Inspect Redolt 3D scenes, check bundled parametric models, frame the preview camera, and prepare confirmed YAML updates.",
+        "description": "Inspect Redolt scenes, edit parametric models, frame cameras, and apply confirmed YAML updates.",
         "sample_queries": [
             "What objects and cameras are in the current scene?",
             "List the available parametric models and their parameters.",

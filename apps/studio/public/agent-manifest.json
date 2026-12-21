@@ -5,7 +5,7 @@
       "name": "redolt_studio",
       "front_man": "studio_director",
       "hocon": "./redolt_studio.network.json",
-      "description": "Inspect Redolt 3D scenes, check bundled parametric models, frame the preview camera, and prepare confirmed YAML updates.",
+      "description": "Inspect Redolt scenes, edit parametric models, frame cameras, and apply confirmed YAML updates.",
       "tags": [
         "agentified-website",
         "3d",
