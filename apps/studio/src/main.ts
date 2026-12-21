@@ -51,6 +51,12 @@ const DIALOGS: Record<string, DialogCopy> = {
     confirm: "Apply YAML update",
     decline: "Keep current YAML",
   },
+  update_model_yaml: {
+    title: "Apply model YAML update?",
+    sentence: "This will validate, compile, and update the model tab in Redolt Studio.",
+    confirm: "Apply model update",
+    decline: "Keep current model",
+  },
   load_example_scene: {
     title: "Load bundled example scene?",
     sentence: "This will replace your current editor YAML and compile the selected example into the 3D viewport.",
@@ -72,6 +78,23 @@ function reviewDetails(action: string, args: Record<string, unknown>): Record<st
     const details: Record<string, string> = {
       "Payload size": `${limit.bytes} bytes (${limit.lines} lines)`,
       "YAML content": yaml,
+    };
+    if (typeof args.summary === "string" && args.summary.trim()) {
+      details["Summary"] = args.summary.trim();
+    }
+    return details;
+  }
+  if (action === "update_model_yaml") {
+    const rawPath = typeof args.path === "string" && args.path.trim() ? args.path.trim() : "<unspecified>";
+    const yaml = typeof args.yaml === "string" ? args.yaml : "";
+    const limit = validateYamlLimits(yaml);
+    if (!limit.ok) {
+      return { refusal: limit.detail ?? limit.message ?? "Model YAML payload exceeds Studio limits." };
+    }
+    const details: Record<string, string> = {
+      "Model file": rawPath,
+      "Payload size": `${limit.bytes} bytes (${limit.lines} lines)`,
+      "Model YAML content": yaml,
     };
     if (typeof args.summary === "string" && args.summary.trim()) {
       details["Summary"] = args.summary.trim();
@@ -157,12 +180,19 @@ function confirmStudioAction(action: string, args: Record<string, unknown>): Pro
   if (details.refusal) {
     throw new Error(details.refusal);
   }
-  const copy = DIALOGS[action] ?? {
+  const baseCopy = DIALOGS[action] ?? {
     title: `Confirm ${action}?`,
     sentence: "Confirm this scene mutation before applying it.",
     confirm: "Confirm",
     decline: "Decline",
   };
+  const copy =
+    action === "update_model_yaml" && details["Model file"]
+      ? {
+          ...baseCopy,
+          title: `Apply model YAML update to ${details["Model file"]}?`,
+        }
+      : baseCopy;
   return openConfirmationDialog({
     ...copy,
     details,

@@ -310,3 +310,75 @@ export function validateScenePayloadLimits(
     actionCount: maxActions,
   };
 }
+
+export function parseModelOverrides(
+  rawOverrides: unknown,
+):
+  | { ok: true; overrides: Record<string, string> }
+  | { ok: false; reason: "E_INVALID_ARGS" | "E_INVALID_PATH"; message: string; badKey?: string } {
+  if (rawOverrides === undefined) {
+    return { ok: true, overrides: {} };
+  }
+  const overrides: Record<string, string> = {};
+
+  if (Array.isArray(rawOverrides)) {
+    for (let i = 0; i < rawOverrides.length; i += 1) {
+      const item = rawOverrides[i];
+      if (item === null || typeof item !== "object" || Array.isArray(item)) {
+        return {
+          ok: false,
+          reason: "E_INVALID_ARGS",
+          message: `model_overrides[${i}] must be an object with 'path' and 'yaml' strings.`,
+        };
+      }
+      const entry = item as Record<string, unknown>;
+      const rawKey = typeof entry.path === "string" ? entry.path : "";
+      const pathCheck = validateModelOverridePath(rawKey);
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          reason: "E_INVALID_PATH",
+          message: pathCheck.detail,
+          badKey: rawKey || `model_overrides[${i}]`,
+        };
+      }
+      if (typeof entry.yaml !== "string") {
+        return {
+          ok: false,
+          reason: "E_INVALID_ARGS",
+          message: `model_overrides['${pathCheck.normalized}'].yaml must be a string.`,
+        };
+      }
+      overrides[pathCheck.normalized] = entry.yaml;
+    }
+    return { ok: true, overrides };
+  }
+
+  if (rawOverrides === null || typeof rawOverrides !== "object") {
+    return {
+      ok: false,
+      reason: "E_INVALID_ARGS",
+      message: "model_overrides must be an array of { path, yaml } or an object mapping 'models/<name>.model.yaml' paths to YAML strings.",
+    };
+  }
+  for (const [rawKey, rawVal] of Object.entries(rawOverrides as Record<string, unknown>)) {
+    const pathCheck = validateModelOverridePath(rawKey);
+    if (!pathCheck.ok) {
+      return {
+        ok: false,
+        reason: "E_INVALID_PATH",
+        message: pathCheck.detail,
+        badKey: rawKey,
+      };
+    }
+    if (typeof rawVal !== "string") {
+      return {
+        ok: false,
+        reason: "E_INVALID_ARGS",
+        message: `model_overrides['${pathCheck.normalized}'] must be a string.`,
+      };
+    }
+    overrides[pathCheck.normalized] = rawVal;
+  }
+  return { ok: true, overrides };
+}

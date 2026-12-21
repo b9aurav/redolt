@@ -73,11 +73,13 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "get_scene_yaml",
+      "get_model_yaml",
       "check_scene",
       "list_available_models",
       "get_scene_metadata",
       "set_camera_view",
       "update_scene_yaml",
+      "update_model_yaml",
       "load_example_scene"
     ]
   }

@@ -155,11 +155,12 @@ export class StudioEditor {
     return tabPath.startsWith("models/") ? tabPath.slice("models/".length) : tabPath;
   }
 
-  private isModelDirty(relPath: string): boolean {
-    if (relPath === this.sceneFilename) return false;
-    const buf = this.modelBuffers.get(relPath);
+  isModelDirty(relPath: string): boolean {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    if (norm === this.sceneFilename) return false;
+    const buf = this.modelBuffers.get(norm);
     if (buf === undefined) return false;
-    const base = this.modelBaselines.get(relPath);
+    const base = this.modelBaselines.get(norm);
     return base !== undefined && buf !== base;
   }
 
@@ -341,15 +342,41 @@ export class StudioEditor {
 
   getModelOverrides(): Record<string, string> {
     const overrides: Record<string, string> = {};
-    for (const relPath of this.importedModelPaths) {
-      const buf = this.modelBuffers.get(relPath);
-      if (buf === undefined) continue;
+    for (const [relPath, buf] of this.modelBuffers.entries()) {
       const base = this.modelBaselines.get(relPath);
       if (base === undefined || buf !== base) {
         overrides[relPath] = buf;
       }
     }
     return overrides;
+  }
+
+  getModelYaml(relPath: string): string | null {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    if (this.activeTabPath === norm) {
+      this.modelBuffers.set(norm, this.textarea.value);
+    }
+    return this.modelBuffers.get(norm) ?? this.modelBaselines.get(norm) ?? null;
+  }
+
+  setModelYaml(relPath: string, yamlText: string, baseline?: string | null): number {
+    const norm = relPath.trim().replace(/^\.\//, "");
+    if (baseline !== undefined && baseline !== null && !this.modelBaselines.has(norm)) {
+      this.modelBaselines.set(norm, baseline);
+    }
+    this.modelBuffers.set(norm, yamlText);
+    if (this.importedModelPaths.includes(norm) && this.activeTabPath !== norm) {
+      this.switchTab(norm);
+    }
+    if (this.activeTabPath === norm) {
+      this.textarea.value = yamlText;
+      this.textarea.setAttribute("aria-label", `Model YAML editor (${norm})`);
+    }
+    this.version += 1;
+    this.renderTabs();
+    this.updateResetButton();
+    this.updateCursorInfo();
+    return this.version;
   }
 
   getActiveTabPath(): string {

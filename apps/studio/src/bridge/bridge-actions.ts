@@ -1,11 +1,16 @@
 import type { SceneIR } from "@engine-three/types";
 import { buildSceneMetadataSnapshot } from "../catalog/metadata";
-import { loadFallbackModelCatalog } from "../catalog/models";
+import { loadBundledModelSource, loadFallbackModelCatalog } from "../catalog/models";
 import {
   StudioTransport,
   type CallerStorageLike,
 } from "../transport/studio-transport";
-import { validateYamlLimits } from "../worker/limits";
+import {
+  parseModelOverrides,
+  validateModelOverridePath,
+  validateScenePayloadLimits,
+  validateYamlLimits,
+} from "../worker/limits";
 import {
   runBridgeUpdateWindow,
   WRITE_CALLER_ORIGINS,
@@ -85,6 +90,30 @@ export function registerActions(registry: ActionRegistryFacade): void {
           description:
             "Redolt YAML text to validate. Defaults to the reference audio_dial scene when omitted.",
         },
+        model_overrides: {
+          type: "array",
+          minItems: 0,
+          maxItems: 16,
+          description:
+            "Optional list of {path, yaml} model overrides ('models/<name>.model.yaml') to validate alongside scene YAML.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["path", "yaml"],
+            properties: {
+              path: {
+                type: "string",
+                minLength: 1,
+                maxLength: 160,
+              },
+              yaml: {
+                type: "string",
+                minLength: 1,
+                maxLength: 65536,
+              },
+            },
+          },
+        },
         verify_geometry: {
           type: "boolean",
           description: "When true, also verify mesh_recipe manifold geometry.",
@@ -123,7 +152,24 @@ export function registerActions(registry: ActionRegistryFacade): void {
         candidate = await res.text();
       }
 
-      const limitCheck = validateYamlLimits(candidate);
+      const parsedOverrides = parseModelOverrides(args.model_overrides);
+      if (!parsedOverrides.ok) {
+        return {
+          ok: false,
+          valid: false,
+          reason: parsedOverrides.reason,
+          message: parsedOverrides.message,
+          diagnostics: [],
+        };
+      }
+      const validatedOverrides =
+        Object.keys(parsedOverrides.overrides).length > 0
+          ? parsedOverrides.overrides
+          : undefined;
+
+      const limitCheck = validatedOverrides
+        ? validateScenePayloadLimits(candidate, validatedOverrides)
+        : validateYamlLimits(candidate);
       if (!limitCheck.ok) {
         const message = limitCheck.detail ?? limitCheck.message ?? "YAML limit exceeded.";
         return {
@@ -165,6 +211,7 @@ export function registerActions(registry: ActionRegistryFacade): void {
         verifyGeometry: Boolean(args.verify_geometry),
         fileLabel: "scene.yaml",
         caller,
+        modelOverrides: validatedOverrides,
       });
 
       if (!res.ok) {
@@ -185,6 +232,61 @@ export function registerActions(registry: ActionRegistryFacade): void {
         diagnostics: res.diagnostics,
         spatial_summary: res.spatialSummary,
         elapsed_ms: res.elapsedMs,
+      };
+    },
+  });
+
+  registry.register({
+    name: "get_model_yaml",
+    description:
+      "Read a bundled Redolt Studio parametric .model.yaml source file under models/.",
+    effect: "read",
+    availability: "bridge",
+    callerOrigins: READ_CALLER_ORIGINS,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path"],
+      properties: {
+        path: {
+          type: "string",
+          minLength: 1,
+          maxLength: 160,
+          description: "Relative model path under models/, e.g. 'models/audio_console.model.yaml'.",
+        },
+      },
+    },
+    execute: async (args, callCtx) => {
+      const caller = callCtx?.callerOrigin || "external";
+      const access = getTransport().peekCallerAccess(caller);
+      if (!access.ok) {
+        return {
+          ok: false,
+          reason: access.reason,
+          retry_after_ms: access.retry_after_ms,
+          message: access.detail,
+        };
+      }
+      const pathCheck = validateModelOverridePath(String(args.path ?? ""));
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          reason: "E_INVALID_PATH",
+          message: pathCheck.detail,
+        };
+      }
+      const yaml = await loadBundledModelSource(siteBase, pathCheck.normalized);
+      if (yaml === null) {
+        return {
+          ok: false,
+          reason: "E_MODEL_NOT_FOUND",
+          message: `Bundled model '${pathCheck.normalized}' was not found.`,
+        };
+      }
+      return {
+        ok: true,
+        path: pathCheck.normalized,
+        yaml,
       };
     },
   });

@@ -1,8 +1,14 @@
 import { mergeSpatialMetadata } from "../catalog/metadata";
+import { loadBundledModelSource } from "../catalog/models";
 import { StudioTransport } from "../transport/studio-transport";
-import { StudioEditor } from "../ui/editor";
-import { CameraViewPreset, StudioViewport } from "../ui/viewport";
-import { validateYamlLimits } from "../worker/limits";
+import type { StudioEditor } from "../ui/editor";
+import type { CameraViewPreset, StudioViewport } from "../ui/viewport";
+import {
+  parseModelOverrides,
+  validateModelOverridePath,
+  validateScenePayloadLimits,
+  validateYamlLimits,
+} from "../worker/limits";
 import type { Diagnostic, ModelInfo } from "../worker/protocol";
 
 export type ModelCatalogEntry = ModelInfo;
@@ -16,13 +22,18 @@ export interface StudioActionContext {
   onSceneLoaded?: (name: string) => void;
 }
 
+export interface ActionExecutionContext {
+  callerOrigin?: string;
+  confirmMutation?: (action: string, args: Record<string, unknown>) => Promise<boolean>;
+}
+
 export interface ActionDefinition {
   name: string;
   description: string;
   effect: "read" | "write" | "irreversible";
   availability?: "local-only" | "bridge";
   inputSchema: Record<string, unknown>;
-  execute: (args: Record<string, unknown>, context?: { callerOrigin?: string }) => unknown | Promise<unknown>;
+  execute: (args: Record<string, unknown>, context?: ActionExecutionContext) => unknown | Promise<unknown>;
 }
 
 export interface ActionRegistryFacade {
@@ -106,10 +117,68 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
     },
   };
 
+  const formatDiags = (diags: Diagnostic[], defaultFile: string) =>
+    diags.map((d) => ({
+      ...d,
+      file: d.file ?? defaultFile,
+      col: d.column,
+    }));
+
+  const getModelYaml: ActionDefinition = {
+    name: "get_model_yaml",
+    description:
+      "Read a parametric .model.yaml file (e.g. 'models/audio_console.model.yaml'). Returns unsaved editor tab buffer when modified locally, otherwise the bundled source text.",
+    effect: "read",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path"],
+      properties: {
+        path: {
+          type: "string",
+          minLength: 1,
+          maxLength: 160,
+          description: "Relative model path under models/, e.g. 'models/audio_console.model.yaml'.",
+        },
+      },
+    },
+    execute: async (args) => {
+      const pathCheck = validateModelOverridePath(String(args.path ?? ""));
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          reason: "E_INVALID_PATH",
+          message: pathCheck.detail,
+        };
+      }
+      const normPath = pathCheck.normalized;
+      let yaml = ctx.editor.getModelYaml(normPath);
+      if (yaml === null) {
+        yaml = await loadBundledModelSource(ctx.baseUrl, normPath);
+      }
+      if (yaml === null) {
+        return {
+          ok: false,
+          reason: "E_MODEL_NOT_FOUND",
+          message: `Model '${normPath}' was not found in active tabs or bundled models.`,
+        };
+      }
+      const lines = yaml === "" ? 0 : yaml.split(/\r?\n/).length;
+      return {
+        ok: true,
+        path: normPath,
+        dirty: ctx.editor.isModelDirty(normPath),
+        line_count: lines,
+        byte_length: encoder.encode(yaml).length,
+        yaml,
+      };
+    },
+  };
+
   const checkScene: ActionDefinition = {
     name: "check_scene",
     description:
-      "Run deterministic Stage 1 Redolt YAML validation in the Pyodide worker (enforces 64 KB / 1,500-line / nesting limits and returns exact line:col diagnostics). Does not modify editor or viewport state.",
+      "Run deterministic Stage 1 Redolt YAML + spatial validation across scene YAML and optional model_overrides in one compiler pass (enforces 64 KB / 1,500-line / nesting limits). Does not modify editor or viewport state.",
     effect: "read",
     inputSchema: {
       type: "object",
@@ -118,7 +187,33 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           type: "string",
           minLength: 1,
           maxLength: 65536,
-          description: "Optional YAML text to validate. Defaults to the active editor YAML when omitted.",
+          description: "Optional scene YAML text to validate. Defaults to the active editor scene YAML when omitted.",
+        },
+        model_overrides: {
+          type: "array",
+          minItems: 0,
+          maxItems: 16,
+          description:
+            "Optional list of {path, yaml} model overrides ('models/<name>.model.yaml') to validate alongside the scene YAML in one pass.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["path", "yaml"],
+            properties: {
+              path: {
+                type: "string",
+                minLength: 1,
+                maxLength: 160,
+                description: "Relative model path under models/, e.g. 'models/audio_console.model.yaml'.",
+              },
+              yaml: {
+                type: "string",
+                minLength: 1,
+                maxLength: 65536,
+                description: "Full .model.yaml text for that path.",
+              },
+            },
+          },
         },
         verify_geometry: {
           type: "boolean",
@@ -128,14 +223,71 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       additionalProperties: false,
     },
     execute: async (args, callCtx) => {
+      const fileLabel = ctx.editor.getFilename();
       const candidate = typeof args.yaml === "string" ? args.yaml : ctx.editor.getYaml();
       const caller = callCtx?.callerOrigin || "local";
-      const modelOverrides = caller === "local" ? ctx.editor.getModelOverrides() : undefined;
+
+      const parsedOverrides = parseModelOverrides(args.model_overrides);
+      if (!parsedOverrides.ok) {
+        return {
+          ok: false,
+          valid: false,
+          reason: parsedOverrides.reason,
+          message: parsedOverrides.message,
+          diagnostics: parsedOverrides.badKey
+            ? [
+                {
+                  code: parsedOverrides.reason,
+                  severity: "error",
+                  file: parsedOverrides.badKey,
+                  line: 1,
+                  column: 1,
+                  col: 1,
+                  path: "model_overrides",
+                  message: parsedOverrides.message,
+                },
+              ]
+            : [],
+        };
+      }
+
+      const mergedOverrides: Record<string, string> = {
+        ...(caller === "local" ? ctx.editor.getModelOverrides() : {}),
+        ...parsedOverrides.overrides,
+      };
+
+      const activeOverrides =
+        Object.keys(mergedOverrides).length > 0 ? mergedOverrides : undefined;
+      const limitCheck = activeOverrides
+        ? validateScenePayloadLimits(candidate, activeOverrides)
+        : validateYamlLimits(candidate);
+      if (!limitCheck.ok) {
+        const msg = limitCheck.detail ?? limitCheck.message ?? "YAML limit exceeded.";
+        return {
+          ok: false,
+          valid: false,
+          reason: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
+          message: msg,
+          diagnostics: [
+            {
+              code: "E_LIMIT_EXCEEDED",
+              severity: "error",
+              file: fileLabel,
+              line: 1,
+              column: 1,
+              col: 1,
+              path: "<root>",
+              message: msg,
+            },
+          ],
+        };
+      }
+
       const res = await ctx.transport.check(candidate, {
         verifyGeometry: Boolean(args.verify_geometry),
-        fileLabel: ctx.editor.getFilename(),
+        fileLabel,
         caller,
-        modelOverrides,
+        modelOverrides: activeOverrides,
       });
 
       if (!res.ok) {
@@ -148,7 +300,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           reason: res.reason ?? "E_INTERNAL",
           retry_after_ms: res.retry_after_ms,
           message: res.detail ?? res.diagnostics[0]?.message ?? "Check did not complete.",
-          diagnostics: res.diagnostics,
+          diagnostics: formatDiags(res.diagnostics, fileLabel),
         };
       }
 
@@ -156,11 +308,13 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         ctx.editor.setDiagnostics(res.diagnostics);
       }
 
+      const formatted = formatDiags(res.diagnostics, fileLabel);
       return {
         ok: true,
         valid: Boolean(res.valid),
-        warnings: res.diagnostics.filter((d) => d.severity === "warning"),
-        diagnostics: res.diagnostics,
+        errors: formatted.filter((d) => d.severity === "error"),
+        warnings: formatted.filter((d) => d.severity === "warning"),
+        diagnostics: formatted,
         spatial_summary: res.spatialSummary,
         elapsed_ms: res.elapsedMs,
       };
@@ -283,6 +437,28 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
 
       const caller = callCtx?.callerOrigin || "local";
       const modelOverrides = caller === "local" ? ctx.editor.getModelOverrides() : undefined;
+      const combinedLimit = validateScenePayloadLimits(nextYaml, modelOverrides);
+      if (!combinedLimit.ok) {
+        return {
+          ok: false,
+          applied: false,
+          reason: combinedLimit.reason ?? "E_LIMIT_EXCEEDED",
+          message: combinedLimit.detail ?? combinedLimit.message,
+        };
+      }
+
+      if (callCtx?.confirmMutation) {
+        const confirmed = await callCtx.confirmMutation("update_scene_yaml", args);
+        if (!confirmed) {
+          return {
+            ok: false,
+            applied: false,
+            reason: "user_declined",
+            message: "Visitor declined update_scene_yaml confirmation.",
+          };
+        }
+      }
+
       const compiled = await ctx.transport.compile(nextYaml, {
         fileLabel: ctx.editor.getFilename(),
         caller,
@@ -291,15 +467,19 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
 
       if (!compiled.ok || !compiled.ir || !compiled.meshes) {
         ctx.editor.setDiagnostics(compiled.diagnostics);
+        const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
         return {
           ok: false,
+          applied: false,
           reason: compiled.reason ?? "E_SCHEMA",
           retry_after_ms: compiled.retry_after_ms,
           message:
             compiled.detail ??
             compiled.diagnostics[0]?.message ??
             "Scene YAML failed compilation.",
-          diagnostics: compiled.diagnostics,
+          errors: formatted.filter((d) => d.severity === "error"),
+          warnings: formatted.filter((d) => d.severity === "warning"),
+          diagnostics: formatted,
         };
       }
 
@@ -310,15 +490,149 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         compiled.meshes,
       );
       ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+      const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
 
       return {
         ok: true,
+        applied: true,
         filename: ctx.editor.getFilename(),
         version,
-        line_count: limitCheck.lines,
-        byte_length: limitCheck.bytes,
+        line_count: combinedLimit.lines,
+        byte_length: combinedLimit.bytes,
         object_count: compiled.ir.objects.length,
-        diagnostics: compiled.diagnostics,
+        errors: formatted.filter((d) => d.severity === "error"),
+        warnings: formatted.filter((d) => d.severity === "warning"),
+        diagnostics: formatted,
+        spatial_summary: compiled.spatialSummary,
+        elapsed_ms: compiled.elapsedMs,
+        summary: typeof args.summary === "string" ? args.summary : null,
+      };
+    },
+  };
+
+  const updateModelYaml: ActionDefinition = {
+    name: "update_model_yaml",
+    description:
+      "Validate, compile, and update an imported .model.yaml tab in Redolt Studio after visitor confirmation. Enforces models/*.model.yaml allowlist and combined 64 KB / 1,500-line limits.",
+    effect: "irreversible",
+    availability: "local-only",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path", "yaml"],
+      properties: {
+        path: {
+          type: "string",
+          minLength: 1,
+          maxLength: 160,
+          description: "Relative model path under models/, e.g. 'models/audio_console.model.yaml'.",
+        },
+        yaml: {
+          type: "string",
+          minLength: 1,
+          maxLength: 65536,
+          description: "Full replacement .model.yaml content.",
+        },
+        summary: {
+          type: "string",
+          minLength: 1,
+          maxLength: 200,
+          description: "Short plain-language summary of what changed.",
+        },
+      },
+    },
+    execute: async (args, callCtx) => {
+      const pathCheck = validateModelOverridePath(String(args.path ?? ""));
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          applied: false,
+          reason: "E_INVALID_PATH",
+          message: pathCheck.detail,
+        };
+      }
+      const normPath = pathCheck.normalized;
+      const nextModelYaml = String(args.yaml ?? "");
+      const sceneYaml = ctx.editor.getYaml();
+      const candidateOverrides = {
+        ...ctx.editor.getModelOverrides(),
+        [normPath]: nextModelYaml,
+      };
+
+      const limitCheck = validateScenePayloadLimits(sceneYaml, candidateOverrides);
+      if (!limitCheck.ok) {
+        return {
+          ok: false,
+          applied: false,
+          path: normPath,
+          reason: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
+          message: limitCheck.detail ?? limitCheck.message,
+        };
+      }
+
+      if (callCtx?.confirmMutation) {
+        const confirmed = await callCtx.confirmMutation("update_model_yaml", {
+          ...args,
+          path: normPath,
+        });
+        if (!confirmed) {
+          return {
+            ok: false,
+            applied: false,
+            path: normPath,
+            reason: "user_declined",
+            message: "Visitor declined update_model_yaml confirmation.",
+          };
+        }
+      }
+
+      const baseline = await loadBundledModelSource(ctx.baseUrl, normPath);
+      const caller = callCtx?.callerOrigin || "local";
+      const compiled = await ctx.transport.compile(sceneYaml, {
+        fileLabel: ctx.editor.getFilename(),
+        caller,
+        modelOverrides: candidateOverrides,
+      });
+
+      if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+        ctx.editor.setDiagnostics(compiled.diagnostics);
+        const formatted = formatDiags(compiled.diagnostics, normPath);
+        return {
+          ok: false,
+          applied: false,
+          path: normPath,
+          reason: compiled.reason ?? "E_SCHEMA",
+          retry_after_ms: compiled.retry_after_ms,
+          message:
+            compiled.detail ??
+            compiled.diagnostics[0]?.message ??
+            `Model YAML '${normPath}' failed compilation.`,
+          errors: formatted.filter((d) => d.severity === "error"),
+          warnings: formatted.filter((d) => d.severity === "warning"),
+          diagnostics: formatted,
+        };
+      }
+
+      const version = ctx.editor.setModelYaml(normPath, nextModelYaml, baseline);
+      await ctx.viewport.loadCompiledScene(
+        ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
+        compiled.ir,
+        compiled.meshes,
+      );
+      ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+      const formatted = formatDiags(compiled.diagnostics, normPath);
+
+      return {
+        ok: true,
+        applied: true,
+        path: normPath,
+        version,
+        line_count: nextModelYaml === "" ? 0 : nextModelYaml.split(/\r?\n/).length,
+        byte_length: encoder.encode(nextModelYaml).length,
+        object_count: compiled.ir.objects.length,
+        errors: formatted.filter((d) => d.severity === "error"),
+        warnings: formatted.filter((d) => d.severity === "warning"),
+        diagnostics: formatted,
         spatial_summary: compiled.spatialSummary,
         elapsed_ms: compiled.elapsedMs,
         summary: typeof args.summary === "string" ? args.summary : null,
@@ -425,11 +739,13 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
 
   return [
     getSceneYaml,
+    getModelYaml,
     checkScene,
     listAvailableModels,
     getSceneMetadata,
     setCameraView,
     updateSceneYaml,
+    updateModelYaml,
     loadExampleScene,
   ];
 }
