@@ -60,7 +60,7 @@
 
   <main id="workspace" class="workspace">
     <section class="studio-left" aria-label="3D viewport and YAML editor">
-      <div class="pane-surface viewport-card">
+      <div id="viewport-wrapper" class="pane-surface viewport-card viewport-wrapper">
         <div id="viewport-wrap" class="viewport-wrap">
           <div class="viewport-top-left">
             <button type="button" id="viewport-status" class="viewport-badge"
@@ -88,6 +88,17 @@
           <button type="button" id="play-btn" class="hud-play-btn" aria-label="Toggle playback">Pause</button>
           <input type="range" id="frame-scrub" min="0" max="480" value="0" aria-label="Timeline frame" />
           <span id="frame-label" class="hud-time">0.0 / 8.0s</span>
+          <button type="button" id="fullscreen-btn" class="hud-icon-btn" aria-label="Enter fullscreen"
+            aria-pressed="false" title="Fullscreen (F)">
+            <svg class="hud-fs-icon hud-fs-expand" width="14" height="14" viewBox="0 0 14 14" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+              <path d="M1.5 5V1.5H5M9 1.5H12.5V5M12.5 9V12.5H9M5 12.5H1.5V9" />
+            </svg>
+            <svg class="hud-fs-icon hud-fs-compress" width="14" height="14" viewBox="0 0 14 14" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true" hidden>
+              <path d="M5 1.5V5H1.5M9 5V1.5M9 5H12.5M12.5 9H9V12.5M5 12.5V9H1.5" />
+            </svg>
+          </button>
         </div>
       </div>
 

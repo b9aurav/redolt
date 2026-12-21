@@ -293,12 +293,14 @@ async function main(): Promise<void> {
 
   const viewport = new StudioViewport({
     container: document.getElementById("viewport-wrap")!,
+    wrapperEl: document.getElementById("viewport-wrapper"),
     baseUrl: siteBase,
     statusEl: document.getElementById("viewport-status"),
     frameLabelEl: document.getElementById("frame-label"),
     playBtnEl: document.getElementById("play-btn") as HTMLButtonElement,
     scrubEl: document.getElementById("frame-scrub") as HTMLInputElement,
     modeBtnEl: document.getElementById("mode-btn") as HTMLButtonElement,
+    fullscreenBtnEl: document.getElementById("fullscreen-btn") as HTMLButtonElement,
   });
 
   let runCheckNow: () => Promise<void> = async () => {};

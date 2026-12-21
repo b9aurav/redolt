@@ -47,12 +47,14 @@ function disposeBuiltScene(built: BuiltScene | null): void {
 
 export class StudioViewport {
   private readonly container: HTMLElement;
+  private readonly wrapperEl: HTMLElement | null;
   private readonly baseUrl: string;
   private readonly statusEl: HTMLElement | null;
   private readonly frameLabelEl: HTMLElement | null;
   private readonly playBtnEl: HTMLButtonElement | null;
   private readonly scrubEl: HTMLInputElement | null;
   private readonly modeBtnEl: HTMLButtonElement | null;
+  private readonly fullscreenBtnEl: HTMLButtonElement | null;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private built: BuiltScene | null = null;
@@ -75,20 +77,24 @@ export class StudioViewport {
 
   constructor(options: {
     container: HTMLElement;
+    wrapperEl?: HTMLElement | null;
     baseUrl: string;
     statusEl?: HTMLElement | null;
     frameLabelEl?: HTMLElement | null;
     playBtnEl?: HTMLButtonElement | null;
     scrubEl?: HTMLInputElement | null;
     modeBtnEl?: HTMLButtonElement | null;
+    fullscreenBtnEl?: HTMLButtonElement | null;
   }) {
     this.container = options.container;
+    this.wrapperEl = options.wrapperEl ?? options.container.parentElement;
     this.baseUrl = options.baseUrl;
     this.statusEl = options.statusEl ?? null;
     this.frameLabelEl = options.frameLabelEl ?? null;
     this.playBtnEl = options.playBtnEl ?? null;
     this.scrubEl = options.scrubEl ?? null;
     this.modeBtnEl = options.modeBtnEl ?? null;
+    this.fullscreenBtnEl = options.fullscreenBtnEl ?? null;
 
     this.initRenderer();
     this.bindControls();
@@ -135,6 +141,105 @@ export class StudioViewport {
         this.enterOrbitFromShot();
       }
     });
+
+    this.fullscreenBtnEl?.addEventListener("click", () => {
+      void this.toggleFullscreen();
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      if (this.wrapperEl && document.fullscreenElement === this.wrapperEl) {
+        this.wrapperEl.classList.remove("is-fullscreen");
+      }
+      this.syncFullscreenState();
+      this.scheduleResize();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this.wrapperEl?.classList.contains("is-fullscreen")) {
+        event.preventDefault();
+        void this.exitFullscreen();
+        return;
+      }
+      if (
+        (event.key === "f" || event.key === "F") &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        const active = (event.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
+        if (
+          active &&
+          (active.closest("textarea, input, select, [contenteditable]") ||
+            active.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        void this.toggleFullscreen();
+      }
+    });
+  }
+
+  private scheduleResize(): void {
+    requestAnimationFrame(() => this.resize());
+  }
+
+  isFullscreen(): boolean {
+    if (!this.wrapperEl) return false;
+    return (
+      document.fullscreenElement === this.wrapperEl ||
+      this.wrapperEl.classList.contains("is-fullscreen")
+    );
+  }
+
+  private syncFullscreenState(): void {
+    if (!this.fullscreenBtnEl) return;
+    const active = this.isFullscreen();
+    this.fullscreenBtnEl.setAttribute("aria-pressed", active ? "true" : "false");
+    this.fullscreenBtnEl.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+    this.fullscreenBtnEl.title = active ? "Exit fullscreen (F / Esc)" : "Fullscreen (F)";
+    const expandIcon = this.fullscreenBtnEl.querySelector<SVGElement>(".hud-fs-expand");
+    const compressIcon = this.fullscreenBtnEl.querySelector<SVGElement>(".hud-fs-compress");
+    if (expandIcon) expandIcon.toggleAttribute("hidden", active);
+    if (compressIcon) compressIcon.toggleAttribute("hidden", !active);
+  }
+
+  async exitFullscreen(): Promise<void> {
+    if (!this.wrapperEl) return;
+    if (document.fullscreenElement === this.wrapperEl && document.exitFullscreen) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Fallback below
+      }
+    }
+    this.wrapperEl.classList.remove("is-fullscreen");
+    this.syncFullscreenState();
+    this.scheduleResize();
+  }
+
+  async toggleFullscreen(): Promise<void> {
+    if (!this.wrapperEl) return;
+    if (this.isFullscreen()) {
+      await this.exitFullscreen();
+      return;
+    }
+
+    if (typeof this.wrapperEl.requestFullscreen === "function") {
+      try {
+        await this.wrapperEl.requestFullscreen();
+        this.syncFullscreenState();
+        this.scheduleResize();
+        return;
+      } catch {
+        // Fall through to CSS window-fill fallback when blocked/unsupported
+      }
+    }
+
+    this.wrapperEl.classList.add("is-fullscreen");
+    this.syncFullscreenState();
+    this.scheduleResize();
   }
 
   private revokeObjectUrls(): void {
@@ -206,8 +311,9 @@ export class StudioViewport {
     this.applyFrame(nextIr.video.frame_start);
 
     if (this.statusEl) {
-      this.statusEl.textContent = `${sceneName} · ${nextIr.objects.length} nodes · ${meshCount} EMSH`;
-      this.statusEl.title = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} EMSH)`;
+      const meshLabel = meshCount === 1 ? "mesh" : "meshes";
+      this.statusEl.textContent = `${sceneName} · ${nextIr.objects.length} nodes · ${meshCount} ${meshLabel}`;
+      this.statusEl.title = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} ${meshLabel})`;
     }
     this.startLoop();
   }
@@ -257,9 +363,31 @@ export class StudioViewport {
     await this.mountBuiltScene(sceneName, nextIr, meshMap, "Live", count);
   }
 
+  private computeSubjectBox(): THREE.Box3 {
+    const box = new THREE.Box3();
+    if (!this.built) return box;
+
+    this.built.worldRoot.updateMatrixWorld(true);
+    const cameraIds = new Set<string>(this.built.camerasById.keys());
+    const skyBackdropNames = new Set<string>(["engine_floor", "floor", "ground", "backdrop"]);
+    const fallbackBox = new THREE.Box3();
+
+    this.built.worldRoot.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (node.name === "engine_floor") return;
+      if (cameraIds.has(node.name)) return;
+      fallbackBox.expandByObject(mesh, true);
+      if (!skyBackdropNames.has(node.name.toLowerCase())) {
+        box.expandByObject(mesh, true);
+      }
+    });
+
+    return box.isEmpty() ? fallbackBox : box;
+  }
+
   private computeSceneCenter(): THREE.Vector3 {
-    if (!this.built) return new THREE.Vector3(0, 0, 0);
-    const box = new THREE.Box3().setFromObject(this.built.worldRoot);
+    const box = this.computeSubjectBox();
     if (box.isEmpty()) return new THREE.Vector3(0, 0, 0);
     const center = new THREE.Vector3();
     box.getCenter(center);
@@ -267,13 +395,12 @@ export class StudioViewport {
   }
 
   private computeSceneRadius(center: THREE.Vector3): number {
-    if (!this.built) return 0.6;
-    const box = new THREE.Box3().setFromObject(this.built.worldRoot);
-    if (box.isEmpty()) return 0.6;
+    const box = this.computeSubjectBox();
+    if (box.isEmpty()) return 0.5;
     const sphere = new THREE.Sphere();
     box.getBoundingSphere(sphere);
     const r = sphere.radius || center.distanceTo(box.max);
-    return Math.max(0.18, r);
+    return Math.max(0.05, r);
   }
 
   private enterOrbitFromShot(): void {
@@ -281,6 +408,7 @@ export class StudioViewport {
     const src = this.built.activeCamera;
     src.getWorldPosition(this.orbitCam.position);
     src.getWorldQuaternion(this.orbitCam.quaternion);
+    this.orbitCam.up.set(0, 1, 0);
     this.orbitCam.fov = src.fov;
     this.orbitCam.near = src.near;
     this.orbitCam.far = src.far;
@@ -307,7 +435,16 @@ export class StudioViewport {
     if (this.built && this.orbitCam && this.controls) {
       const center = this.computeSceneCenter();
       const radius = this.computeSceneRadius(center);
-      const baseDist = Math.max(0.35, radius * 2.35);
+      const src = this.built.activeCamera;
+      this.orbitCam.fov = src.fov;
+      this.orbitCam.aspect = src.aspect;
+      this.orbitCam.near = Math.min(src.near, Math.max(0.005, radius * 0.02));
+      this.orbitCam.far = Math.max(src.far, radius * 120, 100);
+
+      const halfV = THREE.MathUtils.degToRad(this.orbitCam.fov) * 0.5;
+      const tanV = Math.max(0.15, Math.tan(halfV));
+      const tanMin = Math.min(tanV, tanV * Math.max(0.35, this.orbitCam.aspect || 1));
+      const baseDist = Math.max(radius * 1.6, (radius / tanMin) * 1.2);
 
       let dir = new THREE.Vector3(0.75, 0.55, 0.85).normalize();
       let distScale = 1.0;
@@ -325,13 +462,14 @@ export class StudioViewport {
       } else if (preset === "three_quarter") {
         dir = new THREE.Vector3(0.75, 0.55, 0.85).normalize();
       } else if (preset === "close") {
-        distScale = 0.65;
+        distScale = 0.72;
       } else if (preset === "medium") {
         distScale = 1.0;
       } else if (preset === "wide") {
-        distScale = 1.65;
+        distScale = 1.55;
       }
 
+      this.orbitCam.up.set(0, 1, 0);
       this.orbitCam.position.copy(center).addScaledVector(dir, baseDist * distScale);
       this.controls.target.copy(center);
       this.orbitCam.lookAt(center);
@@ -354,7 +492,7 @@ export class StudioViewport {
 
     let bounds: SceneMetadataSnapshot["bounds_m"] = null;
     if (this.built) {
-      const box = new THREE.Box3().setFromObject(this.built.worldRoot);
+      const box = this.computeSubjectBox();
       if (!box.isEmpty()) {
         const size = new THREE.Vector3();
         box.getSize(size);
