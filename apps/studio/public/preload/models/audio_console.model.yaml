@@ -5,6 +5,8 @@ model: audio_console
 model_version: 1.0.0
 crease_deg: 28
 params:
+  deck_width:   {type: number, default: 0.19, min: 0.16, max: 0.80}
+  deck_depth:   {type: number, default: 0.19, min: 0.16, max: 0.80}
   deck_color:   {type: color, default: "#1B1F27"}
   metal_color:  {type: color, default: "#C4CBD4"}
   accent_color: {type: color, default: "#FF551A"}
@@ -15,10 +17,10 @@ parts:
   deck_chassis:
     op: extrude
     profile:
-      - [-0.095, -0.095]
-      - [ 0.095, -0.095]
-      - [ 0.095,  0.095]
-      - [-0.095,  0.095]
+      - ["-$deck_width * 0.5", "-$deck_depth * 0.5"]
+      - ["$deck_width * 0.5",  "-$deck_depth * 0.5"]
+      - ["$deck_width * 0.5",  "$deck_depth * 0.5"]
+      - ["-$deck_width * 0.5", "$deck_depth * 0.5"]
     depth: 0.026
     fillet: 0.022
     fillet_segments: 8
@@ -53,10 +55,10 @@ parts:
         depth: 0.008
       # Front recessed status meter groove
       - profile:
-          - [-0.048, -0.080]
-          - [ 0.048, -0.080]
-          - [ 0.048, -0.072]
-          - [-0.048, -0.072]
+          - [-0.048, "-$deck_depth * 0.5 + 0.015"]
+          - [ 0.048, "-$deck_depth * 0.5 + 0.015"]
+          - [ 0.048, "-$deck_depth * 0.5 + 0.023"]
+          - [-0.048, "-$deck_depth * 0.5 + 0.023"]
         depth: 0.003
         fillet: 0.0025
         fillet_segments: 4
@@ -260,7 +262,7 @@ parts:
     size: [0.086, 0.004, 0.002]
     radius: 0.0008
     fillet_segments: 3
-    offset: [0.0, -0.076]
+    offset: [0.0, "-$deck_depth * 0.5 + 0.019"]
     elevation: 0.0235
     material: {color: $accent_color, roughness: 0.18, emission: {color: $accent_color, strength: 2.2}}
 
@@ -270,7 +272,7 @@ parts:
     size: [0.014, 0.024, 0.008]
     radius: 0.0025
     fillet_segments: 4
-    offset: [-0.074, -0.030]
+    offset: ["-$deck_width * 0.5 + 0.021", -0.030]
     elevation: 0.024
     array:
       count: 3
@@ -284,7 +286,7 @@ parts:
     height: 0.007
     segments: 28
     cap_bevel: {width: 0.0015, segments: 2}
-    offset: [0.074, -0.020]
+    offset: ["$deck_width * 0.5 - 0.021", -0.020]
     elevation: 0.024
     array:
       count: 2
@@ -295,11 +297,11 @@ parts:
   rear_guard:
     op: tube
     path:
-      - [-0.078,  0.078, 0.022]
-      - [-0.068,  0.092, 0.034]
-      - [ 0.000,  0.096, 0.036]
-      - [ 0.068,  0.092, 0.034]
-      - [ 0.078,  0.078, 0.022]
+      - ["-$deck_width * 0.5 + 0.017", "$deck_depth * 0.5 - 0.017", 0.022]
+      - ["-$deck_width * 0.5 + 0.027", "$deck_depth * 0.5 - 0.003", 0.034]
+      - [0.0,                          "$deck_depth * 0.5 + 0.001", 0.036]
+      - ["$deck_width * 0.5 - 0.027",  "$deck_depth * 0.5 - 0.003", 0.034]
+      - ["$deck_width * 0.5 - 0.017",  "$deck_depth * 0.5 - 0.017", 0.022]
     radius: 0.0042
     segments: 20
     path_segments: 10
