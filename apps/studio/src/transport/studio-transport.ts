@@ -4,6 +4,7 @@ import type {
   CompileResponse,
   Diagnostic,
   ModelInfo,
+  SpatialSummary,
   WorkerRequest,
   WorkerResponse,
 } from "../worker/protocol";
@@ -24,6 +25,7 @@ export interface TransportCheckResult {
   retry_after_ms?: number;
   detail?: string;
   diagnostics: Diagnostic[];
+  spatialSummary?: SpatialSummary;
   elapsedMs?: number;
 }
 
@@ -36,6 +38,7 @@ export interface TransportCompileResult {
   irJson?: string;
   meshes?: Record<string, ArrayBuffer>;
   diagnostics: Diagnostic[];
+  spatialSummary?: SpatialSummary;
   elapsedMs?: number;
 }
 
@@ -101,6 +104,7 @@ export class StudioTransport {
   private readyWaiters = new Set<() => void>();
   private models: ModelInfo[] = [];
   private pyodideVersion: string | undefined;
+  private lastSpatialSummary: SpatialSummary | null = null;
   private disposed = false;
 
   constructor(options: StudioTransportOptions) {
@@ -133,6 +137,39 @@ export class StudioTransport {
 
   getPyodideVersion(): string | undefined {
     return this.pyodideVersion;
+  }
+
+  getLastSpatialSummary(): SpatialSummary | null {
+    if (this.lastSpatialSummary) {
+      return this.lastSpatialSummary;
+    }
+    if (this.callerStorage) {
+      try {
+        const raw = this.callerStorage.getItem(`${this.callerStoragePrefix}spatial_summary`);
+        if (raw) {
+          this.lastSpatialSummary = JSON.parse(raw) as SpatialSummary;
+          return this.lastSpatialSummary;
+        }
+      } catch {
+        // Ignore storage read errors cleanly.
+      }
+    }
+    return null;
+  }
+
+  private cacheSpatialSummary(summary?: SpatialSummary): void {
+    if (!summary) return;
+    this.lastSpatialSummary = summary;
+    if (this.callerStorage) {
+      try {
+        this.callerStorage.setItem(
+          `${this.callerStoragePrefix}spatial_summary`,
+          JSON.stringify(summary),
+        );
+      } catch {
+        // Ignore storage write errors cleanly.
+      }
+    }
   }
 
   onStateChange(listener: (state: CompilerState, detail?: string) => void): () => void {
@@ -281,17 +318,20 @@ export class StudioTransport {
     }
 
     if (msg.type === "CHECK_RESULT") {
+      this.cacheSpatialSummary(msg.spatialSummary);
       call.resolve({
         ok: msg.ok,
         valid: msg.valid,
         reason: msg.reason as TransportCheckResult["reason"],
         diagnostics: msg.diagnostics,
+        spatialSummary: msg.spatialSummary,
         elapsedMs: msg.elapsedMs,
       } satisfies TransportCheckResult);
       return;
     }
 
     if (msg.type === "COMPILE_RESULT") {
+      this.cacheSpatialSummary(msg.spatialSummary);
       call.resolve({
         ok: msg.ok,
         reason: msg.reason as TransportCompileResult["reason"],
@@ -299,6 +339,7 @@ export class StudioTransport {
         irJson: msg.irJson,
         meshes: msg.meshes,
         diagnostics: msg.diagnostics,
+        spatialSummary: msg.spatialSummary,
         elapsedMs: msg.elapsedMs,
       } satisfies TransportCompileResult);
       return;

@@ -181,7 +181,9 @@ export function registerActions(registry: ActionRegistryFacade): void {
       return {
         ok: true,
         valid: Boolean(res.valid),
+        warnings: res.diagnostics.filter((d) => d.severity === "warning"),
         diagnostics: res.diagnostics,
+        spatial_summary: res.spatialSummary,
         elapsed_ms: res.elapsedMs,
       };
     },
@@ -231,9 +233,10 @@ export function registerActions(registry: ActionRegistryFacade): void {
         };
       }
       const ir = (await res.json()) as SceneIR;
+      const spatialSummary = getTransport().getLastSpatialSummary();
       return {
         ok: true,
-        ...buildSceneMetadataSnapshot("audio_dial", ir),
+        ...buildSceneMetadataSnapshot("audio_dial", ir, { spatialSummary }),
       };
     },
   });

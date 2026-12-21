@@ -10,6 +10,28 @@ export interface Diagnostic {
   hint?: string | null;
 }
 
+export interface SpatialObjectSummary {
+  id: string;
+  size_m: [number, number, number];
+  min_m: [number, number, number];
+  max_m: [number, number, number];
+  anchor: string | null;
+}
+
+export interface SpatialCameraSummary {
+  id: string;
+  target: string;
+  in_frame: "full" | "partial" | "outside";
+  viewport_width_pct?: number;
+  viewport_height_pct: number;
+  clipped_edges: string[];
+}
+
+export interface SpatialSummary {
+  objects: SpatialObjectSummary[];
+  cameras: SpatialCameraSummary[];
+}
+
 export interface ModelInfo {
   name: string;
   path: string;
@@ -57,6 +79,7 @@ export interface CheckResponse {
   valid: boolean;
   reason?: string;
   diagnostics: Diagnostic[];
+  spatialSummary?: SpatialSummary;
   elapsedMs?: number;
 }
 
@@ -69,6 +92,7 @@ export interface CompileResponse {
   irJson?: string;
   meshes?: Record<string, ArrayBuffer>;
   diagnostics: Diagnostic[];
+  spatialSummary?: SpatialSummary;
   elapsedMs?: number;
 }
 

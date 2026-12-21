@@ -1,3 +1,4 @@
+import { mergeSpatialMetadata } from "../catalog/metadata";
 import { StudioTransport } from "../transport/studio-transport";
 import { StudioEditor } from "../ui/editor";
 import { CameraViewPreset, StudioViewport } from "../ui/viewport";
@@ -156,7 +157,9 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       return {
         ok: true,
         valid: Boolean(res.valid),
+        warnings: res.diagnostics.filter((d) => d.severity === "warning"),
         diagnostics: res.diagnostics,
+        spatial_summary: res.spatialSummary,
         elapsed_ms: res.elapsedMs,
       };
     },
@@ -206,7 +209,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
       return {
         ok: true,
-        ...meta,
+        ...mergeSpatialMetadata(meta, ctx.transport.getLastSpatialSummary()),
       };
     },
   };
@@ -312,6 +315,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         byte_length: limitCheck.bytes,
         object_count: compiled.ir.objects.length,
         diagnostics: compiled.diagnostics,
+        spatial_summary: compiled.spatialSummary,
         elapsed_ms: compiled.elapsedMs,
         summary: typeof args.summary === "string" ? args.summary : null,
       };

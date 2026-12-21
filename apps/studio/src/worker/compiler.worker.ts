@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { validateYamlLimits } from "./limits";
-import type { Diagnostic, ModelInfo, WorkerRequest, WorkerResponse } from "./protocol";
+import type { Diagnostic, ModelInfo, SpatialSummary, WorkerRequest, WorkerResponse } from "./protocol";
 
 interface PyProxyLike {
   toJs: (opts?: Record<string, unknown>) => unknown;
@@ -70,13 +70,17 @@ from pathlib import Path as _Path
 
 _os.chdir("/tmp/project")
 
-from engine_core.compile import compile_text as _compile_text
+from engine_core.compile import compile_parsed as _compile_parsed
 from engine_core.errors import Stage1Diagnostic as _Stage1Diagnostic, Stage1Error as _Stage1Error
 from engine_core.models import ModelError as _ModelError, load_model_file as _load_model_file
+from engine_core.parse import parse_config_text as _parse_config_text
+from engine_core.spatial_checks import analyze_compiled_scene as _analyze_compiled_scene
 from engine_core.web_export import split_and_pack_emsh as _split_and_pack_emsh
 from engine_geometry import GeometryError as _GeometryError, MeshCache as _MeshCache, build_mesh as _build_mesh, verify_mesh as _verify_mesh
 
 _STUDIO_MESH_CACHE = _MeshCache("/tmp/project/.engine_cache/meshes")
+_LOCAL_MESH_AABB_CACHE = {}
+_VERIFIED_VERTS_BY_HASH = {}
 
 
 def _diag_to_dict(diag, severity: str):
@@ -113,6 +117,8 @@ def _studio_verify_meshes(ir_dict, pack_emsh: bool):
                 str(geom.get("kernel_version", "0.1.0")),
                 _builder,
             )
+            if getattr(mesh_data, "vertices", None):
+                _VERIFIED_VERTS_BY_HASH[recipe_hash] = mesh_data.vertices
             if pack_emsh:
                 mesh_buffers[recipe_hash] = _split_and_pack_emsh(mesh_data)
         except _GeometryError as exc:
@@ -132,20 +138,34 @@ def _studio_verify_meshes(ir_dict, pack_emsh: bool):
 
 def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str = "scene.yaml") -> str:
     try:
-        out = _compile_text(
-            yaml_text,
-            file_label=file_label,
+        parsed = _parse_config_text(yaml_text, file_label=file_label)
+        out = _compile_parsed(
+            parsed,
             target="threejs",
-            project_root="/tmp/project",
+            project_root=_Path("/tmp/project"),
             allow_preview_approximations=True,
         )
         warnings = [_diag_to_dict(w, "warning") for w in out.warnings]
+        ir_dict = _json.loads(out.ir_json)
         if verify_geometry:
-            ir_dict = _json.loads(out.ir_json)
             geom_errs, _ = _studio_verify_meshes(ir_dict, pack_emsh=False)
             if geom_errs:
                 return _json.dumps({"ok": True, "valid": False, "diagnostics": [*geom_errs, *warnings]})
-        return _json.dumps({"ok": True, "valid": True, "diagnostics": warnings})
+        spatial = _analyze_compiled_scene(
+            ir_dict,
+            raw_data=parsed.data,
+            source_map=parsed.source_map,
+            mesh_cache=_STUDIO_MESH_CACHE,
+            local_mesh_aabb_cache=_LOCAL_MESH_AABB_CACHE,
+            vertices_by_hash=_VERIFIED_VERTS_BY_HASH,
+        )
+        all_diags = [*warnings, *spatial["warnings"]]
+        return _json.dumps({
+            "ok": True,
+            "valid": True,
+            "diagnostics": all_diags,
+            "spatial_summary": spatial["spatial_summary"],
+        })
     except _Stage1Error as exc:
         errs = [_diag_to_dict(item, "error") for item in exc.items]
         return _json.dumps({"ok": True, "valid": False, "diagnostics": errs})
@@ -181,11 +201,11 @@ def studio_check(yaml_text: str, verify_geometry: bool = False, file_label: str 
 
 def studio_compile(yaml_text: str, file_label: str = "scene.yaml"):
     try:
-        out = _compile_text(
-            yaml_text,
-            file_label=file_label,
+        parsed = _parse_config_text(yaml_text, file_label=file_label)
+        out = _compile_parsed(
+            parsed,
             target="threejs",
-            project_root="/tmp/project",
+            project_root=_Path("/tmp/project"),
             allow_preview_approximations=True,
         )
         ir_dict = _json.loads(out.ir_json)
@@ -193,7 +213,21 @@ def studio_compile(yaml_text: str, file_label: str = "scene.yaml"):
         geom_errs, mesh_buffers = _studio_verify_meshes(ir_dict, pack_emsh=True)
         if geom_errs:
             return _json.dumps({"ok": False, "diagnostics": [*geom_errs, *warnings]}), {}
-        return _json.dumps({"ok": True, "irJson": out.ir_json, "diagnostics": warnings}), mesh_buffers
+        spatial = _analyze_compiled_scene(
+            ir_dict,
+            raw_data=parsed.data,
+            source_map=parsed.source_map,
+            mesh_cache=_STUDIO_MESH_CACHE,
+            local_mesh_aabb_cache=_LOCAL_MESH_AABB_CACHE,
+            vertices_by_hash=_VERIFIED_VERTS_BY_HASH,
+        )
+        all_diags = [*warnings, *spatial["warnings"]]
+        return _json.dumps({
+            "ok": True,
+            "irJson": out.ir_json,
+            "diagnostics": all_diags,
+            "spatial_summary": spatial["spatial_summary"],
+        }), mesh_buffers
     except _Stage1Error as exc:
         errs = [_diag_to_dict(item, "error") for item in exc.items]
         return _json.dumps({"ok": False, "diagnostics": errs}), {}
@@ -385,13 +419,19 @@ function handleCheck(
   const raw = String(
     pyodide.runPython("studio_check(_studio_yaml_in, bool(_studio_verify_geom), str(_studio_file_label))"),
   );
-  const parsed = JSON.parse(raw) as { ok: boolean; valid: boolean; diagnostics: Diagnostic[] };
+  const parsed = JSON.parse(raw) as {
+    ok: boolean;
+    valid: boolean;
+    diagnostics: Diagnostic[];
+    spatial_summary?: SpatialSummary;
+  };
   ctx.postMessage({
     id,
     type: "CHECK_RESULT",
     ok: parsed.ok,
     valid: parsed.valid,
     diagnostics: parsed.diagnostics,
+    spatialSummary: parsed.spatial_summary,
     elapsedMs: Math.round(performance.now() - t0),
   } satisfies WorkerResponse);
 }
@@ -442,6 +482,7 @@ function handleCompile(id: string, yaml: string, fileLabel: string): void {
     ok: boolean;
     irJson?: string;
     diagnostics: Diagnostic[];
+    spatial_summary?: SpatialSummary;
   };
 
   if (!meta.ok || !meta.irJson) {
@@ -473,6 +514,7 @@ function handleCompile(id: string, yaml: string, fileLabel: string): void {
       irJson: meta.irJson,
       meshes,
       diagnostics: meta.diagnostics,
+      spatialSummary: meta.spatial_summary,
       elapsedMs: Math.round(performance.now() - t0),
     } satisfies WorkerResponse,
     transferables,
