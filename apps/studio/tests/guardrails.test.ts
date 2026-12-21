@@ -530,7 +530,7 @@ test("site actions: get_model_yaml, update_model_yaml confirmation gate, and mul
   await boot;
 
   const modelState = new Map<string, string>([
-    ["models/audio_console.model.yaml", "model: audio_console\n# unsaved tab edit\nparts: {}\n"],
+    ["models/audio_console.model.yaml", "model: audio_console\nparams:\n  deck_width: {type: number, default: 0.19}\n  deck_depth: {type: number, default: 0.19}\n# unsaved tab edit\nparts: {}\n"],
   ]);
   let sceneYaml = "import: [models/audio_console.model.yaml]\nvideo: {}\n";
   let lastViewportScene = "";
@@ -576,11 +576,12 @@ test("site actions: get_model_yaml, update_model_yaml confirmation gate, and mul
   });
   const byName = new Map(actions.map((a) => [a.name, a]));
 
-  // 1. get_model_yaml returns unsaved tab buffer and rejects traversal
+  // 1. get_model_yaml returns unsaved tab buffer, parsed params, and rejects traversal
   const getModel = byName.get("get_model_yaml")!;
   const readOk = (await getModel.execute({ path: "models/audio_console.model.yaml" })) as Record<string, unknown>;
   assert.equal(readOk.ok, true);
   assert.equal(readOk.dirty, true);
+  assert.deepEqual(readOk.params, ["deck_width", "deck_depth"]);
   assert.ok(String(readOk.yaml).includes("# unsaved tab edit"));
 
   const readBad = (await getModel.execute({ path: "../secret.model.yaml" })) as Record<string, unknown>;
