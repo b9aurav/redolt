@@ -88,7 +88,15 @@ def _partition_model_imports(
                 imported_model_dirs[mname] = model_dir
         except ModelError as exc:
             msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
-            diags.append(Stage1Diagnostic(exc.code, msg, loc))
+            err_loc = loc
+            if isinstance(exc.src, dict) and "file" in exc.src:
+                err_loc = SourceLocation(
+                    file=str(exc.src["file"]),
+                    line=int(exc.src.get("line", 1)),
+                    column=int(exc.src.get("column", 1)),
+                    yaml_path=str(exc.src.get("yaml_path", loc.yaml_path)),
+                )
+            diags.append(Stage1Diagnostic(exc.code, msg, err_loc))
 
     if diags:
         raise Stage1Error(diags)
@@ -169,7 +177,15 @@ def _expand_model_objects(
             )
         except ModelError as exc:
             msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
-            diags.append(Stage1Diagnostic(exc.code, msg, obj_loc))
+            err_loc = obj_loc
+            if isinstance(exc.src, dict) and "file" in exc.src:
+                err_loc = SourceLocation(
+                    file=str(exc.src["file"]),
+                    line=int(exc.src.get("line", 1)),
+                    column=int(exc.src.get("column", 1)),
+                    yaml_path=str(exc.src.get("yaml_path", obj_loc.yaml_path)),
+                )
+            diags.append(Stage1Diagnostic(exc.code, msg, err_loc))
             continue
 
         if imported_model_dirs and obj.use in imported_model_dirs:

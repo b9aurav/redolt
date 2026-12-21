@@ -130,14 +130,69 @@ def _check_sandbox(path: Path, project_root: Path) -> Path:
     return resolved
 
 
-def _load_yaml_or_json(file_path: Path) -> dict[str, Any]:
+def _collect_yaml_line_map(node: Any, prefix: str, out: dict[str, tuple[int, int]]) -> None:
+    if isinstance(node, dict):
+        lc = getattr(node, "lc", None)
+        for key, val in node.items():
+            kstr = str(key)
+            path = f"{prefix}.{kstr}" if prefix else kstr
+            if lc is not None:
+                pair = lc.key(key)
+                if pair is not None:
+                    out[path] = (max(1, int(pair[0]) + 1), max(1, int(pair[1]) + 1))
+            _collect_yaml_line_map(val, path, out)
+
+
+def _extract_plain_with_lines(node: Any) -> Any:
+    if isinstance(node, dict):
+        return {k: _extract_plain_with_lines(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_extract_plain_with_lines(v) for v in node]
+    return node
+
+
+def _infer_model_src_from_message(
+    message: str,
+    source_label: str,
+    line_map: dict[str, tuple[int, int]],
+) -> dict[str, Any]:
+    for kind in ("part", "param", "anchor", "cut"):
+        m = re.search(rf"\b{kind}\s+'([a-zA-Z0-9_]+)'", message)
+        if m:
+            ident = m.group(1)
+            candidate_key = f"{kind}s.{ident}" if kind != "cut" else f"parts.{ident}"
+            if candidate_key in line_map:
+                ln, col = line_map[candidate_key]
+                return {"file": source_label, "line": ln, "column": col, "yaml_path": candidate_key}
+    for top_key in ("parts", "params", "anchors", "model", "model_version", "cut", "crease_deg", "import"):
+        if f"'{top_key}'" in message and top_key in line_map:
+            ln, col = line_map[top_key]
+            return {"file": source_label, "line": ln, "column": col, "yaml_path": top_key}
+    return {"file": source_label, "line": 1, "column": 1, "yaml_path": "<model>"}
+
+
+_MODEL_LINE_MAPS: dict[tuple[str, str], dict[str, tuple[int, int]]] = {}
+_MODEL_SOURCE_FILES: dict[tuple[str, str], str] = {}
+
+
+def _load_yaml_or_json(
+    file_path: Path,
+    *,
+    source_label: str | None = None,
+) -> tuple[dict[str, Any], dict[str, tuple[int, int]]]:
+    label = source_label or file_path.name
     raw = file_path.read_text(encoding="utf-8")
+    line_map: dict[str, tuple[int, int]] = {"<root>": (1, 1)}
     if file_path.suffix.lower() == ".json":
         def _no_dups(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             out: dict[str, Any] = {}
             for k, v in pairs:
                 if k in out:
-                    raise ModelError("E_SCHEMA", f"duplicate key '{k}' in {file_path.name}")
+                    raise ModelError(
+                        "E_SCHEMA",
+                        f"duplicate key '{k}' in {file_path.name}",
+                        src={"file": label, "line": 1, "column": 1, "yaml_path": k},
+                    )
                 out[k] = v
             return out
         try:
@@ -145,7 +200,11 @@ def _load_yaml_or_json(file_path: Path) -> dict[str, Any]:
         except ModelError:
             raise
         except json.JSONDecodeError as exc:
-            raise ModelError("E_SCHEMA", f"invalid JSON in {file_path.name}: {exc}") from exc
+            raise ModelError(
+                "E_SCHEMA",
+                f"invalid JSON in {file_path.name}: {exc}",
+                src={"file": label, "line": max(1, int(exc.lineno)), "column": max(1, int(exc.colno)), "yaml_path": "<model>"},
+            ) from exc
     else:
         try:
             from ruamel.yaml import YAML
@@ -153,27 +212,50 @@ def _load_yaml_or_json(file_path: Path) -> dict[str, Any]:
             from ruamel.yaml.error import YAMLError
         except ImportError as exc:
             raise RuntimeError("ruamel.yaml is required to load .model.yaml files") from exc
-        yaml = YAML(typ="safe")
+        yaml = YAML(typ="rt")
         yaml.allow_duplicate_keys = False
         try:
-            data = yaml.load(raw)
+            loaded = yaml.load(raw)
         except DuplicateKeyError as exc:
-            raise ModelError("E_SCHEMA", f"duplicate mapping key in {file_path.name}: {exc}") from exc
+            mark = getattr(exc, "problem_mark", None)
+            ln = max(1, int(mark.line) + 1) if mark else 1
+            col = max(1, int(mark.column) + 1) if mark else 1
+            raise ModelError(
+                "E_SCHEMA",
+                f"duplicate mapping key in {file_path.name}: {exc}",
+                src={"file": label, "line": ln, "column": col, "yaml_path": "<model>"},
+            ) from exc
         except YAMLError as exc:
-            raise ModelError("E_SCHEMA", f"invalid YAML in {file_path.name}: {exc}") from exc
+            mark = getattr(exc, "problem_mark", None)
+            ln = max(1, int(mark.line) + 1) if mark else 1
+            col = max(1, int(mark.column) + 1) if mark else 1
+            raise ModelError(
+                "E_SCHEMA",
+                f"invalid YAML in {file_path.name}: {exc}",
+                src={"file": label, "line": ln, "column": col, "yaml_path": "<model>"},
+            ) from exc
+        if isinstance(loaded, dict):
+            _collect_yaml_line_map(loaded, "", line_map)
+        data = _extract_plain_with_lines(loaded)
 
     if not isinstance(data, dict):
-        raise ModelError("E_SCHEMA", f"model file '{file_path.name}' must be a mapping")
-    return data
+        raise ModelError(
+            "E_SCHEMA",
+            f"model file '{file_path.name}' must be a mapping",
+            src={"file": label, "line": 1, "column": 1, "yaml_path": "<model>"},
+        )
+    return data, line_map
 
 
 def load_model_file(path: Path | str, project_root: Path | None = None) -> dict[str, Any]:
     """Load and structurally validate a <name>.model.yaml file."""
     p = Path(path)
+    source_label = p.name
     if project_root is not None:
         if p.is_absolute():
             raise ModelError("E_PATH_ESCAPE", f"absolute model path is not allowed: {p}")
         p = _check_sandbox(p, project_root)
+        source_label = str(p.relative_to(project_root.resolve())).replace("\\", "/")
     if not p.exists() or not p.is_file():
         raise ModelError("E_MODEL_NOT_FOUND", f"model file not found: {p}")
 
@@ -182,10 +264,22 @@ def load_model_file(path: Path | str, project_root: Path | None = None) -> dict[
         raise ModelError(
             "E_LIMIT",
             f"model file '{p.name}' exceeds {limits['model_file_max_bytes']} byte limit",
+            src={"file": source_label, "line": 1, "column": 1, "yaml_path": "<model>"},
         )
 
-    data = _load_yaml_or_json(p)
-    validate_model_spec(data, source_name=p.name)
+    data, line_map = _load_yaml_or_json(p, source_label=source_label)
+    try:
+        validate_model_spec(data, source_name=source_label)
+    except ModelError as exc:
+        if exc.src is None:
+            exc.src = _infer_model_src_from_message(exc.message, source_label, line_map)
+        raise
+
+    mname = str(data.get("model") or "")
+    mver = str(data.get("model_version") or "")
+    if mname:
+        _MODEL_LINE_MAPS[(mname, mver)] = line_map
+        _MODEL_SOURCE_FILES[(mname, mver)] = source_label
     return data
 
 
@@ -1048,15 +1142,29 @@ def compile_model_instance(
                     f"extra part '{ep}' on '{object_name}' collides with model part '{ep}'",
                 )
 
+    m_key = (str(model_spec.get("model") or ""), str(model_spec.get("model_version") or ""))
+    model_lmap = _MODEL_LINE_MAPS.get(m_key, {})
+    model_file = _MODEL_SOURCE_FILES.get(m_key)
+    current_path: str | None = None
+
+    def _cur_src(fallback_path: str | None = None) -> dict[str, Any] | None:
+        if not model_file:
+            return None
+        ypath = fallback_path or current_path or "<model>"
+        ln, col = model_lmap.get(ypath, (1, 1))
+        return {"file": model_file, "line": ln, "column": col, "yaml_path": ypath}
+
     try:
         anchors: dict[str, list[float]] = {}
         for aname, coords in model_spec.get("anchors", {}).items():
+            current_path = f"anchors.{aname}"
             anchors[aname] = [_clean_float(eval_number_expr(c, params)) for c in coords]
 
         compiled_parts: list[CompiledRecipePart] = []
         raw_cuts: dict[str, tuple[str, list[str], dict[str, Any] | None]] = {}
         suppressed_parts: set[str] = set()
         if "cut" in model_spec:
+            current_path = "cut"
             raw_top_cuts = model_spec["cut"]
             top_cut_list = raw_top_cuts if isinstance(raw_top_cuts, list) else [raw_top_cuts]
             for raw_cut in top_cut_list:
@@ -1066,6 +1174,7 @@ def compile_model_instance(
                 suppressed_parts.update(cutters)
         for part_name, pspec in model_spec["parts"].items():
             if "cut" in pspec:
+                current_path = f"parts.{part_name}"
                 src_part = pspec["cut"]["from"]
                 cutters = list(pspec["cut"]["with"])
                 raw_cuts[part_name] = (src_part, cutters, pspec)
@@ -1077,6 +1186,7 @@ def compile_model_instance(
         for part_name, pspec in model_spec["parts"].items():
             if "cut" in pspec:
                 continue
+            current_path = f"parts.{part_name}"
             op = pspec["op"]
             if op == "decal":
                 decal_count += 1
@@ -1301,12 +1411,16 @@ def compile_model_instance(
             cpart = entry["part"]
             compiled_parts.append(cpart)
             total_tris += cpart.triangles
+    except ModelError as exc:
+        if exc.src is None:
+            exc.src = _cur_src()
+        raise
     except ExprError as exc:
-        raise ModelError(exc.code, exc.message, hint=exc.hint) from exc
+        raise ModelError(exc.code, exc.message, src=_cur_src(), hint=exc.hint) from exc
     except GeometryError as exc:
-        raise ModelError(exc.code, exc.message, hint=exc.hint) from exc
+        raise ModelError(exc.code, exc.message, src=_cur_src(), hint=exc.hint) from exc
     except KeyError as exc:
-        raise ModelError("E_SCHEMA", f"missing required argument {exc} for model part") from exc
+        raise ModelError("E_SCHEMA", f"missing required argument {exc} for model part", src=_cur_src()) from exc
 
     return CompiledModelInstance(
         object_name=object_name,

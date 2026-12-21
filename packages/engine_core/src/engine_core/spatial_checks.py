@@ -189,6 +189,25 @@ def _lookup_src(
     return 1, 1, (candidates[0] if candidates else "<scene>")
 
 
+def _lookup_src_file(
+    source_map: dict[str, Any] | None,
+    candidates: list[str],
+    fallback: dict[str, Any] | None = None,
+) -> str | None:
+    if source_map:
+        for key in candidates:
+            loc = source_map.get(key)
+            if loc is not None:
+                f = getattr(loc, "file", None)
+                if isinstance(loc, dict):
+                    f = loc.get("file", f)
+                if f:
+                    return str(f)
+    if fallback and fallback.get("file"):
+        return str(fallback["file"])
+    return None
+
+
 def _make_warning(
     code: str,
     message: str,
@@ -196,8 +215,9 @@ def _make_warning(
     column: int,
     path: str,
     hint: str | None = None,
+    file: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "code": code,
         "severity": "warning",
         "line": int(line),
@@ -206,6 +226,9 @@ def _make_warning(
         "message": message,
         "hint": hint,
     }
+    if file:
+        out["file"] = str(file)
+    return out
 
 
 def _extract_object_anchors(
@@ -283,14 +306,13 @@ def _check_shared_anchors(
             continue
         obj_names = [m[0] for m in members]
         offending_name, field_name = members[1]
-        line, col, ypath = _lookup_src(
-            source_map,
-            [
-                f"objects.{offending_name}.{field_name}",
-                f"objects.{offending_name}",
-            ],
-            fallback=root_srcs.get(offending_name),
-        )
+        src_keys = [
+            f"objects.{offending_name}.{field_name}",
+            f"objects.{offending_name}",
+        ]
+        src_fb = root_srcs.get(offending_name)
+        line, col, ypath = _lookup_src(source_map, src_keys, fallback=src_fb)
+        src_file = _lookup_src_file(source_map, src_keys, fallback=src_fb)
         warnings.append(
             _make_warning(
                 "W_SHARED_ANCHOR",
@@ -302,6 +324,7 @@ def _check_shared_anchors(
                 col,
                 ypath,
                 hint=f"Move duplicate sibling(s) to a distinct socket or explicit offset instead of '{display_socket}'.",
+                file=src_file,
             )
         )
     return warnings
@@ -553,11 +576,10 @@ def _check_object_overlaps(
             axes = [("X", ox), ("Y", oy), ("Z", oz)]
             axes.sort(key=lambda item: item[1], reverse=True)
             pen_min = min(ox, oy, oz)
-            line, col, ypath = _lookup_src(
-                source_map,
-                [f"objects.{b}", f"objects.{a}"],
-                fallback=root_srcs.get(b) or root_srcs.get(a),
-            )
+            src_keys = [f"objects.{b}", f"objects.{a}"]
+            src_fb = root_srcs.get(b) or root_srcs.get(a)
+            line, col, ypath = _lookup_src(source_map, src_keys, fallback=src_fb)
+            src_file = _lookup_src_file(source_map, src_keys, fallback=src_fb)
             warnings.append(
                 _make_warning(
                     "W_OBJECT_OVERLAP",
@@ -570,6 +592,7 @@ def _check_object_overlaps(
                     col,
                     ypath,
                     hint=f"Separate '{a}' and '{b}' by at least {pen_min:.4f}m or attach to non-colliding surfaces.",
+                    file=src_file,
                 )
             )
     return warnings
@@ -727,6 +750,7 @@ def _evaluate_cameras(
         far = cs["far"]
 
         line, col, ypath = _lookup_src(source_map, cs["src_paths"], fallback=cs["ir_src"])
+        src_file = _lookup_src_file(source_map, cs["src_paths"], fallback=cs["ir_src"])
 
         # 1. Check whether camera sits inside any subject AABB
         for obj_name, ob in obj_boxes.items():
@@ -739,6 +763,7 @@ def _evaluate_cameras(
                         col,
                         ypath,
                         hint=f"Pull camera '{cid}' outside '{obj_name}' bounds {_vec3_r4(ob.min_pt)}..{_vec3_r4(ob.max_pt)}.",
+                        file=src_file,
                     )
                 )
 
@@ -850,6 +875,7 @@ def _evaluate_cameras(
                     col,
                     ypath,
                     hint=f"Adjust look_at, pull back shot (medium/wide), or widen lens_mm so '{target_label}' fits in frame.",
+                    file=src_file,
                 )
             )
 
