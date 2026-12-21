@@ -93,3 +93,36 @@ def test_model_yaml_part_error_reports_model_file_and_line(tmp_path: Path):
         assert isinstance(err.src, dict)
         assert "audio_dial.model.yaml" in str(err.src.get("file"))
         assert int(err.src.get("line", 0)) > 1
+
+
+def test_audio_console_parametric_deck_width_and_depth():
+    from engine_core.spatial_checks import analyze_compiled_scene
+
+    base_yaml = (PRELOAD_DIR / "audio_dial.yaml").read_text(encoding="utf-8")
+    p_default = parse_config_text(base_yaml, file_label="audio_dial.yaml")
+    out_default = compile_parsed(
+        p_default, target="threejs", project_root=PRELOAD_DIR, allow_preview_approximations=True
+    )
+    sp_default = analyze_compiled_scene(
+        json.loads(out_default.ir_json), raw_data=p_default.data, source_map=p_default.source_map
+    )
+    assert sp_default["warnings"] == []
+    deck_default = next(o for o in sp_default["spatial_summary"]["objects"] if o["id"] == "console_deck")
+    assert deck_default["size_m"][0] == pytest.approx(0.19, abs=1e-4)
+    assert deck_default["size_m"][1] == pytest.approx(0.1955, abs=1e-4)
+
+    wide_yaml = base_yaml.replace(
+        'deck_color: "#1B1F27"',
+        'deck_width: 0.28\n      deck_depth: 0.22\n      deck_color: "#1B1F27"',
+    )
+    p_wide = parse_config_text(wide_yaml, file_label="audio_dial.yaml")
+    out_wide = compile_parsed(
+        p_wide, target="threejs", project_root=PRELOAD_DIR, allow_preview_approximations=True
+    )
+    sp_wide = analyze_compiled_scene(
+        json.loads(out_wide.ir_json), raw_data=p_wide.data, source_map=p_wide.source_map
+    )
+    assert sp_wide["warnings"] == []
+    deck_wide = next(o for o in sp_wide["spatial_summary"]["objects"] if o["id"] == "console_deck")
+    assert deck_wide["size_m"][0] == pytest.approx(0.28, abs=1e-4)
+    assert deck_wide["size_m"][1] >= 0.22

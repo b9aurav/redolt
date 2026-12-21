@@ -13,6 +13,7 @@ import {
   validateYamlLimits,
 } from "../src/worker/limits";
 import { parseSceneImports } from "../src/catalog/models";
+import { createStudioActions } from "../src/actions/site-actions";
 import { buildZipBytes } from "../src/export/zip";
 import {
   StudioTransport,
@@ -304,7 +305,7 @@ test("cross-origin bridge: persists 6 checks/minute rate limit and 64 KB cap acr
   seventh.t.dispose();
 });
 
-test("cross-origin bridge: exposes only check_scene, list_available_models, get_scene_metadata, update_scene_yaml", () => {
+test("cross-origin bridge: exposes read actions and only update_scene_yaml write confirmation", () => {
   const registered: Array<{
     name: string;
     effect: string;
@@ -319,8 +320,9 @@ test("cross-origin bridge: exposes only check_scene, list_available_models, get_
 
   assert.deepEqual(
     registered.map((d) => d.name),
-    ["check_scene", "list_available_models", "get_scene_metadata", "update_scene_yaml"],
+    ["check_scene", "get_model_yaml", "list_available_models", "get_scene_metadata", "update_scene_yaml"],
   );
+  assert.ok(!registered.some((d) => d.name === "update_model_yaml"));
 
   for (const def of registered) {
     assert.equal(def.availability, "bridge");
@@ -511,4 +513,169 @@ test("catalog & export: parseSceneImports handles inline/block YAML and buildZip
   const decoded = new TextDecoder().decode(zipBytes);
   assert.ok(decoded.includes("scene.yaml"));
   assert.ok(decoded.includes("models/audio_dial.model.yaml"));
+});
+
+test("site actions: get_model_yaml, update_model_yaml confirmation gate, and multi-file check_scene", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const modelState = new Map<string, string>([
+    ["models/audio_console.model.yaml", "model: audio_console\n# unsaved tab edit\nparts: {}\n"],
+  ]);
+  let sceneYaml = "import: [models/audio_console.model.yaml]\nvideo: {}\n";
+  let lastViewportScene = "";
+  let viewportLoads = 0;
+  let lastDiags: unknown[] = [];
+
+  const fakeEditor = {
+    getYaml: () => sceneYaml,
+    setYaml: (y: string) => {
+      sceneYaml = y;
+      return 2;
+    },
+    getFilename: () => "audio_dial.yaml",
+    getVersion: () => 2,
+    getLineCount: () => sceneYaml.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelState.entries()),
+    getModelYaml: (rel: string) => modelState.get(rel) ?? null,
+    isModelDirty: (rel: string) => modelState.has(rel),
+    setModelYaml: (rel: string, yamlText: string) => {
+      modelState.set(rel, yamlText);
+      return 3;
+    },
+    setDiagnostics: (d: unknown[]) => {
+      lastDiags = d;
+    },
+  };
+
+  const fakeViewport = {
+    getMetadata: () => null,
+    setCameraView: () => ({ ok: true }),
+    loadCompiledScene: async (name: string) => {
+      lastViewportScene = name;
+      viewportLoads += 1;
+    },
+  };
+
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const byName = new Map(actions.map((a) => [a.name, a]));
+
+  // 1. get_model_yaml returns unsaved tab buffer and rejects traversal
+  const getModel = byName.get("get_model_yaml")!;
+  const readOk = (await getModel.execute({ path: "models/audio_console.model.yaml" })) as Record<string, unknown>;
+  assert.equal(readOk.ok, true);
+  assert.equal(readOk.dirty, true);
+  assert.ok(String(readOk.yaml).includes("# unsaved tab edit"));
+
+  const readBad = (await getModel.execute({ path: "../secret.model.yaml" })) as Record<string, unknown>;
+  assert.equal(readBad.ok, false);
+  assert.equal(readBad.reason, "E_INVALID_PATH");
+
+  // 2. check_scene merges yaml + explicit model_overrides and rejects traversal keys
+  const checkAction = byName.get("check_scene")!;
+  const chkBad = (await checkAction.execute(
+    { yaml: sceneYaml, model_overrides: { "../evil.model.yaml": "x" } },
+    { callerOrigin: "local" },
+  )) as Record<string, unknown>;
+  assert.equal(chkBad.ok, false);
+  assert.equal(chkBad.reason, "E_INVALID_PATH");
+
+  const overrideYaml = "model: audio_console\nparams:\n  deck_width: {type: number, default: 0.26}\n";
+  const chkP = checkAction.execute(
+    {
+      yaml: sceneYaml,
+      model_overrides: [{ path: "models/audio_console.model.yaml", yaml: overrideYaml }],
+    },
+    { callerOrigin: "local" },
+  );
+  const chkReq = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(chkReq.type, "CHECK");
+  if (chkReq.type === "CHECK") {
+    assert.equal(chkReq.modelOverrides?.["models/audio_console.model.yaml"], overrideYaml);
+  }
+  workers[0].emit({
+    id: chkReq.id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: true,
+    diagnostics: [
+      {
+        code: "W_OBJECT_OVERLAP",
+        severity: "warning",
+        file: "audio_dial.yaml",
+        line: 12,
+        column: 3,
+        path: "objects.dial_2",
+        message: "Overlap check",
+      },
+    ],
+  });
+  const chkRes = (await chkP) as { ok: boolean; warnings: Array<Record<string, unknown>> };
+  assert.equal(chkRes.ok, true);
+  assert.equal(chkRes.warnings[0].col, 3);
+  assert.equal(chkRes.warnings[0].file, "audio_dial.yaml");
+
+  // 3. update_model_yaml declines cleanly when confirmation returns false
+  const updateModel = byName.get("update_model_yaml")!;
+  assert.equal(updateModel.effect, "irreversible");
+  const preBuffer = modelState.get("models/audio_console.model.yaml");
+  const declined = (await updateModel.execute(
+    { path: "models/audio_console.model.yaml", yaml: overrideYaml },
+    {
+      callerOrigin: "local",
+      confirmMutation: async () => false,
+    },
+  )) as Record<string, unknown>;
+  assert.equal(declined.applied, false);
+  assert.equal(declined.reason, "user_declined");
+  assert.equal(modelState.get("models/audio_console.model.yaml"), preBuffer);
+  assert.equal(viewportLoads, 0);
+
+  // 4. update_model_yaml compiles and applies tab + viewport update when confirmed
+  const confirmP = updateModel.execute(
+    { path: "models/audio_console.model.yaml", yaml: overrideYaml, summary: "Widen deck to 0.26m" },
+    {
+      callerOrigin: "local",
+      confirmMutation: async () => true,
+    },
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "COMPILE"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const cmpReq = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(cmpReq.type, "COMPILE");
+  workers[0].emit({
+    id: cmpReq.id,
+    type: "COMPILE_RESULT",
+    ok: true,
+    ir: { schema_version: 1, objects: [{ id: "console_deck", parent: null }] } as unknown as NonNullable<import("../worker/protocol").CompileResponse["ir"]>,
+    meshes: {},
+    diagnostics: [],
+  });
+  const appliedRes = (await confirmP) as Record<string, unknown>;
+  assert.equal(appliedRes.ok, true);
+  assert.equal(appliedRes.applied, true);
+  assert.equal(appliedRes.path, "models/audio_console.model.yaml");
+  assert.equal(modelState.get("models/audio_console.model.yaml"), overrideYaml);
+  assert.equal(viewportLoads, 1);
+  assert.equal(lastViewportScene, "audio_dial");
+  assert.deepEqual(lastDiags, []);
+
+  transport.dispose();
 });
