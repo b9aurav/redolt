@@ -499,7 +499,14 @@ def validate_and_merge_params(
     overrides = overrides or {}
     for k in overrides:
         if k not in pdefs:
-            raise ModelError("E_MODEL_PARAM", f"unknown model param '{k}'")
+            allowed_keys = ", ".join(pdefs.keys())
+            mname = spec.get("model", "model")
+            hint = (
+                f"Allowed params for {mname}: {allowed_keys}."
+                if allowed_keys
+                else f"Model '{mname}' defines no params."
+            )
+            raise ModelError("E_MODEL_PARAM", f"unknown model param '{k}'", hint=hint)
 
     resolved: dict[str, Any] = {}
     ptypes: dict[str, str] = {}

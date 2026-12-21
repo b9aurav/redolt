@@ -176,7 +176,6 @@ def _expand_model_objects(
                 verify_geometry=False,
             )
         except ModelError as exc:
-            msg = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
             err_loc = obj_loc
             if isinstance(exc.src, dict) and "file" in exc.src:
                 err_loc = SourceLocation(
@@ -185,7 +184,7 @@ def _expand_model_objects(
                     column=int(exc.src.get("column", 1)),
                     yaml_path=str(exc.src.get("yaml_path", obj_loc.yaml_path)),
                 )
-            diags.append(Stage1Diagnostic(exc.code, msg, err_loc))
+            diags.append(Stage1Diagnostic(exc.code, exc.message, err_loc, hint=exc.hint))
             continue
 
         if imported_model_dirs and obj.use in imported_model_dirs:

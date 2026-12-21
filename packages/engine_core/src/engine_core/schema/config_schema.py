@@ -262,6 +262,7 @@ class ObjectConfig(StrictConfigModel):
     side: Optional[SideWord] = None
     controls: dict[Identifier, ControlConfig] = Field(default_factory=dict)
     states: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
+    allow_overlap: Optional[Union[bool, list[Identifier]]] = None
 
     @model_validator(mode="after")
     def _check_placement_and_model_use(self) -> "ObjectConfig":
@@ -275,7 +276,9 @@ class ObjectConfig(StrictConfigModel):
             1 for cond in (self.position is not None, self.on_top_of is not None, self.attach_to is not None) if cond
         )
         if placement_modes > 1:
-            raise ValueError("object cannot combine more than one of 'position', 'on_top_of', or 'attach_to'")
+            raise ValueError(
+                "[E_PLACEMENT_CONFLICT] object cannot combine more than one of 'position', 'on_top_of', or 'attach_to'"
+            )
         if self.side is not None and self.on_top_of is None:
             raise ValueError("'side' is only valid together with 'on_top_of'")
         if self.attach_to is not None and len(self.attach_to.split(".")) != 3:
@@ -742,7 +745,22 @@ def validate_config(parsed: ParsedDocument, model_cls: type[BaseModel] = RootCon
                 if m_idx:
                     ypath = f"story[{m_idx.group(1)}]"
             loc = lookup_source_loc(parsed.source_map, ypath)
-            diagnostics.append(Stage1Diagnostic(code, msg, loc))
+            hint: str | None = None
+            if code == "E_PLACEMENT_CONFLICT":
+                hint = "Use exactly one placement mode: position, on_top_of, or attach_to."
+            elif (
+                err.get("type") == "extra_forbidden"
+                and ypath.startswith("objects.")
+                and ".parts." not in ypath
+                and ".controls." not in ypath
+                and ".states." not in ypath
+                and ".params." not in ypath
+            ):
+                hint = (
+                    "Allowed object keys: use, params, parts, position, "
+                    "on_top_of, attach_to, side, controls, states, allow_overlap."
+                )
+            diagnostics.append(Stage1Diagnostic(code, msg, loc, hint=hint))
         raise Stage1Error(diagnostics) from exc
 
     if diagnostics:

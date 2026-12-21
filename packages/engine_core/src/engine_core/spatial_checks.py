@@ -78,7 +78,8 @@ class AABB3:
 
 
 def _r4(val: float) -> float:
-    return round(float(val), 4)
+    r = round(float(val), 4)
+    return 0.0 if r == 0.0 else r
 
 
 def _vec3_r4(v: tuple[float, float, float]) -> list[float]:
@@ -293,6 +294,7 @@ def _check_shared_anchors(
     socket_keys: dict[str, tuple[str, str, str]],
     root_srcs: dict[str, dict[str, Any]],
     source_map: dict[str, Any] | None,
+    obj_boxes: dict[str, AABB3] | None = None,
 ) -> list[dict[str, Any]]:
     groups: dict[str, tuple[str, list[tuple[str, str]]]] = {}
     for obj_name, (norm_key, display_socket, field_name) in socket_keys.items():
@@ -313,6 +315,11 @@ def _check_shared_anchors(
         src_fb = root_srcs.get(offending_name)
         line, col, ypath = _lookup_src(source_map, src_keys, fallback=src_fb)
         src_file = _lookup_src_file(source_map, src_keys, fallback=src_fb)
+        hint = f"Move duplicate sibling(s) to a distinct socket or explicit offset instead of '{display_socket}'."
+        if obj_boxes:
+            sup_id = display_socket.split(".", 1)[0].split(" ", 1)[0]
+            if sup_id in obj_boxes:
+                hint += f" Supporting '{sup_id}' size_m={_vec3_r4(obj_boxes[sup_id].size)}."
         warnings.append(
             _make_warning(
                 "W_SHARED_ANCHOR",
@@ -323,7 +330,7 @@ def _check_shared_anchors(
                 line,
                 col,
                 ypath,
-                hint=f"Move duplicate sibling(s) to a distinct socket or explicit offset instead of '{display_socket}'.",
+                hint=hint,
                 file=src_file,
             )
         )
@@ -536,12 +543,49 @@ def _compute_object_aabbs(
     return obj_boxes, obj_parents, obj_order
 
 
+def _is_overlap_allowed(
+    raw_data: dict[str, Any] | None,
+    a: str,
+    b: str,
+) -> bool:
+    raw_objs = (raw_data or {}).get("objects")
+    if not isinstance(raw_objs, dict):
+        return False
+    for owner, other in ((a, b), (b, a)):
+        spec = raw_objs.get(owner)
+        if not isinstance(spec, dict):
+            continue
+        opt = spec.get("allow_overlap")
+        if opt is True:
+            return True
+        if isinstance(opt, list) and other in opt:
+            return True
+    return False
+
+
+def _pick_support_parent(
+    a: str,
+    b: str,
+    obj_parents: dict[str, set[str]],
+    obj_boxes: dict[str, AABB3],
+) -> str | None:
+    common = [p for p in sorted(obj_parents.get(a, set()) & obj_parents.get(b, set())) if p in obj_boxes]
+    candidates = common or [
+        p for p in sorted(obj_parents.get(a, set()) | obj_parents.get(b, set())) if p in obj_boxes
+    ]
+    if not candidates:
+        return None
+    non_plinth = [p for p in candidates if "plinth" not in p.lower() and "stage" not in p.lower()]
+    return non_plinth[0] if non_plinth else candidates[0]
+
+
 def _check_object_overlaps(
     obj_order: list[str],
     obj_boxes: dict[str, AABB3],
     obj_parents: dict[str, set[str]],
     root_srcs: dict[str, dict[str, Any]],
     source_map: dict[str, Any] | None,
+    raw_data: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     warnings: list[dict[str, Any]] = []
     present = [name for name in obj_order if name in obj_boxes]
@@ -553,6 +597,8 @@ def _check_object_overlaps(
         for j in range(i + 1, len(present)):
             b = present[j]
             if b in obj_parents.get(a, ()) or a in obj_parents.get(b, ()):
+                continue
+            if _is_overlap_allowed(raw_data, a, b):
                 continue
             bb = obj_boxes[b]
             ox = min(ba.max_pt[0], bb.max_pt[0]) - max(ba.min_pt[0], bb.min_pt[0])
@@ -573,25 +619,29 @@ def _check_object_overlaps(
             if ratio <= _OVERLAP_MIN_VOLUME_RATIO:
                 continue
 
-            axes = [("X", ox), ("Y", oy), ("Z", oz)]
+            axes = [("X", _r4(ox)), ("Y", _r4(oy)), ("Z", _r4(oz))]
             axes.sort(key=lambda item: item[1], reverse=True)
-            pen_min = min(ox, oy, oz)
+            pen_min = _r4(min(ox, oy, oz))
             src_keys = [f"objects.{b}", f"objects.{a}"]
             src_fb = root_srcs.get(b) or root_srcs.get(a)
             line, col, ypath = _lookup_src(source_map, src_keys, fallback=src_fb)
             src_file = _lookup_src_file(source_map, src_keys, fallback=src_fb)
+            hint = f"Separate '{a}' and '{b}' by at least {pen_min}m or attach to non-colliding surfaces."
+            sup_parent = _pick_support_parent(a, b, obj_parents, obj_boxes)
+            if sup_parent is not None:
+                hint += f" Supporting '{sup_parent}' size_m={_vec3_r4(obj_boxes[sup_parent].size)} (widen deck_width/deck_depth if siblings overhang)."
             warnings.append(
                 _make_warning(
                     "W_OBJECT_OVERLAP",
                     (
-                        f"Objects '{a}' and '{b}' overlap by {ratio * 100.0:.1f}% of the smaller "
-                        f"volume (axes {axes[0][0]}={axes[0][1]:.4f}m, {axes[1][0]}={axes[1][1]:.4f}m, "
-                        f"{axes[2][0]}={axes[2][1]:.4f}m; min penetration {pen_min:.4f}m)."
+                        f"Objects '{a}' and '{b}' overlap by {_r4(ratio * 100.0)}% of smaller volume "
+                        f"({axes[0][0]}={axes[0][1]}m, {axes[1][0]}={axes[1][1]}m, "
+                        f"{axes[2][0]}={axes[2][1]}m; min penetration {pen_min}m)."
                     ),
                     line,
                     col,
                     ypath,
-                    hint=f"Separate '{a}' and '{b}' by at least {pen_min:.4f}m or attach to non-colliding surfaces.",
+                    hint=hint,
                     file=src_file,
                 )
             )
@@ -896,7 +946,6 @@ def analyze_compiled_scene(
     aabb_cache = local_mesh_aabb_cache if local_mesh_aabb_cache is not None else {}
 
     anchor_labels, socket_keys, root_srcs = _extract_object_anchors(raw_data, ir_objects)
-    anchor_warnings = _check_shared_anchors(socket_keys, root_srcs, source_map)
 
     world_xf = _compose_world_transforms(ir_objects)
     obj_boxes, obj_parents, obj_order = _compute_object_aabbs(
@@ -906,12 +955,14 @@ def analyze_compiled_scene(
         aabb_cache,
         vertices_by_hash=vertices_by_hash,
     )
+    anchor_warnings = _check_shared_anchors(socket_keys, root_srcs, source_map, obj_boxes=obj_boxes)
     overlap_warnings = _check_object_overlaps(
         obj_order,
         obj_boxes,
         obj_parents,
         root_srcs,
         source_map,
+        raw_data=raw_data,
     )
     cam_warnings, cam_summaries = _evaluate_cameras(
         ir_dict,
