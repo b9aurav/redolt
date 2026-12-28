@@ -6,6 +6,9 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 
 export default defineConfig({
   base,
+  optimizeDeps: {
+    exclude: ["manifold-3d"],
+  },
   worker: {
     format: "es",
   },

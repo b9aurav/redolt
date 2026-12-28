@@ -1,6 +1,14 @@
 import type { ActivityTracker } from "../activity-tracker";
 import { mergeSpatialMetadata } from "../catalog/metadata";
-import { loadBundledModelSource, parseModelParams } from "../catalog/models";
+import {
+  BUNDLED_EXAMPLES,
+  type BundledExampleEntry,
+  loadBundledModelSource,
+  parseModelParams,
+  parseOutputStemFromYaml,
+  resolveSceneDisplayLabel,
+} from "../catalog/models";
+export { BUNDLED_EXAMPLES, type BundledExampleEntry };
 import { StudioTransport } from "../transport/studio-transport";
 import type { StudioEditor } from "../ui/editor";
 import type { CameraViewPreset, StudioViewport } from "../ui/viewport";
@@ -20,6 +28,7 @@ export interface StudioActionContext {
   transport: StudioTransport;
   baseUrl: string;
   fallbackModels: ModelCatalogEntry[];
+  examplesCatalog?: Record<string, BundledExampleEntry>;
   activity?: ActivityTracker;
   onSceneLoaded?: (name: string) => void;
 }
@@ -55,45 +64,9 @@ const CAMERA_PRESETS: CameraViewPreset[] = [
   "reset",
 ];
 
-export const BUNDLED_EXAMPLES: Record<string, { yamlPath: string; filename: string; preloadIrPath?: string }> = {
-  audio_dial: {
-    yamlPath: "preload/audio_dial.yaml",
-    filename: "audio_dial.yaml",
-    preloadIrPath: "preload/audio_dial.ir.json",
-  },
-  demo_showcase: {
-    yamlPath: "preload/examples/demo_showcase.yaml",
-    filename: "demo_showcase.yaml",
-    preloadIrPath: "preload/audio_dial.ir.json",
-  },
-  owl_and_plant_cinematic: {
-    yamlPath: "preload/examples/owl_and_plant_cinematic.yaml",
-    filename: "owl_and_plant_cinematic.yaml",
-  },
-  showcase_phone_v2: {
-    yamlPath: "preload/examples/showcase_phone_v2.yaml",
-    filename: "showcase_phone_v2.yaml",
-  },
-  showcase_robot: {
-    yamlPath: "preload/examples/showcase_robot.yaml",
-    filename: "showcase_robot.yaml",
-  },
-  rocket_launch: {
-    yamlPath: "preload/examples/rocket_launch.yaml",
-    filename: "rocket_launch.yaml",
-  },
-  zen_courtyard: {
-    yamlPath: "preload/examples/zen_courtyard.yaml",
-    filename: "zen_courtyard.yaml",
-  },
-  pedestal: {
-    yamlPath: "preload/pedestal.yaml",
-    filename: "pedestal.yaml",
-    preloadIrPath: "preload/pedestal.ir.json",
-  },
-};
-
 export function createStudioActions(ctx: StudioActionContext): ActionDefinition[] {
+  const examplesCatalog = ctx.examplesCatalog ?? BUNDLED_EXAMPLES;
+  const exampleEnum: string[] = Object.keys(examplesCatalog);
   const encoder = new TextEncoder();
 
   const getSceneYaml: ActionDefinition = {
@@ -507,9 +480,13 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const version = ctx.editor.setYaml(nextYaml);
+      const sceneLabel =
+        typeof ctx.editor.getDisplaySceneName === "function"
+          ? ctx.editor.getDisplaySceneName()
+          : resolveSceneDisplayLabel({ yamlText: nextYaml });
       const loadVp = () =>
         ctx.viewport.loadCompiledScene(
-          sceneFilename.replace(/\.ya?ml$/i, ""),
+          sceneLabel,
           compiled.ir!,
           compiled.meshes!,
         );
@@ -653,9 +630,14 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       }
 
       const version = ctx.editor.setModelYaml(normPath, nextModelYaml, baseline);
+      const sceneLabel =
+        typeof ctx.editor.getDisplaySceneName === "function"
+          ? ctx.editor.getDisplaySceneName()
+          : (parseOutputStemFromYaml(ctx.editor.getYaml()) ??
+            ctx.editor.getFilename().replace(/\.ya?ml$/i, ""));
       const loadModelVp = () =>
         ctx.viewport.loadCompiledScene(
-          ctx.editor.getFilename().replace(/\.ya?ml$/i, ""),
+          sceneLabel,
           compiled.ir!,
           compiled.meshes!,
         );
@@ -698,14 +680,14 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       properties: {
         example: {
           type: "string",
-          enum: Object.keys(BUNDLED_EXAMPLES),
+          enum: exampleEnum,
           description: "Bundled example scene identifier.",
         },
       },
     },
     execute: async (args) => {
       const key = String(args.example ?? "");
-      const spec = BUNDLED_EXAMPLES[key];
+      const spec = Object.hasOwn(examplesCatalog, key) ? examplesCatalog[key] : undefined;
       if (!spec) {
         return {
           ok: false,
@@ -741,8 +723,13 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           }
           const version = ctx.editor.setYaml(yamlText, spec.filename, {
             clearModelOverrides: true,
+            presetName: key,
           });
-          await ctx.viewport.loadCompiledScene(key, compiled.ir, compiled.meshes);
+          const sceneLabel =
+            typeof ctx.editor.getDisplaySceneName === "function"
+              ? ctx.editor.getDisplaySceneName()
+              : key;
+          await ctx.viewport.loadCompiledScene(sceneLabel, compiled.ir, compiled.meshes);
           ctx.editor.setDiagnostics(compiled.diagnostics, "Ready");
           ctx.onSceneLoaded?.(key);
           return {
@@ -764,6 +751,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           );
           const version = ctx.editor.setYaml(yamlText, spec.filename, {
             clearModelOverrides: true,
+            presetName: key,
           });
           ctx.editor.setDiagnostics([]);
           ctx.onSceneLoaded?.(key);

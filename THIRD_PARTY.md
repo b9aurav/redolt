@@ -9,6 +9,7 @@ Verified directly from `packages/*/pyproject.toml`, `packages/engine_three/packa
 | Component | Version / Spec | License | Source / Notes |
 | :--- | :--- | :--- | :--- |
 | Three.js (`three`) | `^0.187.0` (`0.187.0`) | MIT | https://github.com/mrdoob/three.js (`packages/engine_three/package.json`; WebGL preview, `OrbitControls`, `GLTFLoader`) |
+| `manifold-3d` | `^4.0.0` (`4.0.0`) | Apache-2.0 | https://github.com/elalish/manifold (`apps/studio/package.json`; client-side WebAssembly CSG/SDF geometry worker + Python `manifold3d>=4.0.0` in Blender parity) |
 | `cognizant-ai-labs/agentic-web` (`runtime/`) | Commit `588a6b150af31d513a3a8df1be2349d51eabeb58` | Apache-2.0 | https://github.com/cognizant-ai-labs/agentic-web (copied unchanged into `apps/studio/public/runtime/`, pinned in `apps/studio/public/runtime/PIN`; license in `LICENSES/Apache-2.0.txt`) |
 | Saira (`Saira-Italic`, Bold `700`) | Google Fonts variable release (`wght=700, wdth=100`) | SIL OFL-1.1 | https://github.com/Omnibus-Type/Saira (used as outlined `<svg>` path wordmark `"redolt"` in `apps/studio/index.html`; license in `LICENSES/OFL-Saira.txt`) |
 | Pyodide (`pyodide-core`) | `0.29.5` (CPython 3.13 WASM) | MPL-2.0 | https://github.com/pyodide/pyodide (self-hosted at build time into `apps/studio/public/pyodide/` via `apps/studio/scripts/prepare_pyodide.py`; not committed to git) |

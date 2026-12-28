@@ -9,7 +9,12 @@ import {
 import {
   STUDIO_SYNC_CHANNEL,
 } from "./bridge/update-window";
-import { loadBundledModelSource, loadFallbackModelCatalog } from "./catalog/models";
+import {
+  loadBundledModelSource,
+  loadExampleCatalog,
+  loadFallbackModelCatalog,
+  type BundledExampleEntry,
+} from "./catalog/models";
 import { StudioTransport } from "./transport/studio-transport";
 import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
@@ -399,7 +404,7 @@ async function main(): Promise<void> {
           });
           if (res.ok && res.ir && res.meshes) {
             await viewport.loadCompiledScene(
-              editor.getFilename().replace(/\.ya?ml$/i, ""),
+              editor.getDisplaySceneName(),
               res.ir,
               res.meshes,
             );
@@ -443,17 +448,52 @@ async function main(): Promise<void> {
   });
 
   const fallbackModels: ModelCatalogEntry[] = [];
+  const examplesCatalog: Record<string, BundledExampleEntry> = { ...BUNDLED_EXAMPLES };
   const actionDefs = bindStudioActions({
     editor,
     viewport,
     transport,
     baseUrl: siteBase,
     fallbackModels,
+    examplesCatalog,
     activity,
   });
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
   );
+
+  const syncExampleSelectOptions = (
+    selectEl: HTMLSelectElement,
+    nextCatalog: Record<string, BundledExampleEntry>,
+  ) => {
+    const prevValue = selectEl.value;
+    for (const k of Object.keys(examplesCatalog)) {
+      delete examplesCatalog[k];
+    }
+    Object.assign(examplesCatalog, nextCatalog);
+
+    const loadDef = actionsByName.get("load_example_scene");
+    const exampleProp = (
+      loadDef?.inputSchema as { properties?: { example?: { enum?: string[] } } } | undefined
+    )?.properties?.example;
+    if (exampleProp && Array.isArray(exampleProp.enum)) {
+      exampleProp.enum.splice(0, exampleProp.enum.length, ...Object.keys(examplesCatalog));
+    }
+
+    selectEl.innerHTML = "";
+    const keys = Object.keys(examplesCatalog);
+    for (const key of keys) {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = key;
+      selectEl.appendChild(opt);
+    }
+    if (prevValue && Object.hasOwn(examplesCatalog, prevValue)) {
+      selectEl.value = prevValue;
+    } else if (keys.length > 0) {
+      selectEl.value = keys[0];
+    }
+  };
 
   // Wire "+ New" file popover (create new .model.yaml or standalone .yaml scene)
   const newFileBtn = document.getElementById("new-file-btn") as HTMLButtonElement | null;
@@ -630,7 +670,7 @@ async function main(): Promise<void> {
   const loadExampleBtn = document.getElementById("load-example-btn") as HTMLButtonElement;
   loadExampleBtn.addEventListener("click", async () => {
     const key = exampleSelect.value;
-    if (!Object.hasOwn(BUNDLED_EXAMPLES, key)) return;
+    if (!Object.hasOwn(examplesCatalog, key)) return;
     const loadAction = actionsByName.get("load_example_scene");
     if (!loadAction) return;
     const res = (await loadAction.execute({ example: key }, { callerOrigin: "local" })) as { ok?: boolean };
@@ -748,6 +788,9 @@ async function main(): Promise<void> {
     splitterEl.addEventListener("pointerup", stopDrag);
     splitterEl.addEventListener("pointercancel", stopDrag);
   }
+
+  // Sync dynamic example catalog from py/manifest.json before registering actions with runtime
+  syncExampleSelectOptions(exampleSelect, await loadExampleCatalog(siteBase));
 
   // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
   // before preload meshes and Pyodide worker downloads compete for connections.
@@ -868,7 +911,7 @@ async function main(): Promise<void> {
     ]);
     fallbackModels.push(...loadedCatalog);
     if (yamlRes.ok) {
-      editor.setYaml(await yamlRes.text(), "audio_dial.yaml");
+      editor.setYaml(await yamlRes.text(), "audio_dial.yaml", { presetName: "audio_dial" });
     }
   } catch (error) {
     console.error("Failed to load preload scene", error);

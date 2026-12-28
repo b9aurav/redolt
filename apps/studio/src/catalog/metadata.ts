@@ -1,5 +1,8 @@
 import type { SceneIR } from "@engine-three/types";
 import type {
+  NodeGeometryTelemetry,
+} from "../worker/geometry-client";
+import type {
   SpatialCameraSummary,
   SpatialObjectSummary,
   SpatialSummary,
@@ -40,6 +43,7 @@ export interface SceneMetadataSnapshot {
     max: [number, number, number];
     size: [number, number, number];
   } | null;
+  geometry_telemetry?: Record<string, NodeGeometryTelemetry>;
 }
 
 /** Merge cached Pyodide spatial telemetry into compact scene metadata. */
@@ -69,6 +73,7 @@ export function buildSceneMetadataSnapshot(
     cameras?: string[];
     boundsM?: SceneMetadataSnapshot["bounds_m"];
     spatialSummary?: SpatialSummary | null;
+    geometryTelemetry?: Record<string, NodeGeometryTelemetry>;
   } = {},
 ): SceneMetadataSnapshot {
   const irCameras = ir.objects
@@ -119,6 +124,9 @@ export function buildSceneMetadataSnapshot(
       energy: l.energy,
     })),
     bounds_m: options.boundsM ?? null,
+    ...(options.geometryTelemetry && Object.keys(options.geometryTelemetry).length > 0
+      ? { geometry_telemetry: options.geometryTelemetry }
+      : {}),
   };
 
   return mergeSpatialMetadata(base, options.spatialSummary);

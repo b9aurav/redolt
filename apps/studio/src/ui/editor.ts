@@ -1,5 +1,5 @@
 import type { ActivitySnapshot, ActivityTracker } from "../activity-tracker";
-import { parseModelParams, parseSceneImports } from "../catalog/models";
+import { parseModelParams, parseSceneImports, resolveSceneDisplayLabel } from "../catalog/models";
 import {
   appendImportToSceneYaml,
   buildNewModelTemplate,
@@ -48,6 +48,8 @@ export class StudioEditor {
 
   private sceneFilename = "audio_dial.yaml";
   private sceneYaml = "";
+  private presetSource: { name: string; yaml: string } | null = null;
+  private uploadedSource: { filename: string; yaml: string } | null = null;
   private activeTabPath = "audio_dial.yaml";
   private importedModelPaths: string[] = [];
   private customModelPaths = new Set<string>();
@@ -785,13 +787,28 @@ export class StudioEditor {
   setYaml(
     yamlText: string,
     filename?: string,
-    options?: { clearModelOverrides?: boolean },
+    options?: {
+      clearModelOverrides?: boolean;
+      presetName?: string | null;
+      uploadedFilename?: string | null;
+    },
   ): number {
     const prevSceneFilename = this.sceneFilename;
     if (filename) {
       this.sceneFilename = filename;
     }
     this.sceneYaml = yamlText;
+
+    if (options?.uploadedFilename) {
+      this.uploadedSource = { filename: options.uploadedFilename, yaml: yamlText };
+      this.presetSource = null;
+    } else if (options?.presetName) {
+      this.presetSource = { name: options.presetName, yaml: yamlText };
+      this.uploadedSource = null;
+    } else {
+      this.presetSource = null;
+      this.uploadedSource = null;
+    }
 
     if (options?.clearModelOverrides) {
       this.customModelPaths.clear();
@@ -825,6 +842,16 @@ export class StudioEditor {
 
   getFilename(): string {
     return this.sceneFilename;
+  }
+
+  getDisplaySceneName(): string {
+    return resolveSceneDisplayLabel({
+      yamlText: this.getYaml(),
+      uploadedFilename: this.uploadedSource?.filename,
+      uploadedYaml: this.uploadedSource?.yaml,
+      presetName: this.presetSource?.name,
+      presetYaml: this.presetSource?.yaml,
+    });
   }
 
   getVersion(): number {

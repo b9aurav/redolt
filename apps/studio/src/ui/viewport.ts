@@ -1,12 +1,24 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { buildSceneFromIR, evaluateSceneAtFrame, type BuiltScene } from "@engine-three/scene";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import {
+  buildSceneFromIR,
+  evaluateSceneAtFrame,
+  type BuiltScene,
+  type CompiledMeshBuffers,
+} from "@engine-three/scene";
 import type { SceneIR } from "@engine-three/types";
 import {
   buildSceneMetadataSnapshot,
   type CameraViewPreset,
   type SceneMetadataSnapshot,
 } from "../catalog/metadata";
+import {
+  GeometryWorkerClient,
+  StaleGeometryRequestError,
+  sceneRequiresGeometryWorker,
+  type NodeGeometryTelemetry,
+} from "../worker/geometry-client";
 
 export type { CameraViewPreset, SceneMetadataSnapshot };
 
@@ -37,6 +49,12 @@ function disposeBuiltScene(built: BuiltScene | null): void {
     if (mesh.material) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
+        if (mat && "alphaMap" in mat) {
+          const alphaMap = (mat as THREE.MeshStandardMaterial).alphaMap;
+          if (alphaMap && typeof alphaMap.dispose === "function") {
+            alphaMap.dispose();
+          }
+        }
         if (mat && typeof mat.dispose === "function") {
           mat.dispose();
         }
@@ -61,9 +79,15 @@ export class StudioViewport {
   private ir: SceneIR | null = null;
   private sceneName = "audio_dial";
   private meshesByHash = new Map<string, ArrayBuffer>();
+  private gltfByKey = new Map<string, THREE.Object3D>();
+  private localAssetUrls = new Map<string, string>();
+  private gltfLoader = new GLTFLoader();
   private textureByAssetKey = new Map<string, THREE.Texture>();
   private textureLoader = new THREE.TextureLoader();
   private objectUrls = new Set<string>();
+  private geometryClient: GeometryWorkerClient | null = null;
+  private nodeTelemetryById = new Map<string, NodeGeometryTelemetry>();
+  private mountVersion = 0;
   private orbitCam: THREE.PerspectiveCamera | null = null;
   private controls: OrbitControls | null = null;
 
@@ -106,6 +130,7 @@ export class StudioViewport {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.shadowMap.enabled = true;
+      renderer.transmissionResolutionScale = 1.0;
       this.container.appendChild(renderer.domElement);
       this.renderer = renderer;
 
@@ -249,6 +274,68 @@ export class StudioViewport {
     this.objectUrls.clear();
   }
 
+  registerLocalAsset(name: string, fileOrBlob: Blob): string {
+    const cleanName = name.replace(/^local:\/\//, "").replace(/^\/+/, "");
+    const uri = `local://${cleanName}`;
+    const prevUrl = this.localAssetUrls.get(uri);
+    if (prevUrl) {
+      URL.revokeObjectURL(prevUrl);
+      this.gltfByKey.delete(uri);
+    }
+    const objUrl = URL.createObjectURL(fileOrBlob);
+    this.localAssetUrls.set(uri, objUrl);
+    return uri;
+  }
+
+  private async loadSceneGltfs(ir: SceneIR): Promise<Map<string, THREE.Object3D>> {
+    const gltfs = new Map<string, THREE.Object3D>();
+    const assetsById = new Map((ir.assets ?? []).map((a) => [a.id, a]));
+
+    await Promise.all(
+      ir.objects.map(async (node) => {
+        if (node.geometry.kind !== "asset") return;
+        const g = node.geometry;
+        if (g.src) {
+          let loaded = this.gltfByKey.get(g.src);
+          if (!loaded) {
+            let fetchUrl: string | undefined;
+            if (g.src.startsWith("local://")) {
+              fetchUrl = this.localAssetUrls.get(g.src);
+              if (!fetchUrl) {
+                throw new Error(`Local asset '${g.src}' has not been registered in Studio memory`);
+              }
+            } else if (g.src.startsWith("preset://")) {
+              const rel = g.src.slice("preset://".length).replace(/^\/+/, "");
+              const normRel = rel.startsWith("assets/") ? rel : `assets/${rel}`;
+              fetchUrl = `${this.baseUrl}preload/${normRel}`;
+            }
+            if (fetchUrl) {
+              const gltf = await this.gltfLoader.loadAsync(fetchUrl);
+              loaded = gltf.scene;
+              this.gltfByKey.set(g.src, loaded);
+            }
+          }
+          if (loaded) {
+            gltfs.set(g.src, loaded);
+          }
+        } else if (g.asset_id) {
+          const entry = assetsById.get(g.asset_id);
+          if (!entry || !/\.(glb|gltf)$/i.test(entry.path)) return;
+          const cacheKey = `${entry.id}:${entry.sha256}`;
+          let loaded = this.gltfByKey.get(cacheKey);
+          if (!loaded) {
+            const cleanPath = entry.path.replace(/^\/+/, "");
+            const gltf = await this.gltfLoader.loadAsync(`${this.baseUrl}preload/${cleanPath}`);
+            loaded = gltf.scene;
+            this.gltfByKey.set(cacheKey, loaded);
+          }
+          gltfs.set(g.asset_id, loaded);
+        }
+      }),
+    );
+    return gltfs;
+  }
+
   private async loadSceneTextures(ir: SceneIR): Promise<Map<string, THREE.Texture>> {
     const textures = new Map<string, THREE.Texture>();
     if (!ir.assets || ir.assets.length === 0) {
@@ -282,14 +369,78 @@ export class StudioViewport {
     labelPrefix: string,
     meshCount: number,
   ): Promise<void> {
+    const version = ++this.mountVersion;
     this.revokeObjectUrls();
-    const textures = await this.loadSceneTextures(nextIr);
-    const nextBuilt = buildSceneFromIR(nextIr, meshMap, new Map(), textures);
+
+    let precompiledByNodeId = new Map<string, CompiledMeshBuffers>();
+    const nextTelemetry = new Map<string, NodeGeometryTelemetry>();
+
+    if (sceneRequiresGeometryWorker(nextIr)) {
+      if (!this.geometryClient) {
+        this.geometryClient = new GeometryWorkerClient();
+      }
+      try {
+        const workerOut = await this.geometryClient.compileSceneSolids(nextIr);
+        if (version !== this.mountVersion) {
+          return;
+        }
+        precompiledByNodeId = workerOut.meshesByNodeId;
+        for (const [nid, telem] of workerOut.telemetryByNodeId.entries()) {
+          nextTelemetry.set(nid, telem);
+        }
+      } catch (err) {
+        if (err instanceof StaleGeometryRequestError || version !== this.mountVersion) {
+          return;
+        }
+        throw err;
+      }
+    }
+
+    for (const node of nextIr.objects) {
+      if (node.geometry.kind === "mesh" && !nextTelemetry.has(node.id)) {
+        const verts = node.geometry.vertices;
+        const faces = node.geometry.faces;
+        if (verts.length > 0 && faces.length > 0) {
+          let minX = Infinity, minY = Infinity, minZ = Infinity;
+          let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+          for (const [x, y, z] of verts) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (z < minZ) minZ = z;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+            if (z > maxZ) maxZ = z;
+          }
+          nextTelemetry.set(node.id, {
+            nodeId: node.id,
+            triCount: faces.length,
+            bboxZUp: [
+              [minX, minY, minZ],
+              [maxX, maxY, maxZ],
+            ],
+            volumeM3: 0,
+            surfaceAreaM2: 0,
+            isWatertight: false,
+          });
+        }
+      }
+    }
+
+    const [textures, gltfs] = await Promise.all([
+      this.loadSceneTextures(nextIr),
+      this.loadSceneGltfs(nextIr),
+    ]);
+    if (version !== this.mountVersion) {
+      return;
+    }
+
+    const nextBuilt = buildSceneFromIR(nextIr, meshMap, gltfs, textures, precompiledByNodeId);
     disposeBuiltScene(this.built);
 
     this.sceneName = sceneName;
     this.ir = nextIr;
     this.built = nextBuilt;
+    this.nodeTelemetryById = nextTelemetry;
     this.currentFrame = nextIr.video.frame_start;
     this.playing = nextIr.tracks.length > 0 || (nextIr.cuts?.length ?? 0) > 1;
     this.orbitMode = false;
@@ -302,6 +453,7 @@ export class StudioViewport {
       this.controls?.dispose();
       this.controls = new OrbitControls(this.orbitCam, this.renderer.domElement);
       this.controls.enableDamping = true;
+      this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
       this.controls.enabled = false;
       this.controls.target.copy(this.computeSceneCenter());
       this.controls.update();
@@ -310,10 +462,11 @@ export class StudioViewport {
     this.resize();
     this.applyFrame(nextIr.video.frame_start);
 
+    const totalMeshes = meshCount + precompiledByNodeId.size;
     if (this.statusEl) {
-      const meshLabel = meshCount === 1 ? "mesh" : "meshes";
-      this.statusEl.textContent = `${sceneName} · ${nextIr.objects.length} nodes · ${meshCount} ${meshLabel}`;
-      this.statusEl.title = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${meshCount} ${meshLabel})`;
+      const meshLabel = totalMeshes === 1 ? "mesh" : "meshes";
+      this.statusEl.textContent = `${sceneName} · ${nextIr.objects.length} nodes · ${totalMeshes} ${meshLabel}`;
+      this.statusEl.title = `${labelPrefix}: ${sceneName} (${nextIr.objects.length} nodes, ${totalMeshes} ${meshLabel})`;
     }
     this.startLoop();
   }
@@ -504,13 +657,42 @@ export class StudioViewport {
       }
     }
 
+    const telemetryRecord: Record<string, NodeGeometryTelemetry> = {};
+    for (const [k, v] of this.nodeTelemetryById.entries()) {
+      telemetryRecord[k] = v;
+    }
+
     return buildSceneMetadataSnapshot(this.sceneName, this.ir, {
       activeCamera: this.built ? this.built.activeCameraId : "camera",
       cameraMode: this.orbitMode ? "orbit" : "shot",
       activeViewPreset: this.activePreset,
       cameras: this.built ? Array.from(this.built.camerasById.keys()) : undefined,
       boundsM: bounds,
+      geometryTelemetry: telemetryRecord,
     });
+  }
+
+  getNodeTelemetry(): Map<string, NodeGeometryTelemetry> {
+    return this.nodeTelemetryById;
+  }
+
+  dispose(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.geometryClient?.dispose();
+    this.geometryClient = null;
+    for (const objUrl of this.localAssetUrls.values()) {
+      URL.revokeObjectURL(objUrl);
+    }
+    this.localAssetUrls.clear();
+    this.revokeObjectUrls();
+    disposeBuiltScene(this.built);
+    this.built = null;
+    this.controls?.dispose();
+    this.renderer?.dispose();
+    this.renderer = null;
   }
 
   private getRenderCamera(): THREE.PerspectiveCamera | null {

@@ -529,7 +529,7 @@ input:focus-visible {
 .viewport-badge {
   position: static;
   pointer-events: auto;
-  max-width: 260px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
