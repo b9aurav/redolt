@@ -18,7 +18,14 @@ import {
   validateScenePayloadLimits,
   validateYamlLimits,
 } from "../src/worker/limits";
-import { parseSceneImports } from "../src/catalog/models";
+import {
+  mergeMountedExamples,
+  parseOutputStemFromYaml,
+  parseSceneImports,
+  resolveSceneDisplayLabel,
+} from "../src/catalog/models";
+import * as THREE from "three";
+import { buildSceneFromIR } from "../../../packages/engine_three/src/scene";
 import {
   appendImportToSceneYaml,
   buildNewModelTemplate,
@@ -37,6 +44,8 @@ import { registerActions as registerBridgeActions } from "../src/bridge/bridge-a
 import { mergeSpatialMetadata, type SceneMetadataSnapshot } from "../src/catalog/metadata";
 import type { SpatialSummary, WorkerRequest, WorkerResponse } from "../src/worker/protocol";
 import { ActivityTracker } from "../src/activity-tracker";
+import { evalSdf } from "../src/worker/sdf-eval";
+import { sceneRequiresGeometryWorker } from "../src/worker/geometry-client";
 import {
   applyYamlTabIndentation,
   highlightYaml,
@@ -1156,4 +1165,239 @@ test("activity-tracker: concurrent tasks, idempotent end(), rejected promises, p
   unsub();
   tracker.dispose();
   assert.ok(snapshots.length >= 4);
+});
+
+test("5-layer geometry: sceneRequiresGeometryWorker lazy-gates non-manifold scenes and evalSdf + manifold-3d v4 match Python parity", async () => {
+  const simpleIr = {
+    ir_version: "0.2.0",
+    video: { fps: 24, width: 640, height: 480, frame_start: 0, frame_end: 24 },
+    objects: [
+      {
+        id: "dial.mesh",
+        parent: null,
+        pivot: null,
+        geometry: { kind: "primitive", shape: "box", size: [1, 1, 1], segments: 1 },
+        material: null,
+        transform: { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] },
+      },
+    ],
+    tracks: [],
+    lights: [],
+    environment: { background: [0.1, 0.1, 0.1, 1] },
+    output: {},
+  };
+  assert.equal(sceneRequiresGeometryWorker(simpleIr as never), false);
+
+  const sdfIr = {
+    ...simpleIr,
+    objects: [
+      {
+        ...simpleIr.objects[0],
+        id: "pod",
+        geometry: {
+          kind: "sdf",
+          bounds: [[-0.2, -0.2, -0.2], [0.2, 0.2, 0.2]],
+          edge_length: 0.02,
+          root: { op: "sphere", radius: 0.1 },
+        },
+      },
+    ],
+  };
+  assert.equal(sceneRequiresGeometryWorker(sdfIr as never), true);
+
+  // Verify evalSdf + manifold-3d v4 extrude / lathe / csg / levelSet API in Node
+  const manifoldPkg = await import("manifold-3d");
+  const wasmPath = path.resolve(process.cwd(), "node_modules/manifold-3d/manifold.wasm");
+  const mod = await manifoldPkg.default({
+    locateFile: () => wasmPath,
+  });
+  mod.setup();
+  const { Manifold, CrossSection } = mod;
+
+  const cs = CrossSection.evenOdd([[[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]]]);
+  const ex = Manifold.extrude(cs, 0.1, 0, 0, [1, 1], false);
+  const normEx = ex.calculateNormals(35);
+  const mEx = normEx.getMesh();
+  assert.equal(mEx.numProp, 6);
+  assert.ok(mEx.numTri > 0);
+  assert.ok(Math.abs(ex.volume() - 0.4 * 0.4 * 0.1) < 1e-6);
+
+  const lf = Manifold.levelSet(
+    ([x, y, z]: [number, number, number]) => -evalSdf({ op: "sphere", radius: 0.12 }, x, y, z),
+    { min: [-0.2, -0.2, -0.2], max: [0.2, 0.2, 0.2] },
+    0.02,
+  );
+  assert.ok(lf.numTri() > 0);
+  const status = lf.status() as unknown;
+  assert.ok(status === "NoError" || status === 0);
+
+  [lf, normEx, ex, cs].forEach((h) => h.delete());
+});
+
+test("scene label: resolves uploaded stem > unchanged preset > output stem > untitled_scene", () => {
+  const watchYaml = [
+    "video: {length: 4s, fps: 24, size: 1280x720, quality: medium, seed: 1}",
+    "objects: {case: {parts: {body: {shape: cylinder, size: [0.04, 0.04, 0.01]}}}}",
+    "scene: {light: studio_soft}",
+    "camera: {view: three_quarter, shot: medium, fit: box, look_at: case}",
+    "output: tourbillon_watch_showcase.mp4",
+  ].join("\n");
+
+  // 1. Uploaded filename wins while unchanged
+  assert.equal(
+    resolveSceneDisplayLabel({
+      yamlText: watchYaml,
+      uploadedFilename: "/tmp/my_upload.yaml",
+      uploadedYaml: watchYaml,
+      presetName: "audio_dial",
+      presetYaml: "output: audio_dial.mp4",
+    }),
+    "my_upload",
+  );
+
+  // 2. Preset name applies only while YAML still matches preset
+  assert.equal(
+    resolveSceneDisplayLabel({
+      yamlText: "output: something.mp4",
+      presetName: "audio_dial",
+      presetYaml: "output: something.mp4",
+    }),
+    "audio_dial",
+  );
+
+  // 3. Pasting new YAML invalidates previous preset and parses output: stem (scalar & block)
+  assert.equal(
+    resolveSceneDisplayLabel({
+      yamlText: watchYaml,
+      presetName: "audio_dial",
+      presetYaml: "output: audio_dial.mp4",
+    }),
+    "tourbillon_watch_showcase",
+  );
+  assert.equal(
+    parseOutputStemFromYaml("output:\n  path: renders/hero_cut.mp4\n"),
+    "hero_cut",
+  );
+
+  // 4. Fallback when output: absent
+  assert.equal(
+    resolveSceneDisplayLabel({
+      yamlText: "objects: {}\n",
+      presetName: "audio_dial",
+      presetYaml: "output: audio_dial.mp4",
+    }),
+    "untitled_scene",
+  );
+});
+
+test("threejs polish: optical transmission settings, macro shadow frustum fit, and floor contact offset", () => {
+  const macroIr = {
+    ir_version: "0.2.0",
+    seed: 1,
+    video: { fps: 24, width: 1280, height: 720, frame_start: 0, frame_end: 24 },
+    assets: [],
+    objects: [
+      {
+        id: "watch.plinth",
+        parent: null,
+        pivot: null,
+        geometry: { kind: "primitive", shape: "cylinder", size: [0.06, 0.06, 0.006], segments: 32 },
+        material: {
+          color: [0.1, 0.1, 0.12, 1],
+          roughness: 0.4,
+          metallic: 0.2,
+        },
+        deform: {},
+        transform: { location: [0, 0, 0.003], rotation_euler: [0, 0, 0], rotation_order: "XYZ", scale: [1, 1, 1] },
+      },
+      {
+        id: "watch.sapphire_dome",
+        parent: null,
+        pivot: null,
+        geometry: { kind: "primitive", shape: "sphere", size: [0.036, 0.036, 0.012], segments: 24 },
+        material: {
+          color: [0.95, 0.98, 1.0, 1],
+          roughness: 0.03,
+          metallic: 0.08,
+          transmission: 0.92,
+          ior: 1.77,
+        },
+        deform: {},
+        transform: { location: [0, 0, 0.014], rotation_euler: [0, 0, 0], rotation_order: "XYZ", scale: [1, 1, 1] },
+      },
+    ],
+    tracks: [],
+    clips: [],
+    camera: {
+      location: [0.12, -0.14, 0.11],
+      look_at: [0, 0, 0.01],
+      lens_mm: 65,
+      sensor_width_mm: 36,
+      clip_start_m: 0.01,
+      clip_end_m: 100,
+    },
+    cuts: null,
+    lights: [
+      {
+        type: "AREA",
+        color: [1, 0.98, 0.95],
+        energy: 200,
+        location: [1.5, -1.8, 2.0],
+        rotation_euler: [0.85, 0.0, 0.68],
+      },
+    ],
+    environment: {
+      background: [0.04, 0.05, 0.07, 1],
+      floor: { color: [0.06, 0.07, 0.09, 1], size: 50.0 },
+    },
+    post: null,
+    audio: [],
+    output: { color_management: { view_transform: "AgX", look: "None", exposure: 0 } },
+    features: [],
+  };
+
+  const built = buildSceneFromIR(macroIr as never, new Map());
+  const dome = built.objectsById.get("watch.sapphire_dome") as THREE.Mesh;
+  const domeMat = dome.material as THREE.MeshPhysicalMaterial;
+  assert.equal(domeMat.transparent, false);
+  assert.equal(domeMat.depthWrite, true);
+  assert.equal(domeMat.side, THREE.FrontSide);
+  assert.equal(domeMat.metalness, 0);
+  assert.ok(domeMat.transmission >= 0.98);
+  assert.equal(domeMat.thickness, 0.004);
+  assert.equal(domeMat.attenuationDistance, Infinity);
+  assert.equal(domeMat.envMapIntensity, 0.4);
+  assert.equal(domeMat.specularIntensity, 0.55);
+
+  const keyLight = built.worldRoot.getObjectByName("engine_light_0") as THREE.DirectionalLight;
+  const frustumWidth = keyLight.shadow.camera.right - keyLight.shadow.camera.left;
+  assert.ok(frustumWidth > 0.05 && frustumWidth < 0.4, `Expected tight macro frustum, got ${frustumWidth}`);
+  assert.ok(keyLight.shadow.normalBias < 0.002, `Expected small normalBias for macro scene, got ${keyLight.shadow.normalBias}`);
+
+  const floorMesh = built.worldRoot.getObjectByName("engine_floor") as THREE.Mesh;
+  const floorMat = floorMesh.material as THREE.MeshStandardMaterial;
+  assert.equal(floorMesh.position.z, -0.0002);
+  assert.equal(floorMat.polygonOffset, true);
+  assert.equal(floorMat.polygonOffsetFactor, 1);
+  assert.equal(floorMat.polygonOffsetUnits, 1);
+});
+
+test("dynamic examples: mergeMountedExamples discovers new examples and preserves defaults", () => {
+  const catalog = mergeMountedExamples([
+    "preload/examples/watch.yaml",
+    "preload/examples/cinema_camera_showcase.yaml",
+    "preload/examples/demo_showcase.yaml",
+    "preload/examples/ignored.model.yaml",
+    "preload/examples/../escape.yaml",
+  ]);
+  const keys = Object.keys(catalog);
+  assert.equal(keys[0], "audio_dial");
+  assert.ok(keys.includes("cinema_camera_showcase"));
+  assert.ok(keys.includes("watch"));
+  assert.ok(keys.includes("demo_showcase"));
+  assert.ok(keys.includes("pedestal"));
+  assert.equal(keys.includes("ignored.model"), false);
+  assert.equal(catalog.demo_showcase.preloadIrPath, "preload/audio_dial.ir.json");
+  assert.equal(catalog.watch.yamlPath, "preload/examples/watch.yaml");
+  assert.equal(catalog.cinema_camera_showcase.filename, "cinema_camera_showcase.yaml");
 });

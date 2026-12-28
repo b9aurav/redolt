@@ -116,7 +116,7 @@ def _plinth_shadow_max_edge_jump(png_path: Path) -> float:
     max_jump = 0.0
     for y in range(int(0.58 * h), int(0.67 * h)):
         row = []
-        for x in range(int(0.26 * w), int(0.45 * w)):
+        for x in range(int(0.31 * w), int(0.47 * w)):
             idx = (y * w + x) * 3
             luma = (0.2126 * px[idx] + 0.7152 * px[idx + 1] + 0.0722 * px[idx + 2]) / 255.0
             row.append(luma)

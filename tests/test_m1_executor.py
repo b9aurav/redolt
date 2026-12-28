@@ -491,3 +491,221 @@ def test_executor_negative_keyframe_mismatch_and_asset_stub(tmp_path: Path) -> N
     err_lines2 = [ln for ln in res_asset.stderr.splitlines() if ln.startswith("ENGINE_ERROR ")]
     assert len(err_lines2) == 1
     assert json.loads(err_lines2[0][len("ENGINE_ERROR ") :])["code"] == "X_ASSET_IMPORT_FAILED"
+
+
+def test_configure_cycles_quality_and_oidn_fallback() -> None:
+    from engine_blender.build.render import configure_cycles_quality
+
+    class _FakeCycles:
+        def __init__(self) -> None:
+            self.use_denoising = False
+            self.denoiser = "NLM"
+            self.denoising_input_passes = "RGB"
+            self.caustics_reflective = True
+            self.caustics_refractive = True
+            self.sample_clamp_indirect = 0.0
+            self.blur_glossy = 0.0
+            self.filter_glossy = 0.0
+            self.transmission_bounces = 4
+            self.max_bounces = 4
+            self.transparent_max_bounces = 4
+            self.use_adaptive_sampling = False
+            self.adaptive_threshold = 0.1
+
+    class _FakeScene:
+        def __init__(self) -> None:
+            self.cycles = _FakeCycles()
+
+    scn = _FakeScene()
+    configure_cycles_quality(scn, {"denoise": None})
+    c = scn.cycles
+    assert c.use_denoising is True
+    assert c.denoiser == "OPENIMAGEDENOISE"
+    assert c.denoising_input_passes == "RGB_ALBEDO_NORMAL"
+    assert c.caustics_reflective is False
+    assert c.caustics_refractive is False
+    assert c.sample_clamp_indirect == pytest.approx(10.0)
+    assert c.blur_glossy == pytest.approx(1.0)
+    assert c.filter_glossy == pytest.approx(1.0)
+    assert c.transmission_bounces >= 8
+    assert c.max_bounces >= 8
+    assert c.transparent_max_bounces >= 8
+    assert c.use_adaptive_sampling is True
+    assert c.adaptive_threshold == pytest.approx(0.02)
+
+    # Explicit denoise=False keeps denoising disabled while still configuring bounces/caustics
+    scn2 = _FakeScene()
+    configure_cycles_quality(scn2, {"denoise": False})
+    assert scn2.cycles.use_denoising is False
+    assert scn2.cycles.transmission_bounces >= 8
+
+    # Headless build missing OPENIMAGEDENOISE enum item falls back cleanly without raising
+    class _EnumItem:
+        def __init__(self, ident: str) -> None:
+            self.identifier = ident
+
+    class _Prop:
+        def __init__(self, items: list[str]) -> None:
+            self.enum_items = [_EnumItem(i) for i in items]
+
+    class _RNA:
+        properties = {"denoiser": _Prop(["OPTIX"])}
+
+    scn3 = _FakeScene()
+    scn3.cycles.bl_rna = _RNA()  # type: ignore[attr-defined]
+    configure_cycles_quality(scn3, None)
+    assert scn3.cycles.denoiser == "NLM"
+
+
+@requires_blender
+def test_blender_floor_matte_defaults_and_cycles_oidn(tmp_path: Path) -> None:
+    ir_with_floor = copy.deepcopy(SECTION_6_EXAMPLE_IR)
+    ir_path = tmp_path / "floor_ir.json"
+    ir_path.write_text(json.dumps(ir_with_floor), encoding="utf-8")
+
+    probe = f"""
+import json, sys
+sys.path.insert(0, {str(BLENDER_SRC)!r})
+from pathlib import Path
+import bpy
+from engine_blender.build.scene_setup import build_scene_from_ir
+from engine_blender.build.render import configure_cycles_quality
+
+ir = json.loads(Path({str(ir_path)!r}).read_text(encoding='utf-8'))
+built = build_scene_from_ir(ir, project_root=None)
+scn = built['scene']
+scn.render.engine = 'CYCLES'
+configure_cycles_quality(scn, ir['output']['final'])
+floor_obj = bpy.data.objects.get('engine_floor')
+bsdf = floor_obj.data.materials[0].node_tree.nodes['Principled BSDF']
+print('FLOOR_CYCLES_OK', json.dumps({{
+    'roughness': round(float(bsdf.inputs['Roughness'].default_value), 4),
+    'metallic': round(float(bsdf.inputs['Metallic'].default_value), 4),
+    'spec': round(float(bsdf.inputs['Specular IOR Level'].default_value), 4),
+    'use_denoising': bool(scn.cycles.use_denoising),
+    'denoiser': str(scn.cycles.denoiser),
+    'passes': str(scn.cycles.denoising_input_passes),
+    'trans_bounces': int(scn.cycles.transmission_bounces),
+    'adaptive': bool(scn.cycles.use_adaptive_sampling),
+}}))
+"""
+    res = _run_blender_expr(probe)
+    assert res.returncode == 0, res.stderr + "\n" + res.stdout
+    marker = [ln for ln in res.stdout.splitlines() if ln.startswith("FLOOR_CYCLES_OK ")]
+    assert marker, res.stdout
+    data = json.loads(marker[-1].split(" ", 1)[1])
+    assert data["roughness"] == pytest.approx(0.82)
+    assert data["metallic"] == pytest.approx(0.0)
+    assert data["spec"] == pytest.approx(0.25)
+    assert data["use_denoising"] is True
+    assert data["denoiser"] == "OPENIMAGEDENOISE"
+    assert data["passes"] == "RGB_ALBEDO_NORMAL"
+    assert data["trans_bounces"] >= 8
+    assert data["adaptive"] is True
+
+
+def test_configure_eevee_quality_and_summary_logging() -> None:
+    from engine_blender.build.render import configure_eevee_quality, format_render_summary
+
+    class _FakeRT:
+        def __init__(self) -> None:
+            self.resolution_scale = "2"
+            self.use_denoise = False
+            self.denoise_spatial = False
+            self.denoise_temporal = False
+            self.denoise_bilateral = False
+            self.screen_trace_quality = 0.25
+            self.screen_trace_thickness = 0.1
+
+    class _FakeEevee:
+        def __init__(self) -> None:
+            self.taa_render_samples = 16
+            self.shadow_ray_count = 1
+            self.shadow_step_count = 6
+            self.shadow_resolution_scale = 0.5
+            self.use_shadow_jitter_viewport = True
+            self.use_raytracing = False
+            self.ray_tracing_options = _FakeRT()
+
+    class _FakeLightData:
+        use_shadow_jitter = False
+
+    class _FakeLightObj:
+        type = "LIGHT"
+        data = _FakeLightData()
+
+    class _FakeScene:
+        def __init__(self) -> None:
+            self.eevee = _FakeEevee()
+            self.objects = [_FakeLightObj()]
+
+    scn_med = _FakeScene()
+    med_ir = {"output": {"preview": {"samples": 16}, "final": {"samples": 64}}}
+    n_med = configure_eevee_quality(scn_med, med_ir, med_ir["output"]["preview"])
+    assert n_med == 64
+    assert scn_med.eevee.taa_render_samples == 64
+    assert scn_med.eevee.shadow_ray_count == 3
+    assert scn_med.eevee.shadow_step_count == 8
+    assert scn_med.eevee.shadow_resolution_scale == pytest.approx(1.0)
+    assert scn_med.eevee.use_shadow_jitter_viewport is False
+    assert scn_med.objects[0].data.use_shadow_jitter is True
+    assert scn_med.eevee.use_raytracing is True
+    rt = scn_med.eevee.ray_tracing_options
+    assert rt.resolution_scale == "1"
+    assert rt.use_denoise is True
+    assert rt.denoise_spatial is True
+    assert rt.denoise_temporal is True
+    assert rt.denoise_bilateral is True
+    assert rt.screen_trace_quality >= 0.5
+    assert rt.screen_trace_thickness == pytest.approx(0.03)
+    summary = format_render_summary(scn_med, "BLENDER_EEVEE")
+    assert "engine=BLENDER_EEVEE" in summary
+    assert "samples=64" in summary
+    assert "raytracing=True" in summary
+    assert "rt_res=1" in summary
+    assert "shadow_rays=3" in summary
+
+    # Low preset remains fast (16 samples, no full-res RT override)
+    scn_low = _FakeScene()
+    low_ir = {"output": {"preview": {"samples": 8}, "final": {"samples": 32}}}
+    n_low = configure_eevee_quality(scn_low, low_ir, low_ir["output"]["preview"])
+    assert 16 <= n_low <= 24
+    assert scn_low.eevee.use_raytracing is False
+
+
+@requires_blender
+def test_blender_transmissive_material_blended_and_dual_outputs() -> None:
+    probe = f"""
+import json, sys
+sys.path.insert(0, {str(BLENDER_SRC)!r})
+import bpy
+from engine_blender.build.materials import create_material
+
+mat = create_material('test_glass', {{'color': [0.5, 0.7, 1.0, 1.0], 'roughness': 0.06, 'metallic': 0.05, 'transmission': 0.82, 'ior': 1.52}})
+outputs = {{n.target: n.name for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'}}
+c_bsdf = mat.node_tree.nodes['Principled BSDF']
+e_bsdf = mat.node_tree.nodes['Principled BSDF EEVEE']
+print('GLASS_MAT_OK', json.dumps({{
+    'method': str(mat.surface_render_method),
+    'rt_refract': bool(mat.use_raytrace_refraction),
+    'bfc': bool(mat.use_backface_culling),
+    'thick': str(mat.thickness_mode),
+    'targets': sorted(outputs.keys()),
+    'c_tx': round(float(c_bsdf.inputs['Transmission Weight'].default_value), 3),
+    'e_tx': round(float(e_bsdf.inputs['Transmission Weight'].default_value), 3),
+    'e_alpha': round(float(e_bsdf.inputs['Alpha'].default_value), 3),
+}}))
+"""
+    res = _run_blender_expr(probe)
+    assert res.returncode == 0, res.stderr + "\n" + res.stdout
+    marker = [ln for ln in res.stdout.splitlines() if ln.startswith("GLASS_MAT_OK ")]
+    assert marker, res.stdout
+    data = json.loads(marker[-1].split(" ", 1)[1])
+    assert data["method"] == "BLENDED"
+    assert data["rt_refract"] is True
+    assert data["bfc"] is True
+    assert data["thick"] == "SLAB"
+    assert data["targets"] == ["CYCLES", "EEVEE"]
+    assert data["c_tx"] == pytest.approx(0.82)
+    assert data["e_tx"] == pytest.approx(0.0)
+    assert 0.2 <= data["e_alpha"] <= 0.6
