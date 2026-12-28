@@ -1523,7 +1523,129 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("elevation:") &&
       authorInstr.includes("op: revolve") &&
       authorInstr.includes("Anti-silent-drop") &&
+      authorInstr.includes("Batch apply") &&
+      authorInstr.includes("website_load_example_scene ONLY") &&
       authorInstr.includes("controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}"),
-    "scene_author should include pre-apply guard, anti-silent-drop rule, stacked revolve skeleton, and rotation snippet",
+    "scene_author should include pre-apply guard, anti-silent-drop, turn-reduction workflow, and snippets",
   );
+  assert.ok(mainTs.includes("enqueueActionConfirm"), "main.ts should serialize concurrent action confirmations in FIFO order");
+});
+
+test("batched same-turn writes: update_model_yaml and update_scene_yaml serialize writes and see new model overrides", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const modelMap = new Map<string, string>();
+  let sceneText = "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: a.mp4\n";
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 2;
+    },
+    getFilename: () => "espresso.yaml",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string) => {
+      modelMap.set(rel, text);
+      return 3;
+    },
+    setDiagnostics: () => {},
+  };
+  const fakeViewport = {
+    getMetadata: () => null,
+    setCameraView: () => ({ ok: true }),
+    loadCompiledScene: async () => {},
+  };
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const byName = new Map(actions.map((a) => [a.name, a]));
+  const confirmOrder: string[] = [];
+
+  const modelYaml =
+    "model: custom_cup\nmodel_version: 1.0.0\nparts:\n  body: {op: cylinder, radius: 0.03, height: 0.05}\n";
+  const nextSceneYaml =
+    "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nimport: [models/custom_cup.model.yaml]\nobjects:\n  cup: {use: custom_cup, position: center}\noutput: espresso.mp4\n";
+
+  // Simulate concurrent same-turn invocation where confirmation #2 finishes before model compile
+  const pModel = byName.get("update_model_yaml")!.execute(
+    { path: "models/custom_cup.model.yaml", yaml: modelYaml },
+    {
+      callerOrigin: "local",
+      confirmMutation: async (name) => {
+        confirmOrder.push(name);
+        return true;
+      },
+    },
+  );
+  const pScene = byName.get("update_scene_yaml")!.execute(
+    { yaml: nextSceneYaml },
+    {
+      callerOrigin: "local",
+      confirmMutation: async (name) => {
+        confirmOrder.push(name);
+        return true;
+      },
+    },
+  );
+
+  for (let i = 0; i < 20 && workers[0].posted.length < 2; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  // Only the first compile (update_model_yaml) should be in-flight while mutationLock is held
+  assert.equal(workers[0].posted.length, 2);
+  const req1 = workers[0].posted[1];
+  assert.equal(req1.type, "COMPILE");
+  workers[0].emit({
+    id: req1.id,
+    type: "COMPILE_RESULT",
+    ok: true,
+    ir: { schema_version: 1, objects: [{ id: "old", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+    meshes: {},
+    diagnostics: [],
+  });
+
+  for (let i = 0; i < 20 && workers[0].posted.length < 3; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.equal(workers[0].posted.length, 3);
+  const req2 = workers[0].posted[2];
+  assert.equal(req2.type, "COMPILE");
+  assert.equal(req2.modelOverrides?.["models/custom_cup.model.yaml"], modelYaml);
+  workers[0].emit({
+    id: req2.id,
+    type: "COMPILE_RESULT",
+    ok: true,
+    ir: { schema_version: 1, objects: [{ id: "cup", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+    meshes: {},
+    diagnostics: [],
+  });
+
+  const [resModel, resScene] = (await Promise.all([pModel, pScene])) as Array<Record<string, unknown>>;
+  assert.deepEqual(confirmOrder, ["update_model_yaml", "update_scene_yaml"]);
+  assert.equal(resModel.ok, true);
+  assert.equal(resModel.applied, true);
+  assert.equal(resScene.ok, true);
+  assert.equal(resScene.applied, true);
+  assert.equal(sceneText, nextSceneYaml);
 });
