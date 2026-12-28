@@ -1,0 +1,329 @@
+# Parametric Rangefinder Cinema Camera Showcase (Polished)
+# Exercises all 5 procedural geometry layers (extrude, lathe, tube, mesh, csg + sdf)
+# with animated turntable sweep, notched CNC mode dial, recording tally pulse, and camera cuts.
+video:
+  length: 6s
+  fps: 24
+  size: 1280x720
+  quality: medium
+  seed: 12
+
+actions:
+  turntable_sweep:
+    steps:
+      - {at: 0%,   turn: 0}
+      - {at: 35%,  turn: 26,  ease: ease_in_out}
+      - {at: 75%,  turn: -28, ease: ease_in_out}
+      - {at: 100%, turn: 0,   ease: ease_in_out}
+
+objects:
+  plinth:
+    position: [0.0, 0.0, 0.0]
+    parts:
+      turntable_disc:
+        kind: lathe
+        contours:
+          - [[0.0, 0.0], [0.138, 0.0], [0.142, 0.004], [0.142, 0.014], [0.134, 0.018], [0.0, 0.018]]
+        segments: 64
+        smooth_angle: 35
+        color: "#1B2029"
+        roughness: 0.56
+        metallic: 0.15
+
+  cinema_camera:
+    on_top_of: plinth
+    controls:
+      dial_spin: {part: mode_dial, type: rotate, axis: z, pivot: center}
+      tally_glow: {part: tally_beacon, type: color}
+    states:
+      standby: {dial_spin: 0,   tally_glow: "#64748B"}
+      armed:   {dial_spin: 72,  tally_glow: "#F59E0B"}
+      rolling: {dial_spin: 144, tally_glow: "#FF551A"}
+    parts:
+      # Layer 1a: Chamfered brushed aluminum baseplate with tripod socket cutout
+      base_plate:
+        kind: extrude
+        contours:
+          - [[-0.072, -0.022], [0.072, -0.022], [0.080, -0.014], [0.080, 0.014], [0.072, 0.022], [-0.072, 0.022], [-0.080, 0.014], [-0.080, -0.014]]
+          - [[-0.009, -0.009], [0.009, -0.009], [0.009, 0.009], [-0.009, 0.009]]
+        height: 0.010
+        smooth_angle: 35
+        elevation: 0.0
+        color: "#8D96A5"
+        metallic: 0.85
+        roughness: 0.28
+
+      # Layer 3a: Chamfered unibody housing with bayonet bore, rear LCD recess & hotshoe pocket
+      chassis_body:
+        kind: csg
+        smooth_angle: 30
+        elevation: 0.010
+        color: "#222833"
+        metallic: 0.34
+        roughness: 0.40
+        tree:
+          op: subtract
+          children:
+            - op: extrude
+              height: 0.076
+              contours:
+                - [[-0.072, -0.020], [0.072, -0.020], [0.078, -0.014], [0.078, 0.014], [0.072, 0.020], [-0.072, 0.020], [-0.078, 0.014], [-0.078, -0.014]]
+            - op: cylinder
+              radius: 0.027
+              height: 0.024
+              segments: 48
+              center: true
+              rotate_deg: [90, 0, 0]
+              translate: [-0.014, -0.016, 0.038]
+            - op: box
+              size: [0.094, 0.012, 0.054]
+              center: true
+              translate: [-0.012, 0.018, 0.038]
+            - op: box
+              size: [0.024, 0.024, 0.008]
+              center: true
+              translate: [-0.014, 0.0, 0.075]
+
+      # Layer 4: Tucked ergonomic palm & finger grip sculpted with higher-res smooth SDF blending
+      ergo_grip:
+        kind: sdf
+        smooth_angle: 45
+        offset: [0.062, -0.015]
+        elevation: 0.047
+        color: "#15181E"
+        metallic: 0.04
+        roughness: 0.78
+        bounds: [[-0.026, -0.024, -0.040], [0.024, 0.024, 0.040]]
+        edge_length: 0.0026
+        root:
+          op: smooth_subtract
+          k: 0.005
+          children:
+            - op: smooth_union
+              k: 0.009
+              children:
+                - op: capsule
+                  radius: 0.014
+                  a: [0.0, 0.0, -0.020]
+                  b: [0.0, 0.0, 0.020]
+                - op: sphere
+                  radius: 0.012
+                  translate: [-0.006, -0.002, 0.014]
+                - op: box
+                  size: [0.020, 0.018, 0.062]
+                  radius: 0.005
+                  translate: [0.003, 0.007, 0.0]
+            - op: sphere
+              radius: 0.010
+              translate: [-0.009, -0.015, 0.003]
+
+      # Layer 3b: Turned prime cinema lens barrel rotated toward -Y with fluted grip ribs subtracted
+      cinema_lens:
+        kind: csg
+        smooth_angle: 35
+        offset: [-0.014, -0.016]
+        elevation: 0.048
+        color: "#2C3442"
+        metallic: 0.52
+        roughness: 0.28
+        tree:
+          op: subtract
+          children:
+            - op: lathe
+              segments: 48
+              rotate_deg: [90, 0, 0]
+              contours:
+                - [[0.018, 0.0], [0.031, 0.0], [0.031, 0.012], [0.028, 0.014], [0.028, 0.036], [0.032, 0.040], [0.032, 0.056], [0.027, 0.056], [0.027, 0.046], [0.018, 0.044]]
+            - op: box
+              size: [0.004, 0.020, 0.070]
+              center: true
+              translate: [0.0, -0.026, 0.0]
+            - op: box
+              size: [0.070, 0.020, 0.004]
+              center: true
+              translate: [0.0, -0.026, 0.0]
+            - op: box
+              size: [0.004, 0.020, 0.070]
+              center: true
+              rotate_deg: [0, 45, 0]
+              translate: [0.0, -0.026, 0.0]
+            - op: box
+              size: [0.004, 0.020, 0.070]
+              center: true
+              rotate_deg: [0, -45, 0]
+              translate: [0.0, -0.026, 0.0]
+
+      # Front coated optical meniscus element seated inside cinema_lens barrel
+      front_glass:
+        kind: csg
+        smooth_angle: 45
+        offset: [-0.014, -0.054]
+        elevation: 0.048
+        color: "#0EA5E9"
+        metallic: 0.05
+        roughness: 0.06
+        transmission: 0.72
+        ior: 1.52
+        tree:
+          op: lathe
+          segments: 48
+          rotate_deg: [90, 0, 0]
+          contours:
+            - [[0.0, 0.0], [0.020, 0.0], [0.020, 0.004], [0.012, 0.008], [0.0, 0.009]]
+
+      # Layer 1b + 3c: Stepped CNC mode dial with milled top index groove & perimeter grip notches
+      mode_dial:
+        kind: csg
+        smooth_angle: 30
+        offset: [0.039, -0.002]
+        elevation: 0.086
+        color: "#CBD5E1"
+        metallic: 0.88
+        roughness: 0.24
+        tree:
+          op: subtract
+          children:
+            - op: lathe
+              segments: 48
+              contours:
+                - [[0.0, 0.0], [0.015, 0.0], [0.015, 0.004], [0.013, 0.005], [0.013, 0.011], [0.010, 0.013], [0.0, 0.013]]
+            # Directional top indicator groove so 0 -> 72 -> 144 deg rotation reads clearly
+            - op: box
+              size: [0.0022, 0.009, 0.003]
+              center: true
+              translate: [0.0, -0.005, 0.0125]
+            # 4 symmetrical side knurl flutes around the middle drum
+            - op: box
+              size: [0.0026, 0.0024, 0.006]
+              center: true
+              translate: [0.013, 0.0, 0.008]
+            - op: box
+              size: [0.0026, 0.0024, 0.006]
+              center: true
+              translate: [-0.013, 0.0, 0.008]
+            - op: box
+              size: [0.0024, 0.0026, 0.006]
+              center: true
+              translate: [0.0, 0.013, 0.008]
+            - op: box
+              size: [0.0024, 0.0026, 0.006]
+              center: true
+              translate: [0.0, -0.013, 0.008]
+
+      # Layer 2: Explicit faceted optical viewfinder crystal wedge (outward CCW mesh faces)
+      vf_prism:
+        kind: mesh
+        smooth_angle: 12
+        offset: [-0.014, 0.0]
+        elevation: 0.086
+        color: "#93C5FD"
+        metallic: 0.10
+        roughness: 0.06
+        transmission: 0.82
+        ior: 1.52
+        vertices:
+          - [-0.020, -0.018, 0.000]  # 0 bottom front-left
+          - [ 0.020, -0.018, 0.000]  # 1 bottom front-right
+          - [ 0.020,  0.018, 0.000]  # 2 bottom back-right
+          - [-0.020,  0.018, 0.000]  # 3 bottom back-left
+          - [-0.012, -0.012, 0.018]  # 4 top front-left
+          - [ 0.012, -0.012, 0.018]  # 5 top front-right
+          - [ 0.010,  0.012, 0.012]  # 6 top back-right
+          - [-0.010,  0.012, 0.012]  # 7 top back-left
+        faces:
+          - [0, 3, 2]
+          - [0, 2, 1]
+          - [4, 5, 6]
+          - [4, 6, 7]
+          - [0, 1, 5]
+          - [0, 5, 4]
+          - [1, 2, 6]
+          - [1, 6, 5]
+          - [2, 3, 7]
+          - [2, 7, 6]
+          - [3, 0, 4]
+          - [3, 4, 7]
+
+      # Layer 1c: Crisp bent-aluminum tubular cinema top handle cage + anchoring collars
+      cage_handle:
+        kind: tube
+        path:
+          - [-0.064, 0.0, 0.086]
+          - [-0.064, 0.0, 0.106]
+          - [-0.058, 0.0, 0.114]
+          - [-0.044, 0.0, 0.115]
+          - [ 0.044, 0.0, 0.115]
+          - [ 0.058, 0.0, 0.114]
+          - [ 0.064, 0.0, 0.106]
+          - [ 0.064, 0.0, 0.086]
+        radius: 0.0048
+        radial_segments: 20
+        tubular_segments: 16
+        cap: round
+        smooth_angle: 35
+        color: "#FF551A"
+        metallic: 0.25
+        roughness: 0.28
+
+      handle_collar_left:
+        shape: cylinder
+        size: [0.013, 0.013, 0.005]
+        segments: 24
+        offset: [-0.064, 0.0]
+        elevation: 0.086
+        color: "#15181E"
+        metallic: 0.80
+        roughness: 0.30
+
+      handle_collar_right:
+        shape: cylinder
+        size: [0.013, 0.013, 0.005]
+        segments: 24
+        offset: [0.064, 0.0]
+        elevation: 0.086
+        color: "#15181E"
+        metallic: 0.80
+        roughness: 0.30
+
+      # Compact recording status beacon on top front bezel
+      tally_beacon:
+        shape: cylinder
+        size: [0.008, 0.008, 0.004]
+        segments: 24
+        offset: [0.018, -0.014]
+        elevation: 0.086
+        color: "#64748B"
+        roughness: 0.20
+        metallic: 0.10
+
+cameras:
+  hero_orbit:
+    view: three_quarter
+    shot: medium
+    fit: box
+    look_at: plinth
+    lens_mm: 55
+
+  dial_closeup:
+    view: three_quarter
+    shot: close
+    fit: box
+    look_at: cinema_camera
+    lens_mm: 80
+
+story:
+  - {object: plinth, do: turntable_sweep, time: 0-6s}
+  # Uncomment the next line if `on_top_of` only copies elevation and does not inherit yaw rotation:
+  # - {object: cinema_camera, do: turntable_sweep, time: 0-6s}
+  - {object: cinema_camera, from: standby, to: armed, time: 0.5-2.0s}
+  - {object: cinema_camera, from: armed, to: rolling, time: 2.2-4.2s}
+  - {camera: hero_orbit, do: "dolly_in(0.22)", time: 0-3.5s}
+  - {cut: dial_closeup, at: 3.5s}
+  - {camera: dial_closeup, do: "orbit(-20)", time: 3.5-6s}
+
+scene:
+  background: "#0B0F17"
+  floor: {color: "#111622"}
+  light: studio_soft
+
+output: cinema_camera_showcase.mp4

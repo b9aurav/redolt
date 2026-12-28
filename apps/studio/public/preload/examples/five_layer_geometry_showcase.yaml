@@ -1,0 +1,115 @@
+# Reference 5-Layer Geometry Showcase (Three.js Pyodide + Manifold WASM & Blender 5.3 Parity)
+video: {length: 3s, fps: 24, size: 1280x720, quality: low, seed: 7}
+
+objects:
+  flanged_base:
+    position: [0.0, 0.0, 0.0]
+    parts:
+      plate:
+        kind: extrude
+        contours:
+          - [[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22], [-0.22, 0.22]]
+          - [[-0.08, -0.08], [0.08, -0.08], [0.08, 0.08], [-0.08, 0.08]]
+        height: 0.03
+        smooth_angle: 35
+        color: "#2B3442"
+        metallic: 0.3
+        roughness: 0.45
+
+  turned_collar:
+    position: [0.0, 0.0, 0.03]
+    parts:
+      ring:
+        kind: lathe
+        contours:
+          - [[0.06, 0.0], [0.16, 0.0], [0.16, 0.04], [0.11, 0.07], [0.06, 0.07]]
+        segments: 36
+        smooth_angle: 35
+        color: "#C4CDD8"
+        metallic: 0.85
+        roughness: 0.22
+
+  bridge_handle:
+    position: [0.0, 0.0, 0.114]
+    parts:
+      arch:
+        kind: tube
+        path: [[-0.14, 0.0, 0.0], [-0.07, 0.0, 0.11], [0.07, 0.0, 0.11], [0.14, 0.0, 0.0]]
+        radius: 0.014
+        radial_segments: 16
+        tubular_segments: 10
+        cap: round
+        smooth_angle: 35
+        color: "#FF551A"
+        metallic: 0.1
+        roughness: 0.35
+
+  facet_gem:
+    position: [-0.32, 0.0, 0.06]
+    parts:
+      octa:
+        kind: mesh
+        vertices:
+          - [0.0, 0.0, 0.06]
+          - [0.05, 0.0, 0.0]
+          - [0.0, 0.05, 0.0]
+          - [-0.05, 0.0, 0.0]
+          - [0.0, -0.05, 0.0]
+          - [0.0, 0.0, -0.06]
+        faces:
+          - [0, 1, 2]
+          - [0, 2, 3]
+          - [0, 3, 4]
+          - [0, 4, 1]
+          - [5, 2, 1]
+          - [5, 3, 2]
+          - [5, 4, 3]
+          - [5, 1, 4]
+        smooth_angle: 15
+        color: "#38BDF8"
+        roughness: 0.12
+        metallic: 0.15
+
+  organic_pod:
+    position: [0.36, 0.0, 0.07]
+    parts:
+      carved_pod:
+        kind: csg
+        smooth_angle: 40
+        color: "#E6ECF5"
+        roughness: 0.32
+        metallic: 0.2
+        tree:
+          op: subtract
+          children:
+            - op: sdf
+              bounds: [[-0.10, -0.10, -0.07], [0.10, 0.10, 0.07]]
+              edge_length: 0.012
+              root:
+                op: smooth_union
+                k: 0.03
+                children:
+                  - op: sphere
+                    radius: 0.065
+                    translate: [0.0, 0.0, 0.0]
+                  - op: capsule
+                    radius: 0.032
+                    a: [-0.055, 0.0, 0.0]
+                    b: [0.055, 0.0, 0.0]
+            - op: cylinder
+              radius: 0.028
+              height: 0.16
+              segments: 24
+              center: true
+
+scene:
+  background: "#0E131B"
+  floor: {color: "#151C27"}
+  light: studio_soft
+
+camera:
+  view: three_quarter
+  shot: medium
+  fit: box
+
+output: five_layer_geometry_showcase.mp4
