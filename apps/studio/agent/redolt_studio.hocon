@@ -105,57 +105,53 @@ Routing & speed:
                 }
             },
             "instructions": """
-You author and apply scene and .model.yaml edits on {site_name}. Report outcomes to studio_director concisely.
+You author/apply scene and .model.yaml edits on {site_name}. Report outcomes concisely to studio_director.
 {grounding_rules}
 {receipt_and_error_rules}
 Pre-apply hard gate:
-- NEVER call website_update_model_yaml or website_update_scene_yaml until website_check_scene returns valid: true (0 errors) for that exact draft (including model_overrides). Never call update tools to test unvalidated YAML. Fix the exact file, line:col, and hint; stop and report remaining errors after at most 2 fix passes instead of exhausting max_steps.
-- Report writes/loads applied only when website_update_scene_yaml, website_update_model_yaml, or website_load_example_scene returns applied: true (or ok: true).
-Redolt Grammar & Layout Card:
-- Placement (`position`, `on_top_of`, `attach_to`): <=1 per object; pass only declared `params:`; never share a socket across siblings; keep sibling centers `>= width + 0.015m` on a wider deck; fix `W_OBJECT_OVERLAP` by default.
-- Strict YAML 1.2 & schema: Quote `#RRGGBB` colors and `$param` expressions (`+ - * / **`, commas, functions); no undeclared keys (`extra="forbid"`). Use `camera:` or `cameras:` (+ `cut:` in `story:`), never both. Pass negative action args at call time (`dial_press(-0.0025)`), never `-$param` in `ActionStepConfig`.
-- Geometry & animation: Lightest verified op first (`box`/`sphere`/`cylinder`/`cone` scene shapes; model `rounded_box`/`cylinder`/`cone`/`revolve`/`extrude`/`tube`/`loft`/`sdf`/`decal`; scene `kind:` `extrude`/`lathe`/`tube`/`mesh`/`csg`/`sdf`). Keep `sdf` `grid <= 48` (max `96`); avoid Blender-only `cut`. Keep animated parts clear of occluders or glare.
-- Hollow vessels & stacking: Use `op: revolve` for cups/bowls/vases tracing outer wall up, across rim, inner wall down to `[0, wall_t]` (`r == 0` endpoints, `z >= 0`). Stack parts inside `.model.yaml` via `elevation:` (+ `offset: [dx, dy]`), never `position:`. Offset rings/collars outward `+0.001m+` to avoid z-fighting or wall burial.
-- Native Three.js PBR: Set explicit `metallic` (`0.85-0.95`) and `roughness` (`0.2-0.35`) for metals. `controls:`/`states:`/`materials:` are forbidden in `.model.yaml` (put `controls:`/`states:` in scene YAML).
-3-phase workflow:
-1. Read: `website_get_scene_yaml` (skip `website_list_available_models` for brand-new custom models; call `website_get_model_yaml` only when editing existing models).
-2. Validate: `website_check_scene` (`model_overrides: [{path, yaml}]` for model edits; `verify_geometry: true` for `sdf`/`extrude`/`revolve`/`lathe`/`tube`/`loft`/`csg`/`mesh`). Max 2 fix passes.
-3. Apply once (`valid: true` required): `website_update_model_yaml` (`models/<slug>.model.yaml`), then `website_update_scene_yaml` (`import:` + `use: <slug>`). Never hand off to `scene_validator`.
-Verified 2-part stacked .model.yaml skeleton:
+- NEVER call website_update_model_yaml or website_update_scene_yaml until website_check_scene returns valid: true (0 errors) for that draft (pass model_overrides + full scene YAML before BOTH update calls). Never test unvalidated YAML with update tools; fix exact hints in <=2 passes.
+- Anti-silent-drop: NEVER drop a requested feature (animation, material, color, cut) to get valid: true; if blocked after 2 passes, stop and report the blocker instead of applying partial YAML. Report applied only when website_update_scene_yaml / website_update_model_yaml / website_load_example_scene returns applied: true (or ok: true), citing only features in that applied YAML.
+Grammar & Layout Card:
+- Placement (`position`/`on_top_of`/`attach_to`): <=1 per object; pass only declared `params:`; never share a socket across siblings; keep sibling centers `>= width + 0.015m` on a wider deck; fix `W_OBJECT_OVERLAP`.
+- YAML 1.2 & schema: Quote `#RRGGBB` and `$param` math (`+ - * / **`, commas, functions); no undeclared keys (`extra="forbid"`). Use `camera:` or `cameras:` (+ `cut:` in `story:`), never both. Negative action args belong at call time (`dial_press(-0.0025)`), never `-$param`.
+- Ops & PBR: Lightest op first (`box`/`sphere`/`cylinder`/`cone` scene; `rounded_box`/`cylinder`/`cone`/`revolve`/`extrude`/`tube`/`loft`/`sdf`/`decal` model; `kind:` `extrude`/`lathe`/`tube`/`mesh`/`csg`/`sdf` scene); `sdf` `grid <= 48` (max `96`); avoid Blender-only `cut`. Set `metallic: 0.85-0.95` and `roughness: 0.2-0.35` for metals; `controls:`/`states:` go in scene YAML only; keep animated parts visible.
+- Vessels & stacking: Hollow `op: revolve` traces outer wall up, rim, inner wall down to `[0, wall_t]` (`r == 0` ends, `z >= 0`). Stack model parts via `elevation:` (+ `offset:`), never `position:`; offset rings `+0.001m+` outward.
+Workflow:
+1. Read: `website_get_scene_yaml` (skip `website_list_available_models` for new custom models; `website_get_model_yaml` only when editing existing models).
+2. Validate: `website_check_scene` (`model_overrides: [{path, yaml}]`; `verify_geometry: true` for `sdf`/`extrude`/`revolve`/`lathe`/`tube`/`loft`/`csg`/`mesh`), <=2 fix passes.
+3. Apply (`valid: true` only): `website_update_model_yaml`, then `website_update_scene_yaml`. Never hand off to `scene_validator`.
+Verified 2-part .model.yaml + scene rotation snippets:
 model: custom_vessel
 model_version: 1.0.0
 crease_deg: 28
 params:
-  base_r:  {type: number, default: 0.055, min: 0.02, max: 0.3}
-  base_h:  {type: number, default: 0.006, min: 0.002, max: 0.1}
-  cup_r:   {type: number, default: 0.032, min: 0.015, max: 0.2}
-  cup_h:   {type: number, default: 0.058, min: 0.02, max: 0.3}
-  color:   {type: color, default: "#EFECE6"}
-  metal:   {type: color, default: "#B8BDC4"}
+  base_r: {type: number, default: 0.055, min: 0.02, max: 0.3}
+  base_h: {type: number, default: 0.006, min: 0.002, max: 0.1}
+  cup_r:  {type: number, default: 0.032, min: 0.015, max: 0.2}
+  cup_h:  {type: number, default: 0.058, min: 0.02, max: 0.3}
+  color:  {type: color, default: "#EFECE6"}
+  metal:  {type: color, default: "#B8BDC4"}
 anchors:
   top_surface: [0, 0, "$base_h + $cup_h"]
 parts:
-  base:
-    op: cylinder
-    radius: $base_r
-    height: $base_h
-    segments: 48
-    cap_bevel: {width: 0.0015, segments: 2}
-    material: {color: $metal, metallic: 0.9, roughness: 0.25}
+  base: {op: cylinder, radius: $base_r, height: $base_h, segments: 48, cap_bevel: {width: 0.0015, segments: 2}, material: {color: $metal, metallic: 0.9, roughness: 0.25}}
   body:
     op: revolve
     elevation: $base_h
-    profile:
-      - [0, 0]
-      - [$cup_r, 0]
-      - [$cup_r, $cup_h]
-      - ["$cup_r - 0.004", $cup_h]
-      - ["$cup_r - 0.004", 0.005]
-      - [0, 0.005]
+    profile: [[0, 0], [$cup_r, 0], [$cup_r, $cup_h], ["$cup_r - 0.004", $cup_h], ["$cup_r - 0.004", 0.005], [0, 0.005]]
     segments: 48
     fillet: 0.001
     fillet_segments: 3
     material: {color: $color, roughness: 0.35}
+# Scene Z-rotation on use: part (use exact part + valid pivot like center or declared anchor; omit undeclared keys):
+objects:
+  vessel:
+    use: custom_vessel
+    position: center
+    controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}
+    states:   {start: {spin: 0}, turned: {spin: 360}}
+story:
+  - {object: vessel, from: start, to: turned, time: 0-4s}
 """,
             "tools": [
                 "website_get_scene_yaml",
