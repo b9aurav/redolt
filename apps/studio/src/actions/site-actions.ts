@@ -285,9 +285,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         : await runCheck();
 
       if (!res.ok) {
-        if (caller === "local" && res.diagnostics.length > 0) {
-          ctx.editor.setDiagnostics(res.diagnostics);
-        }
         return {
           ok: false,
           valid: false,
@@ -296,10 +293,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           message: res.detail ?? res.diagnostics[0]?.message ?? "Check did not complete.",
           diagnostics: formatDiags(res.diagnostics, fileLabel),
         };
-      }
-
-      if (caller === "local") {
-        ctx.editor.setDiagnostics(res.diagnostics);
       }
 
       const formatted = formatDiags(res.diagnostics, fileLabel);
@@ -488,7 +481,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           : await runCompile();
 
         if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-          ctx.editor.setDiagnostics(compiled.diagnostics);
           const formatted = formatDiags(compiled.diagnostics, sceneFilename);
           return {
             ok: false,
@@ -653,7 +645,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           : await runModelCompile();
 
         if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-          ctx.editor.setDiagnostics(compiled.diagnostics);
           const formatted = formatDiags(compiled.diagnostics, normPath);
           return {
             ok: false,
@@ -757,7 +748,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
             caller: "local",
           });
           if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-            ctx.editor.setDiagnostics(compiled.diagnostics);
             return {
               ok: false,
               reason: compiled.reason ?? "E_SCHEMA",
