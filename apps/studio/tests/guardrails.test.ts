@@ -1519,7 +1519,11 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
   const authorInstr = String(authorTool?.instructions ?? "");
   assert.ok(
-    authorInstr.includes("valid: true") && authorInstr.includes("elevation:") && authorInstr.includes("op: revolve"),
-    "scene_author should include pre-apply valid: true guard and stacked revolve skeleton",
+    authorInstr.includes("valid: true") &&
+      authorInstr.includes("elevation:") &&
+      authorInstr.includes("op: revolve") &&
+      authorInstr.includes("Anti-silent-drop") &&
+      authorInstr.includes("controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}"),
+    "scene_author should include pre-apply guard, anti-silent-drop rule, stacked revolve skeleton, and rotation snippet",
   );
 });
