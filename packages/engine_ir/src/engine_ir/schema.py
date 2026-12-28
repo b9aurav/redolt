@@ -73,7 +73,7 @@ def dumps_canonical_ir(ir: SceneIR) -> str:
                             if mods.get(opt_mod) is None:
                                 mods.pop(opt_mod, None)
         if isinstance(geom, dict) and geom.get("kind") == "asset":
-            for opt_asset_key in ("shape_keys", "material_overrides"):
+            for opt_asset_key in ("asset_id", "src", "fit_height", "pivot", "shape_keys", "material_overrides"):
                 if geom.get(opt_asset_key) is None:
                     geom.pop(opt_asset_key, None)
                 elif opt_asset_key == "material_overrides" and isinstance(geom[opt_asset_key], dict):

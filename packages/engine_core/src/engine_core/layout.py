@@ -537,7 +537,7 @@ def _layout_object_parts(
         elev = float(part.elevation)
         part_scale_vec: tuple[float, float, float] = (1.0, 1.0, 1.0)
         part_rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0)
-        is_recipe = part.recipe is not None
+        is_recipe = part.recipe is not None or part.src is not None
 
         if part.recipe is not None and part.recipe.get("kind") == "decal":
             bmin = part.recipe["bounds"]["min"]
@@ -558,8 +558,15 @@ def _layout_object_parts(
             shading_ir = None
             pre_subdivide_ir = None
         elif part.recipe is not None:
-            bmin = part.recipe["bounds"]["min"]
-            bmax = part.recipe["bounds"]["max"]
+            raw_bounds = part.recipe.get("bounds")
+            if isinstance(raw_bounds, dict) and "min" in raw_bounds and "max" in raw_bounds:
+                bmin = raw_bounds["min"]
+                bmax = raw_bounds["max"]
+            elif isinstance(raw_bounds, (list, tuple)) and len(raw_bounds) == 2:
+                bmin, bmax = raw_bounds[0], raw_bounds[1]
+            else:
+                bmin = (-0.5, -0.5, -0.5)
+                bmax = (0.5, 0.5, 0.5)
             local_box = AABB(
                 (float(bmin[0]), float(bmin[1]), float(bmin[2])),
                 (float(bmax[0]), float(bmax[1]), float(bmax[2])),
@@ -574,6 +581,37 @@ def _layout_object_parts(
                 default_roughness,
                 default_metallic,
                 scene_seed,
+            )
+            shading_ir = None
+            pre_subdivide_ir = None
+        elif part.src is not None:
+            h_est = float(part.fit_height) if part.fit_height is not None else 1.0
+            r_est = 0.5 * h_est
+            piv_mode = part.pivot or "bottom_center"
+            if piv_mode == "bottom_center":
+                local_box = AABB((-r_est, -r_est, 0.0), (r_est, r_est, h_est))
+            else:
+                local_box = AABB((-r_est, -r_est, -r_est), (r_est, r_est, r_est))
+            geometry_ir = {
+                "kind": "asset",
+                "src": part.src,
+                "fit_height": float(part.fit_height) if part.fit_height is not None else None,
+                "pivot": piv_mode,
+            }
+            has_asset_mat = any(getattr(part, attr) is not None for attr in _MATERIAL_ATTRS)
+            material_ir = (
+                _resolve_part_material(
+                    part,
+                    part_key,
+                    part_path,
+                    smap,
+                    material_presets,
+                    default_roughness,
+                    default_metallic,
+                    scene_seed,
+                )
+                if has_asset_mat
+                else None
             )
             shading_ir = None
             pre_subdivide_ir = None

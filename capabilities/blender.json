@@ -32,7 +32,12 @@
     "text",
     "mesh_recipe",
     "decal",
-    "boolean"
+    "boolean",
+    "extrude",
+    "lathe",
+    "mesh",
+    "csg",
+    "sdf"
   ],
   "primitive_shapes": [
     "box",

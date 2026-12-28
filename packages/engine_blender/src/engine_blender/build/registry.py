@@ -6,6 +6,11 @@ from typing import Any, Callable
 import re
 
 from .assets import compute_sha256, import_asset_objects, resolve_sandboxed_asset_path
+from .blender_geometry import (
+    build_five_layer_object,
+    normalize_imported_asset_objects,
+    resolve_uri_asset_path,
+)
 from .boolean_op import build_boolean_object
 from .errors import EngineBlenderError
 from .materials import create_material
@@ -45,6 +50,11 @@ SUPPORTED_GEOMETRY_KINDS: tuple[str, ...] = (
     "mesh_recipe",
     "decal",
     "boolean",
+    "extrude",
+    "lathe",
+    "mesh",
+    "csg",
+    "sdf",
 )
 
 SUPPORTED_CHANNELS: tuple[str, ...] = (
@@ -114,21 +124,27 @@ def build_asset_object(
     import bpy
 
     src = node.get("src")
-    asset_id = (node.get("geometry") or {}).get("asset_id")
-    if not assets_by_id or asset_id not in assets_by_id:
-        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown asset_id '{asset_id}'", src=src)
-    if not project_root:
-        raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for asset import", src=src)
+    geom = node.get("geometry") or {}
+    asset_uri = geom.get("src")
+    asset_id = geom.get("asset_id")
 
-    asset_entry = assets_by_id[asset_id]
-    asset_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"], src=src)
-    actual_sha = compute_sha256(asset_path)
-    if actual_sha != asset_entry["sha256"]:
-        raise EngineBlenderError(
-            "X_ASSET_IMPORT_FAILED",
-            f"Asset '{asset_entry['path']}' sha256 mismatch against IR",
-            src=src,
-        )
+    if asset_uri is not None:
+        asset_path = resolve_uri_asset_path(project_root, str(asset_uri), src=src)
+    else:
+        if not assets_by_id or asset_id not in assets_by_id:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", f"Unknown asset_id '{asset_id}'", src=src)
+        if not project_root:
+            raise EngineBlenderError("X_ASSET_IMPORT_FAILED", "Missing project root for asset import", src=src)
+
+        asset_entry = assets_by_id[asset_id]
+        asset_path = resolve_sandboxed_asset_path(project_root, asset_entry["path"], src=src)
+        actual_sha = compute_sha256(asset_path)
+        if actual_sha != asset_entry["sha256"]:
+            raise EngineBlenderError(
+                "X_ASSET_IMPORT_FAILED",
+                f"Asset '{asset_entry['path']}' sha256 mismatch against IR",
+                src=src,
+            )
 
     actions_before = set(bpy.data.actions)
     root_empty = bpy.data.objects.new(node["id"], None)
@@ -144,6 +160,12 @@ def build_asset_object(
             imp_obj.matrix_basis = world_mat
 
     geom = node.get("geometry") or {}
+    normalize_imported_asset_objects(
+        root_empty,
+        meshes,
+        fit_height=geom.get("fit_height"),
+        pivot=geom.get("pivot"),
+    )
     static_shape_keys = geom.get("shape_keys") or {}
     if static_shape_keys:
         for sk_name, sk_val in static_shape_keys.items():
@@ -353,4 +375,9 @@ GEOMETRY_BUILDERS: dict[str, Callable[..., Any]] = {
     "mesh_recipe": build_mesh_recipe,
     "decal": build_decal_object,
     "boolean": build_boolean_object,
+    "extrude": build_five_layer_object,
+    "lathe": build_five_layer_object,
+    "mesh": build_five_layer_object,
+    "csg": build_five_layer_object,
+    "sdf": build_five_layer_object,
 }

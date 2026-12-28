@@ -448,6 +448,36 @@ def _node_local_vertices(
                 local_mesh_aabb_cache[recipe_hash] = cached_box
         return verts, cached_box
 
+    if kind in ("extrude", "lathe", "mesh", "csg", "sdf"):
+        if kind == "mesh" and isinstance(geom.get("vertices"), list) and geom["vertices"]:
+            verts = [
+                (float(v[0]), float(v[1]), float(v[2]))
+                for v in geom["vertices"]
+            ]
+            box = AABB3(
+                (min(v[0] for v in verts), min(v[1] for v in verts), min(v[2] for v in verts)),
+                (max(v[0] for v in verts), max(v[1] for v in verts), max(v[2] for v in verts)),
+            )
+            return verts if need_vertices else [], box
+        raw_bounds = geom.get("bounds")
+        if isinstance(raw_bounds, dict) and "min" in raw_bounds and "max" in raw_bounds:
+            lo, hi = raw_bounds["min"], raw_bounds["max"]
+        elif isinstance(raw_bounds, (list, tuple)) and len(raw_bounds) == 2:
+            lo, hi = raw_bounds[0], raw_bounds[1]
+        else:
+            lo, hi = (-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)
+        box = AABB3(
+            (float(lo[0]), float(lo[1]), float(lo[2])),
+            (float(hi[0]), float(hi[1]), float(hi[2])),
+        )
+        corners = [
+            (dx, dy, dz)
+            for dx in (box.min_pt[0], box.max_pt[0])
+            for dy in (box.min_pt[1], box.max_pt[1])
+            for dz in (box.min_pt[2], box.max_pt[2])
+        ]
+        return corners, box
+
     if kind == "decal":
         size = geom.get("size") or (0.1, 0.1)
         hx, hy = float(size[0]) * 0.5, float(size[1]) * 0.5

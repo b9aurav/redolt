@@ -4,6 +4,20 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from .geometry_ir import (
+    CsgGeometryIR,
+    ExtrudeGeometryIR,
+    GeometryIRValidationError,
+    LatheGeometryIR,
+    MeshGeometryIR,
+    SdfGeometryIR,
+    clamp_sdf_edge_length,
+    clamp_segments,
+    lower_tube_to_mesh_ir,
+    normalize_sdf_bounds,
+    validate_and_lower_geometry,
+    validate_asset_src,
+)
 from .mesh_recipe import MeshRecipeBounds, MeshRecipeGeometry, MeshRecipeModifiers
 
 
@@ -150,9 +164,24 @@ class PrimitiveGeometry(StrictIRModel):
 
 class AssetGeometry(StrictIRModel):
     kind: Literal["asset"] = "asset"
-    asset_id: str = Field(..., pattern=ID_PATTERN)
+    asset_id: Optional[str] = Field(default=None, pattern=ID_PATTERN)
+    src: Optional[str] = None
+    fit_height: Optional[float] = Field(default=None, gt=0.0)
+    pivot: Optional[Literal["bottom_center", "center", "origin"]] = None
     shape_keys: Optional[dict[str, float]] = None
     material_overrides: Optional[dict[str, "MaterialIR"]] = None
+
+    @field_validator("src")
+    @classmethod
+    def _check_src(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return validate_asset_src(v, node_id="<asset>", field_path="geometry.src")
+
+    @field_validator("fit_height")
+    @classmethod
+    def _round_fit_height(cls, v: Optional[float]) -> Optional[float]:
+        return round_ir_float(v) if v is not None else None
 
     @field_validator("shape_keys")
     @classmethod
@@ -160,6 +189,12 @@ class AssetGeometry(StrictIRModel):
         if v is None:
             return None
         return {k: round_ir_float(val) for k, val in v.items()}
+
+    @model_validator(mode="after")
+    def _require_asset_ref(self) -> "AssetGeometry":
+        if self.asset_id is None and self.src is None:
+            raise ValueError("asset geometry requires either 'asset_id' or 'src'")
+        return self
 
 
 class CameraDofIR(StrictIRModel):
@@ -266,6 +301,11 @@ GeometryIR = Annotated[
         MeshRecipeGeometry,
         DecalGeometry,
         BooleanGeometry,
+        ExtrudeGeometryIR,
+        LatheGeometryIR,
+        MeshGeometryIR,
+        CsgGeometryIR,
+        SdfGeometryIR,
     ],
     Field(discriminator="kind"),
 ]
@@ -737,7 +777,10 @@ class SceneIR(StrictIRModel):
                 raise ValueError(f"object '{obj.id}' references unknown parent '{obj.parent}'")
             if obj.track_to is not None and obj.track_to not in seen_ids:
                 raise ValueError(f"camera '{obj.id}' references unknown track_to target '{obj.track_to}'")
-            if obj.geometry.kind in ("asset", "decal") and obj.geometry.asset_id not in asset_ids:
+            if obj.geometry.kind == "asset":
+                if obj.geometry.asset_id is not None and obj.geometry.asset_id not in asset_ids:
+                    raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
+            elif obj.geometry.kind == "decal" and obj.geometry.asset_id not in asset_ids:
                 raise ValueError(f"object '{obj.id}' references unknown asset '{obj.geometry.asset_id}'")
             if obj.geometry.kind == "text" and obj.geometry.font_asset is not None:
                 if obj.geometry.font_asset not in asset_ids:

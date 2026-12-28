@@ -18,6 +18,12 @@ from pydantic import (
     model_validator,
 )
 
+from engine_ir.geometry_ir import (
+    GeometryIRValidationError,
+    validate_and_lower_geometry,
+    validate_asset_src,
+)
+
 from ..errors import SourceLocation, Stage1Diagnostic, Stage1Error
 from ..parse import ParsedDocument
 
@@ -153,8 +159,12 @@ class MaterialOverrideConfig(StrictConfigModel):
 class PartConfig(StrictConfigModel):
     _recipe: Optional[dict[str, Any]] = PrivateAttr(default=None)
 
+    kind: Optional[Literal["extrude", "lathe", "tube", "mesh", "csg", "sdf", "asset"]] = None
     shape: Optional[Union[ShapeName, dict[str, StrictFloat]]] = None
     asset: Optional[str] = None
+    src: Optional[str] = None
+    fit_height: Optional[StrictFloat] = Field(default=None, gt=0.0)
+    pivot: Optional[Literal["bottom_center", "center", "origin"]] = None
     material_override: Optional[dict[str, Union[str, MaterialOverrideConfig]]] = None
     text: Optional[str] = None
     font: Optional[str] = None
@@ -162,6 +172,33 @@ class PartConfig(StrictConfigModel):
     align: Literal["left", "center", "right"] = "center"
     normalize: Optional[NormalizeConfig] = None
     size: Optional[Union[StrictFloat, tuple[StrictFloat, StrictFloat, StrictFloat]]] = None
+    contours: Optional[list[Any]] = None
+    profile: Optional[list[Any]] = None
+    holes: Optional[list[Any]] = None
+    height: Optional[StrictFloat] = None
+    depth: Optional[StrictFloat] = None
+    divisions: Optional[StrictInt] = None
+    twist_deg: Optional[StrictFloat] = None
+    scale_top: Optional[Any] = None
+    center: Optional[StrictBool] = None
+    smooth_angle: Optional[StrictFloat] = Field(default=None, ge=0.0, le=180.0)
+    revolve_deg: Optional[StrictFloat] = None
+    path: Optional[list[Any]] = None
+    radius: Optional[StrictFloat] = None
+    radii: Optional[list[StrictFloat]] = None
+    radial_segments: Optional[StrictInt] = None
+    tubular_segments: Optional[StrictInt] = None
+    path_segments: Optional[StrictInt] = None
+    cap: Optional[Literal["flat", "round"]] = None
+    closed: Optional[StrictBool] = None
+    vertices: Optional[list[Any]] = None
+    faces: Optional[list[Any]] = None
+    tree: Optional[dict[str, Any]] = None
+    op: Optional[str] = None
+    children: Optional[list[Any]] = None
+    root: Optional[dict[str, Any]] = None
+    bounds: Optional[Any] = None
+    edge_length: Optional[StrictFloat] = None
     material: Optional[str] = None
     color: Optional[str] = None
     roughness: Optional[StrictFloat] = Field(default=None, ge=0.0, le=1.0)
@@ -210,9 +247,35 @@ class PartConfig(StrictConfigModel):
     def _check_shape_or_asset(self) -> "PartConfig":
         is_prim_shape = isinstance(self.shape, str)
         is_asset_shape = isinstance(self.shape, dict)
-        kinds_set = sum(1 for x in (is_prim_shape, self.asset is not None, self.text is not None) if x)
+        is_procedural_kind = self.kind in ("extrude", "lathe", "tube", "mesh", "csg", "sdf")
+        is_uri_asset = self.kind == "asset" or self.src is not None
+        kinds_set = sum(
+            1
+            for x in (
+                is_prim_shape,
+                self.asset is not None,
+                self.text is not None,
+                is_procedural_kind,
+                is_uri_asset and self.asset is None,
+            )
+            if x
+        )
         if kinds_set != 1:
-            raise ValueError("part requires exactly one of 'shape', 'asset', or 'text'")
+            raise ValueError("part requires exactly one of 'shape', 'asset', 'text', 'kind', or 'src'")
+        if is_uri_asset and self.asset is None:
+            if not self.src:
+                raise ValueError("part with kind 'asset' requires 'src' or 'asset'")
+            try:
+                self.src = validate_asset_src(self.src, node_id="<part>", field_path="part.src")
+            except GeometryIRValidationError as exc:
+                raise ValueError(f"[{exc.code}] {exc.message}") from exc
+        if is_procedural_kind and self.kind is not None:
+            raw_payload = self.model_dump(exclude_none=True)
+            try:
+                lowered = validate_and_lower_geometry(self.kind, raw_payload, node_id="<part>", field_path="part")
+            except GeometryIRValidationError as exc:
+                raise ValueError(f"[{exc.code}] {exc.message}") from exc
+            self._recipe = lowered.model_dump(mode="json")
         if is_asset_shape and self.asset is None:
             raise ValueError("'shape' mapping is only supported on asset parts")
         if is_prim_shape and self.size is None:

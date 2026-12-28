@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from typing import Any, Callable
@@ -154,6 +157,17 @@ def run_blender_executor(
         )
 
 
+def _find_host_manifold3d() -> str | None:
+    """Returns the host `manifold3d` module file path if installed, without importing it."""
+    try:
+        spec = importlib.util.find_spec("manifold3d")
+    except (ImportError, ValueError):
+        return None
+    if spec is None or not spec.origin or not os.path.isfile(spec.origin):
+        return None
+    return spec.origin
+
+
 def _exec_worker(
     blender_bin: str,
     worker_path: Path,
@@ -189,8 +203,18 @@ def _exec_worker(
     if resume:
         cmd.append("--resume")
 
+    manifold_override = env("MANIFOLD3D_PATH") or os.environ.get("MANIFOLD3D_PATH")
+    host_manifold = manifold_override or _find_host_manifold3d()
+    sub_kwargs: dict[str, Any] = {}
+    if host_manifold:
+        child_env = os.environ.copy()
+        child_env["MANIFOLD3D_PATH"] = host_manifold
+        if not manifold_override:
+            child_env["MANIFOLD3D_HOST_PY"] = f"{sys.version_info.major}.{sys.version_info.minor}"
+        sub_kwargs["env"] = child_env
+
     if on_progress is None or subprocess.run is not _ORIG_SUBPROCESS_RUN:
-        proc_res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        proc_res = subprocess.run(cmd, capture_output=True, text=True, check=False, **sub_kwargs)
         stdout_str = proc_res.stdout or ""
         stderr_str = proc_res.stderr or ""
         if on_progress is not None:
@@ -206,6 +230,7 @@ def _exec_worker(
             stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
+            **sub_kwargs,
         )
 
         stderr_chunks: list[str] = []

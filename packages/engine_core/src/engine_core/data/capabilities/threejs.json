@@ -20,7 +20,12 @@
     "mesh_recipe",
     "asset",
     "decal",
-    "camera"
+    "camera",
+    "extrude",
+    "lathe",
+    "mesh",
+    "csg",
+    "sdf"
   ],
   "primitive_shapes": [
     "box",

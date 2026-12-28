@@ -85,6 +85,7 @@ class _TubePrepared:
     binormals: list[Vec3]
     segments: int
     cap: str
+    closed: bool
 
 
 def _prepare_tube(
@@ -94,15 +95,21 @@ def _prepare_tube(
     segments: int = 16,
     path_segments: int = 8,
     cap: str = "flat",
+    closed: bool = False,
+    *,
+    max_segments: int = 64,
+    max_path_segments: int = 32,
 ) -> _TubePrepared:
+    if closed and len(path) < 3:
+        raise GeometryError("E_PATH", "closed tube path must contain at least 3 points")
     if len(path) < 2:
         raise GeometryError("E_PATH", "tube path must contain at least 2 points")
     if len(path) > 64:
         raise GeometryError("E_LIMIT", f"tube path has {len(path)} points, exceeding limit of 64")
-    if segments < 3 or segments > 64:
-        raise GeometryError("E_LIMIT", f"tube segments {segments} must be between 3 and 64")
-    if path_segments < 1 or path_segments > 32:
-        raise GeometryError("E_LIMIT", f"tube path_segments {path_segments} must be between 1 and 32")
+    if segments < 3 or segments > max_segments:
+        raise GeometryError("E_LIMIT", f"tube segments {segments} must be between 3 and {max_segments}")
+    if path_segments < 1 or path_segments > max_path_segments:
+        raise GeometryError("E_LIMIT", f"tube path_segments {path_segments} must be between 1 and {max_path_segments}")
     if cap not in ("flat", "round"):
         raise GeometryError("E_SCHEMA", f"tube cap must be 'flat' or 'round', got {cap!r}")
 
@@ -110,9 +117,18 @@ def _prepare_tube(
         raise GeometryError("E_SCHEMA", "tube requires exactly one of 'radius' or 'radii'")
 
     ctrl_pts: list[Vec3] = [(float(p[0]), float(p[1]), float(p[2])) for p in path]
+    if closed and len(ctrl_pts) > 2 and _norm(_sub(ctrl_pts[-1], ctrl_pts[0])) <= 1e-9:
+        ctrl_pts = ctrl_pts[:-1]
+        if radii is not None and len(radii) == len(ctrl_pts) + 1:
+            radii = list(radii)[:-1]
+        if len(ctrl_pts) < 3:
+            raise GeometryError("E_PATH", "closed tube path must contain at least 3 distinct points")
+
     for i in range(len(ctrl_pts) - 1):
         if _norm(_sub(ctrl_pts[i + 1], ctrl_pts[i])) <= 1e-9:
             raise GeometryError("E_PATH", f"tube path has repeated consecutive points at index {i}")
+    if closed and _norm(_sub(ctrl_pts[0], ctrl_pts[-1])) <= 1e-9:
+        raise GeometryError("E_PATH", "closed tube path has duplicate start and end control points")
 
     if radius is not None:
         r_val = float(radius)
@@ -131,35 +147,54 @@ def _prepare_tube(
             if r_val <= 0.0:
                 raise GeometryError("E_PATH", f"tube radii[{idx}] must be > 0, got {r_val}")
 
-    # Phantom endpoints for smooth start/end tangents
-    p_start = _sub(_scale(ctrl_pts[0], 2.0), ctrl_pts[1])
-    p_end = _sub(_scale(ctrl_pts[-1], 2.0), ctrl_pts[-2])
-    ext_pts = [p_start, *ctrl_pts, p_end]
-
     samples: list[Vec3] = []
     sample_radii: list[float] = []
-    num_spans = len(ctrl_pts) - 1
-    for span in range(num_spans):
-        p0, p1, p2, p3 = ext_pts[span], ext_pts[span + 1], ext_pts[span + 2], ext_pts[span + 3]
-        r1, r2 = ctrl_radii[span], ctrl_radii[span + 1]
-        steps = path_segments if span < num_spans - 1 else path_segments + 1
-        for s in range(steps):
-            u = s / float(path_segments)
-            pt = _catmull_rom_centripetal(p0, p1, p2, p3, u)
-            r_u = r1 + u * (r2 - r1)
-            if samples and _norm(_sub(pt, samples[-1])) <= 1e-9:
-                raise GeometryError("E_PATH", "tube sampled polyline collapsed to repeated point")
-            samples.append(pt)
-            sample_radii.append(r_u)
+    if closed:
+        n_ctrl = len(ctrl_pts)
+        for span in range(n_ctrl):
+            p0 = ctrl_pts[(span - 1) % n_ctrl]
+            p1 = ctrl_pts[span]
+            p2 = ctrl_pts[(span + 1) % n_ctrl]
+            p3 = ctrl_pts[(span + 2) % n_ctrl]
+            r1 = ctrl_radii[span]
+            r2 = ctrl_radii[(span + 1) % n_ctrl]
+            for s in range(path_segments):
+                u = s / float(path_segments)
+                pt = _catmull_rom_centripetal(p0, p1, p2, p3, u)
+                r_u = r1 + u * (r2 - r1)
+                if samples and _norm(_sub(pt, samples[-1])) <= 1e-9:
+                    raise GeometryError("E_PATH", "tube sampled polyline collapsed to repeated point")
+                samples.append(pt)
+                sample_radii.append(r_u)
+    else:
+        # Phantom endpoints for smooth start/end tangents
+        p_start = _sub(_scale(ctrl_pts[0], 2.0), ctrl_pts[1])
+        p_end = _sub(_scale(ctrl_pts[-1], 2.0), ctrl_pts[-2])
+        ext_pts = [p_start, *ctrl_pts, p_end]
+
+        num_spans = len(ctrl_pts) - 1
+        for span in range(num_spans):
+            p0, p1, p2, p3 = ext_pts[span], ext_pts[span + 1], ext_pts[span + 2], ext_pts[span + 3]
+            r1, r2 = ctrl_radii[span], ctrl_radii[span + 1]
+            steps = path_segments if span < num_spans - 1 else path_segments + 1
+            for s in range(steps):
+                u = s / float(path_segments)
+                pt = _catmull_rom_centripetal(p0, p1, p2, p3, u)
+                r_u = r1 + u * (r2 - r1)
+                if samples and _norm(_sub(pt, samples[-1])) <= 1e-9:
+                    raise GeometryError("E_PATH", "tube sampled polyline collapsed to repeated point")
+                samples.append(pt)
+                sample_radii.append(r_u)
 
     n_samples = len(samples)
     # Discrete local bend-radius check on sampled polyline
-    for k in range(1, n_samples - 1):
-        v1 = _sub(samples[k], samples[k - 1])
-        v2 = _sub(samples[k + 1], samples[k])
+    check_indices = range(n_samples) if closed else range(1, n_samples - 1)
+    for k in check_indices:
+        v1 = _sub(samples[k], samples[(k - 1) % n_samples])
+        v2 = _sub(samples[(k + 1) % n_samples], samples[k])
         a = _norm(v1)
         b = _norm(v2)
-        c = _norm(_sub(samples[k + 1], samples[k - 1]))
+        c = _norm(_sub(samples[(k + 1) % n_samples], samples[(k - 1) % n_samples]))
         cross_len = _norm(_cross(v1, v2))
         if cross_len <= 1e-12:
             if _dot(v1, v2) < 0.0:
@@ -172,10 +207,12 @@ def _prepare_tube(
                 f"tube radius ({sample_radii[k]:.6f}) exceeds local bend radius ({r_bend:.6f}) at sample {k}",
             )
 
-    # Tangents via central differences at interior samples
+    # Tangents via central differences at interior / periodic samples
     tangents: list[Vec3] = []
     for k in range(n_samples):
-        if k == 0:
+        if closed:
+            t_vec = _normalize(_sub(samples[(k + 1) % n_samples], samples[(k - 1) % n_samples]))
+        elif k == 0:
             t_vec = _normalize(_sub(samples[1], samples[0]))
         elif k == n_samples - 1:
             t_vec = _normalize(_sub(samples[-1], samples[-2]))
@@ -204,12 +241,32 @@ def _prepare_tube(
             n_next = _sub(n_l, _scale(v2, 2.0 * _dot(v2, n_l) / c2))
         else:
             n_next = n_l
-        # Re-orthonormalize against tangents[k + 1]
         t_next = tangents[k + 1]
         n_next = _normalize(_sub(n_next, _scale(t_next, _dot(n_next, t_next))))
         b_next = _normalize(_cross(t_next, n_next))
         normals.append(n_next)
         binormals.append(b_next)
+
+    if closed:
+        # Propagate once across closing seam and distribute angular holonomy evenly so loop is twist-free.
+        v1 = _sub(samples[0], samples[-1])
+        c1 = _dot(v1, v1)
+        n_l = _sub(normals[-1], _scale(v1, 2.0 * _dot(v1, normals[-1]) / c1))
+        t_l = _sub(tangents[-1], _scale(v1, 2.0 * _dot(v1, tangents[-1]) / c1))
+        v2 = _sub(tangents[0], t_l)
+        c2 = _dot(v2, v2)
+        n_wrap = _sub(n_l, _scale(v2, 2.0 * _dot(v2, n_l) / c2)) if c2 > 1e-18 else n_l
+        n_wrap = _normalize(_sub(n_wrap, _scale(t0, _dot(n_wrap, t0))))
+        cos_tw = max(-1.0, min(1.0, _dot(n_wrap, normals[0])))
+        sin_tw = _dot(_cross(n_wrap, normals[0]), t0)
+        twist_err = math.atan2(sin_tw, cos_tw)
+        if abs(twist_err) > 1e-9:
+            for k in range(n_samples):
+                ang = twist_err * (k / float(n_samples))
+                ca, sa = math.cos(ang), math.sin(ang)
+                nk, bk = normals[k], binormals[k]
+                normals[k] = _add(_scale(nk, ca), _scale(bk, sa))
+                binormals[k] = _normalize(_cross(tangents[k], normals[k]))
 
     return _TubePrepared(
         samples=samples,
@@ -219,6 +276,7 @@ def _prepare_tube(
         binormals=binormals,
         segments=int(segments),
         cap=cap,
+        closed=closed,
     )
 
 
@@ -246,13 +304,27 @@ def bounds_tube(
     segments: int = 16,
     path_segments: int = 8,
     cap: str = "flat",
+    closed: bool = False,
+    *,
+    max_segments: int = 64,
+    max_path_segments: int = 32,
 ) -> Bounds:
-    prep = _prepare_tube(path, radius=radius, radii=radii, segments=segments, path_segments=path_segments, cap=cap)
+    prep = _prepare_tube(
+        path,
+        radius=radius,
+        radii=radii,
+        segments=segments,
+        path_segments=path_segments,
+        cap=cap,
+        closed=closed,
+        max_segments=max_segments,
+        max_path_segments=max_path_segments,
+    )
     all_pts: list[Vec3] = []
     for s_pt, n_vec, b_vec, rad in zip(prep.samples, prep.normals, prep.binormals, prep.radii):
         all_pts.extend(_tube_ring_points(s_pt, n_vec, b_vec, rad, prep.segments))
 
-    if prep.cap == "round":
+    if not prep.closed and prep.cap == "round":
         for end_idx, sign in ((0, -1.0), (len(prep.samples) - 1, 1.0)):
             c_pt = prep.samples[end_idx]
             t_vec = prep.tangents[end_idx]
@@ -278,9 +350,25 @@ def estimate_tube_triangles(
     segments: int = 16,
     path_segments: int = 8,
     cap: str = "flat",
+    closed: bool = False,
+    *,
+    max_segments: int = 64,
+    max_path_segments: int = 32,
 ) -> int:
-    prep = _prepare_tube(path, radius=radius, radii=radii, segments=segments, path_segments=path_segments, cap=cap)
+    prep = _prepare_tube(
+        path,
+        radius=radius,
+        radii=radii,
+        segments=segments,
+        path_segments=path_segments,
+        cap=cap,
+        closed=closed,
+        max_segments=max_segments,
+        max_path_segments=max_path_segments,
+    )
     seg = prep.segments
+    if prep.closed:
+        return 2 * len(prep.samples) * seg
     side_tris = 2 * (len(prep.samples) - 1) * seg
     cap_tris = (2 * seg) if prep.cap == "flat" else (14 * seg)
     return side_tris + cap_tris
@@ -294,8 +382,22 @@ def build_tube(
     path_segments: int = 8,
     cap: str = "flat",
     crease_deg: float = 30.0,
+    closed: bool = False,
+    *,
+    max_segments: int = 64,
+    max_path_segments: int = 32,
 ) -> MeshData:
-    prep = _prepare_tube(path, radius=radius, radii=radii, segments=segments, path_segments=path_segments, cap=cap)
+    prep = _prepare_tube(
+        path,
+        radius=radius,
+        radii=radii,
+        segments=segments,
+        path_segments=path_segments,
+        cap=cap,
+        closed=closed,
+        max_segments=max_segments,
+        max_path_segments=max_path_segments,
+    )
     seg = prep.segments
     vertices: list[Vec3] = []
     faces: list[Tri] = []
@@ -321,7 +423,9 @@ def build_tube(
     for k in range(len(rings) - 1):
         _connect_rings(rings[k], rings[k + 1])
 
-    if prep.cap == "flat":
+    if prep.closed:
+        _connect_rings(rings[-1], rings[0])
+    elif prep.cap == "flat":
         start_pole = len(vertices)
         vertices.append(clean_vec3(prep.samples[0]))
         r0 = rings[0]
