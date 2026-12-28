@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -52,6 +55,30 @@ def _find_blender() -> str | None:
 
 def _find_node() -> str | None:
     return shutil.which("node")
+
+
+def _has_blender_manifold3d(blender_bin: str) -> bool:
+    """Return True when manifold3d>=4.0.0 loads inside Blender (directly or via host bridge)."""
+    from engine_core import executor as exec_mod
+
+    env = os.environ.copy()
+    host_path = exec_mod._find_host_manifold3d()
+    if host_path:
+        env["MANIFOLD3D_PATH"] = host_path
+        env["MANIFOLD3D_HOST_PY"] = f"{sys.version_info.major}.{sys.version_info.minor}"
+    expr = (
+        f"import sys; sys.path.insert(0, {str(BLENDER_SRC)!r}); "
+        "from engine_blender.build.blender_geometry import _require_manifold3d; "
+        "_require_manifold3d(); print('M3D_BLENDER_OK')"
+    )
+    res = subprocess.run(
+        [blender_bin, "--factory-startup", "-b", "--python-exit-code", "1", "--python-expr", expr],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return res.returncode == 0 and "M3D_BLENDER_OK" in res.stdout
 
 
 def test_five_geometry_types_parse_and_validate_to_ir() -> None:
@@ -370,6 +397,8 @@ def test_reference_scene_compiles_validates_and_matches_blender(tmp_path: Path) 
     blender_bin = _find_blender()
     if blender_bin is None:
         pytest.skip("Blender 5.3 binary not installed")
+    if importlib.util.find_spec("manifold3d") is None or not _has_blender_manifold3d(blender_bin):
+        pytest.skip("manifold3d>=4.0.0 not available for Blender Python")
 
     # Pass host cp313 site-packages so Blender 3.13 sees manifold3d if present there
     import site
@@ -419,9 +448,22 @@ def test_executor_bridges_host_manifold3d_and_guards_abi(tmp_path: Path, monkeyp
     from engine_blender.build.errors import EngineBlenderError
     from engine_core import executor as exec_mod
 
-    # Ensure host discovery locates manifold3d without mutating sys.path
+    # Ensure host discovery locates manifold3d when installed and stays safe when absent
     host_path = exec_mod._find_host_manifold3d()
-    assert host_path is not None and Path(host_path).is_file()
+    if importlib.util.find_spec("manifold3d") is not None:
+        assert host_path is not None and Path(host_path).is_file()
+    else:
+        assert host_path is None
+
+    fake_manifold = tmp_path / "fake_manifold3d.py"
+    fake_manifold.write_text("# stub\n", encoding="utf-8")
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name: SimpleNamespace(origin=str(fake_manifold)) if name == "manifold3d" else None,
+    )
+    assert exec_mod._find_host_manifold3d() == str(fake_manifold)
+    monkeypatch.undo()
 
     # ABI mismatch guard: cp312 extension file must be rejected on non-3.12 runtimes,
     # and missing module raises X_BUILD_FAILED with an actionable install hint.
@@ -449,6 +491,8 @@ def test_executor_bridges_host_manifold3d_and_guards_abi(tmp_path: Path, monkeyp
     blender_bin = _find_blender()
     if blender_bin is None:
         pytest.skip("Blender 5.3 binary not installed")
+    if not _has_blender_manifold3d(blender_bin):
+        pytest.skip("manifold3d>=4.0.0 not available for Blender Python")
 
     scene_path = REPO_ROOT / "examples" / "cinema_camera_showcase.yaml"
     compiled = compile_file(scene_path, project_root=REPO_ROOT, target="blender")
