@@ -1525,10 +1525,159 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("Anti-silent-drop") &&
       authorInstr.includes("Batch apply") &&
       authorInstr.includes("website_load_example_scene ONLY") &&
+      authorInstr.includes("never call render_cruse") &&
+      authorInstr.includes("video:") &&
+      authorInstr.includes("scene.floor") &&
+      authorInstr.includes("anchors:") &&
+      authorInstr.includes("sensible defaults") &&
       authorInstr.includes("controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}"),
-    "scene_author should include pre-apply guard, anti-silent-drop, turn-reduction workflow, and snippets",
+    "scene_author should include pre-apply guard, anti-silent-drop, defaults-without-pausing, schema 1-liner, and no-render_cruse rule",
+  );
+  for (const specName of ["scene_validator", "lookdev_agent"]) {
+    const specTool = netTools.find((t) => t.name === specName);
+    const specInstr = String(specTool?.instructions ?? "");
+    assert.ok(specInstr.includes("Never call render_cruse"), `${specName} must forbid render_cruse`);
+    assert.equal(
+      specInstr.includes("PRESENTATION:") || specInstr.includes("{cruse_rules}"),
+      false,
+      `${specName} must not include cruse_rules`,
+    );
+  }
+  assert.equal(
+    authorInstr.includes("PRESENTATION:") || authorInstr.includes("{cruse_rules}"),
+    false,
+    "scene_author must not include cruse_rules",
+  );
+  assert.ok(
+    String(directorTool?.instructions ?? "").includes("{cruse_rules}"),
+    "studio_director should keep cruse_rules",
   );
   assert.ok(mainTs.includes("enqueueActionConfirm"), "main.ts should serialize concurrent action confirmations in FIFO order");
+});
+
+test("diagnostics isolation: agent check_scene and rejected updates do not mutate live editor Problems", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  let editorDiagnostics: Array<Record<string, unknown>> = [];
+  let diagnosticsCalls = 0;
+  let editorSceneYaml = "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: ok.mp4\n";
+  const fakeEditor = {
+    getYaml: () => editorSceneYaml,
+    setYaml: (y: string) => {
+      editorSceneYaml = y;
+      return 2;
+    },
+    getFilename: () => "ok.yaml",
+    getVersion: () => 1,
+    getLineCount: () => 3,
+    getModelOverrides: () => ({}),
+    getModelYaml: () => null,
+    hasModel: () => false,
+    isModelDirty: () => false,
+    getCustomModels: () => [],
+    setModelYaml: () => 2,
+    setDiagnostics: (diags: Array<Record<string, unknown>>) => {
+      diagnosticsCalls += 1;
+      editorDiagnostics = diags;
+    },
+  };
+  const fakeViewport = {
+    getMetadata: () => null,
+    setCameraView: () => ({ ok: true }),
+    loadCompiledScene: async () => {},
+  };
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const byName = new Map(actions.map((a) => [a.name, a]));
+
+  const draftError = {
+    code: "E_SCHEMA",
+    severity: "error" as const,
+    file: "ok.yaml",
+    line: 2,
+    column: 1,
+    path: "scene.floor",
+    message: "Extra inputs are not permitted",
+  };
+
+  // 1. Agent check_scene with invalid draft returns errors in tool result but leaves live editor Problems empty
+  const chkP = byName.get("check_scene")!.execute({ yaml: "bad: true\n" }, { callerOrigin: "local" });
+  for (let i = 0; i < 20 && workers[0].posted.length < 2; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const chkReq = workers[0].posted[1];
+  workers[0].emit({
+    id: chkReq.id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: false,
+    diagnostics: [draftError],
+  });
+  const chkRes = (await chkP) as { valid: boolean; errors: unknown[] };
+  assert.equal(chkRes.valid, false);
+  assert.equal(chkRes.errors.length, 1);
+  assert.equal(diagnosticsCalls, 0);
+  assert.deepEqual(editorDiagnostics, []);
+
+  // 2. Rejected update_scene_yaml fails cleanly without touching live editor Problems
+  const rejSceneP = byName.get("update_scene_yaml")!.execute(
+    { yaml: "bad: true\n" },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  );
+  for (let i = 0; i < 20 && workers[0].posted.length < 3; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const rejSceneReq = workers[0].posted[2];
+  workers[0].emit({
+    id: rejSceneReq.id,
+    type: "COMPILE_RESULT",
+    ok: false,
+    diagnostics: [draftError],
+  });
+  const rejSceneRes = (await rejSceneP) as { ok: boolean; applied: boolean; errors: unknown[] };
+  assert.equal(rejSceneRes.ok, false);
+  assert.equal(rejSceneRes.applied, false);
+  assert.equal(rejSceneRes.errors.length, 1);
+  assert.equal(diagnosticsCalls, 0);
+  assert.deepEqual(editorDiagnostics, []);
+
+  // 3. Rejected update_model_yaml also leaves live editor Problems untouched
+  const rejModelP = byName.get("update_model_yaml")!.execute(
+    { path: "models/bad_cup.model.yaml", yaml: "bad: true\n" },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  );
+  for (let i = 0; i < 20 && workers[0].posted.length < 4; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const rejModelReq = workers[0].posted[3];
+  workers[0].emit({
+    id: rejModelReq.id,
+    type: "COMPILE_RESULT",
+    ok: false,
+    diagnostics: [{ ...draftError, file: "models/bad_cup.model.yaml" }],
+  });
+  const rejModelRes = (await rejModelP) as { ok: boolean; applied: boolean; errors: unknown[] };
+  assert.equal(rejModelRes.ok, false);
+  assert.equal(rejModelRes.applied, false);
+  assert.equal(rejModelRes.errors.length, 1);
+  assert.equal(diagnosticsCalls, 0);
+  assert.deepEqual(editorDiagnostics, []);
 });
 
 test("batched same-turn writes: update_model_yaml and update_scene_yaml serialize writes and see new model overrides", async () => {
