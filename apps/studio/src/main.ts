@@ -252,29 +252,39 @@ async function bootAssistant(
     const engine = booted.engine;
     const defaultReview = engine.onActionConfirm;
     const defaultConsent = engine.onConsent;
+    let actionConfirmQueue: Promise<void> = Promise.resolve();
+    const enqueueActionConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = actionConfirmQueue.then(fn, fn);
+      actionConfirmQueue = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
+    };
 
-    engine.onActionConfirm = async (items: ActionItem[]) => {
-      const pageOrigin = new URL(document.URL).origin;
-      if (items.length > 1) {
-        for (const item of items) {
-          if (item.origin === pageOrigin && Object.hasOwn(DIALOGS, item.action)) {
-            throw new Error(
-              `Nothing ran. "${DIALOGS[item.action].confirm}" requires its own confirmation.`,
-            );
+    engine.onActionConfirm = (items: ActionItem[]) =>
+      enqueueActionConfirm(async () => {
+        const pageOrigin = new URL(document.URL).origin;
+        if (items.length > 1) {
+          for (const item of items) {
+            if (item.origin === pageOrigin && Object.hasOwn(DIALOGS, item.action)) {
+              throw new Error(
+                `Nothing ran. "${DIALOGS[item.action].confirm}" requires its own confirmation.`,
+              );
+            }
           }
         }
-      }
-      let confirmed = false;
-      const own = items.length === 1 && items[0].origin === pageOrigin;
-      if (own && Object.hasOwn(DIALOGS, items[0].action)) {
-        const item = items[0];
-        confirmed = await confirmStudioAction(item.action, item.arguments || {}, options);
-      } else {
-        confirmed = await defaultReview(items);
-      }
-      keepFocusInChat();
-      return confirmed;
-    };
+        let confirmed = false;
+        const own = items.length === 1 && items[0].origin === pageOrigin;
+        if (own && Object.hasOwn(DIALOGS, items[0].action)) {
+          const item = items[0];
+          confirmed = await confirmStudioAction(item.action, item.arguments || {}, options);
+        } else {
+          confirmed = await defaultReview(items);
+        }
+        keepFocusInChat();
+        return confirmed;
+      });
 
     engine.onConsent = async (info: unknown) => {
       const decision = await defaultConsent(info);

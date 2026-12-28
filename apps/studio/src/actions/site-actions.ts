@@ -68,6 +68,20 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const examplesCatalog = ctx.examplesCatalog ?? BUNDLED_EXAMPLES;
   const exampleEnum: string[] = Object.keys(examplesCatalog);
   const encoder = new TextEncoder();
+  let mutationLock: Promise<void> = Promise.resolve();
+  const withMutationLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const prev = mutationLock;
+    let release!: () => void;
+    mutationLock = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
 
   const getSceneYaml: ActionDefinition = {
     name: "get_scene_yaml",
@@ -450,69 +464,82 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         }
       }
 
-      const sceneFilename = ctx.editor.getFilename();
-      const runCompile = () =>
-        ctx.transport.compile(nextYaml, {
-          fileLabel: sceneFilename,
-          caller,
-          modelOverrides,
-        });
-      const compiled = ctx.activity
-        ? await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, runCompile, { file: sceneFilename })
-        : await runCompile();
+      return withMutationLock(async () => {
+        const latestOverrides = caller === "local" ? ctx.editor.getModelOverrides() : undefined;
+        const latestCombinedLimit = validateScenePayloadLimits(nextYaml, latestOverrides);
+        if (!latestCombinedLimit.ok) {
+          return {
+            ok: false,
+            applied: false,
+            reason: latestCombinedLimit.reason ?? "E_LIMIT_EXCEEDED",
+            message: latestCombinedLimit.detail ?? latestCombinedLimit.message,
+          };
+        }
 
-      if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-        ctx.editor.setDiagnostics(compiled.diagnostics);
-        const formatted = formatDiags(compiled.diagnostics, sceneFilename);
+        const sceneFilename = ctx.editor.getFilename();
+        const runCompile = () =>
+          ctx.transport.compile(nextYaml, {
+            fileLabel: sceneFilename,
+            caller,
+            modelOverrides: latestOverrides,
+          });
+        const compiled = ctx.activity
+          ? await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, runCompile, { file: sceneFilename })
+          : await runCompile();
+
+        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+          ctx.editor.setDiagnostics(compiled.diagnostics);
+          const formatted = formatDiags(compiled.diagnostics, sceneFilename);
+          return {
+            ok: false,
+            applied: false,
+            reason: compiled.reason ?? "E_SCHEMA",
+            retry_after_ms: compiled.retry_after_ms,
+            message:
+              compiled.detail ??
+              compiled.diagnostics[0]?.message ??
+              "Scene YAML failed compilation.",
+            errors: formatted.filter((d) => d.severity === "error"),
+            warnings: formatted.filter((d) => d.severity === "warning"),
+            diagnostics: formatted,
+          };
+        }
+
+        const version = ctx.editor.setYaml(nextYaml);
+        const sceneLabel =
+          typeof ctx.editor.getDisplaySceneName === "function"
+            ? ctx.editor.getDisplaySceneName()
+            : resolveSceneDisplayLabel({ yamlText: nextYaml });
+        const loadVp = () =>
+          ctx.viewport.loadCompiledScene(
+            sceneLabel,
+            compiled.ir!,
+            compiled.meshes!,
+          );
+        if (ctx.activity) {
+          await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, loadVp, { file: sceneFilename });
+        } else {
+          await loadVp();
+        }
+        ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+        const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
+
         return {
-          ok: false,
-          applied: false,
-          reason: compiled.reason ?? "E_SCHEMA",
-          retry_after_ms: compiled.retry_after_ms,
-          message:
-            compiled.detail ??
-            compiled.diagnostics[0]?.message ??
-            "Scene YAML failed compilation.",
+          ok: true,
+          applied: true,
+          filename: ctx.editor.getFilename(),
+          version,
+          line_count: latestCombinedLimit.lines,
+          byte_length: latestCombinedLimit.bytes,
+          object_count: compiled.ir.objects.length,
           errors: formatted.filter((d) => d.severity === "error"),
           warnings: formatted.filter((d) => d.severity === "warning"),
           diagnostics: formatted,
+          spatial_summary: compiled.spatialSummary,
+          elapsed_ms: compiled.elapsedMs,
+          summary: typeof args.summary === "string" ? args.summary : null,
         };
-      }
-
-      const version = ctx.editor.setYaml(nextYaml);
-      const sceneLabel =
-        typeof ctx.editor.getDisplaySceneName === "function"
-          ? ctx.editor.getDisplaySceneName()
-          : resolveSceneDisplayLabel({ yamlText: nextYaml });
-      const loadVp = () =>
-        ctx.viewport.loadCompiledScene(
-          sceneLabel,
-          compiled.ir!,
-          compiled.meshes!,
-        );
-      if (ctx.activity) {
-        await ctx.activity.run("compile", `Compiling ${sceneFilename}…`, loadVp, { file: sceneFilename });
-      } else {
-        await loadVp();
-      }
-      ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
-      const formatted = formatDiags(compiled.diagnostics, ctx.editor.getFilename());
-
-      return {
-        ok: true,
-        applied: true,
-        filename: ctx.editor.getFilename(),
-        version,
-        line_count: combinedLimit.lines,
-        byte_length: combinedLimit.bytes,
-        object_count: compiled.ir.objects.length,
-        errors: formatted.filter((d) => d.severity === "error"),
-        warnings: formatted.filter((d) => d.severity === "warning"),
-        diagnostics: formatted,
-        spatial_summary: compiled.spatialSummary,
-        elapsed_ms: compiled.elapsedMs,
-        summary: typeof args.summary === "string" ? args.summary : null,
-      };
+      });
     },
   };
 
@@ -576,11 +603,6 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         };
       }
 
-      const baseline = await loadBundledModelSource(ctx.baseUrl, normPath);
-      const existedBefore =
-        (ctx.editor.hasModel?.(normPath) ?? Boolean(ctx.editor.getModelYaml(normPath))) ||
-        baseline !== null;
-
       if (callCtx?.confirmMutation) {
         const confirmed = await callCtx.confirmMutation("update_model_yaml", {
           ...args,
@@ -598,73 +620,95 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         }
       }
 
-      const caller = callCtx?.callerOrigin || "local";
-      const runModelCompile = () =>
-        ctx.transport.compile(sceneYaml, {
-          fileLabel: ctx.editor.getFilename(),
-          caller,
-          modelOverrides: candidateOverrides,
-        });
-      const compiled = ctx.activity
-        ? await ctx.activity.run("compile", `Compiling ${normPath}…`, runModelCompile, { file: normPath })
-        : await runModelCompile();
+      return withMutationLock(async () => {
+        const baseline = await loadBundledModelSource(ctx.baseUrl, normPath);
+        const existedBefore =
+          (ctx.editor.hasModel?.(normPath) ?? Boolean(ctx.editor.getModelYaml(normPath))) ||
+          baseline !== null;
+        const latestSceneYaml = ctx.editor.getYaml();
+        const latestCandidateOverrides = {
+          ...ctx.editor.getModelOverrides(),
+          [normPath]: nextModelYaml,
+        };
+        const latestModelLimit = validateScenePayloadLimits(latestSceneYaml, latestCandidateOverrides);
+        if (!latestModelLimit.ok) {
+          return {
+            ok: false,
+            applied: false,
+            path: normPath,
+            reason: latestModelLimit.reason ?? "E_LIMIT_EXCEEDED",
+            message: latestModelLimit.detail ?? latestModelLimit.message,
+          };
+        }
 
-      if (!compiled.ok || !compiled.ir || !compiled.meshes) {
-        ctx.editor.setDiagnostics(compiled.diagnostics);
+        const caller = callCtx?.callerOrigin || "local";
+        const runModelCompile = () =>
+          ctx.transport.compile(latestSceneYaml, {
+            fileLabel: ctx.editor.getFilename(),
+            caller,
+            modelOverrides: latestCandidateOverrides,
+          });
+        const compiled = ctx.activity
+          ? await ctx.activity.run("compile", `Compiling ${normPath}…`, runModelCompile, { file: normPath })
+          : await runModelCompile();
+
+        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+          ctx.editor.setDiagnostics(compiled.diagnostics);
+          const formatted = formatDiags(compiled.diagnostics, normPath);
+          return {
+            ok: false,
+            applied: false,
+            created: false,
+            path: normPath,
+            reason: compiled.reason ?? "E_SCHEMA",
+            retry_after_ms: compiled.retry_after_ms,
+            message:
+              compiled.detail ??
+              compiled.diagnostics[0]?.message ??
+              `Model YAML '${normPath}' failed compilation.`,
+            errors: formatted.filter((d) => d.severity === "error"),
+            warnings: formatted.filter((d) => d.severity === "warning"),
+            diagnostics: formatted,
+          };
+        }
+
+        const version = ctx.editor.setModelYaml(normPath, nextModelYaml, baseline);
+        const sceneLabel =
+          typeof ctx.editor.getDisplaySceneName === "function"
+            ? ctx.editor.getDisplaySceneName()
+            : (parseOutputStemFromYaml(ctx.editor.getYaml()) ??
+              ctx.editor.getFilename().replace(/\.ya?ml$/i, ""));
+        const loadModelVp = () =>
+          ctx.viewport.loadCompiledScene(
+            sceneLabel,
+            compiled.ir!,
+            compiled.meshes!,
+          );
+        if (ctx.activity) {
+          await ctx.activity.run("compile", `Compiling ${normPath}…`, loadModelVp, { file: normPath });
+        } else {
+          await loadModelVp();
+        }
+        ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
         const formatted = formatDiags(compiled.diagnostics, normPath);
+
         return {
-          ok: false,
-          applied: false,
-          created: false,
+          ok: true,
+          applied: true,
+          created: !existedBefore,
           path: normPath,
-          reason: compiled.reason ?? "E_SCHEMA",
-          retry_after_ms: compiled.retry_after_ms,
-          message:
-            compiled.detail ??
-            compiled.diagnostics[0]?.message ??
-            `Model YAML '${normPath}' failed compilation.`,
+          version,
+          line_count: nextModelYaml === "" ? 0 : nextModelYaml.split(/\r?\n/).length,
+          byte_length: encoder.encode(nextModelYaml).length,
+          object_count: compiled.ir.objects.length,
           errors: formatted.filter((d) => d.severity === "error"),
           warnings: formatted.filter((d) => d.severity === "warning"),
           diagnostics: formatted,
+          spatial_summary: compiled.spatialSummary,
+          elapsed_ms: compiled.elapsedMs,
+          summary: typeof args.summary === "string" ? args.summary : null,
         };
-      }
-
-      const version = ctx.editor.setModelYaml(normPath, nextModelYaml, baseline);
-      const sceneLabel =
-        typeof ctx.editor.getDisplaySceneName === "function"
-          ? ctx.editor.getDisplaySceneName()
-          : (parseOutputStemFromYaml(ctx.editor.getYaml()) ??
-            ctx.editor.getFilename().replace(/\.ya?ml$/i, ""));
-      const loadModelVp = () =>
-        ctx.viewport.loadCompiledScene(
-          sceneLabel,
-          compiled.ir!,
-          compiled.meshes!,
-        );
-      if (ctx.activity) {
-        await ctx.activity.run("compile", `Compiling ${normPath}…`, loadModelVp, { file: normPath });
-      } else {
-        await loadModelVp();
-      }
-      ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
-      const formatted = formatDiags(compiled.diagnostics, normPath);
-
-      return {
-        ok: true,
-        applied: true,
-        created: !existedBefore,
-        path: normPath,
-        version,
-        line_count: nextModelYaml === "" ? 0 : nextModelYaml.split(/\r?\n/).length,
-        byte_length: encoder.encode(nextModelYaml).length,
-        object_count: compiled.ir.objects.length,
-        errors: formatted.filter((d) => d.severity === "error"),
-        warnings: formatted.filter((d) => d.severity === "warning"),
-        diagnostics: formatted,
-        spatial_summary: compiled.spatialSummary,
-        elapsed_ms: compiled.elapsedMs,
-        summary: typeof args.summary === "string" ? args.summary : null,
-      };
+      });
     },
   };
 
