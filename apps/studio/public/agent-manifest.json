@@ -12,10 +12,10 @@
         "parametric-cad"
       ],
       "sample_queries": [
-        "What objects and cameras are in the current scene?",
-        "List the available parametric models and their parameters.",
-        "Switch the 3D preview camera to the front view.",
-        "Load the pedestal example scene into the editor.",
+        "What objects, materials, and cameras are in the current scene?",
+        "Audit the current scene for spatial overlaps, schema issues, or camera clipping.",
+        "Switch the 3D preview camera to the top view.",
+        "Create a custom knurled brass pedestal model and place the current hero object on top of it.",
         "Render this scene to an MP4 using Blender."
       ]
     }

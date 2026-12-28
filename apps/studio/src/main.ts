@@ -62,7 +62,7 @@ const DIALOGS: Record<string, DialogCopy> = {
   },
   update_model_yaml: {
     title: "Apply model YAML update?",
-    sentence: "Validates, compiles, and updates the model tab in Redolt Studio.",
+    sentence: "Validates, compiles, and creates or updates the model tab in Redolt Studio.",
     confirm: "Apply model update",
     decline: "Keep current model",
   },
@@ -78,7 +78,7 @@ const MODEL_TIER_RECOMMENDATION =
   "Recommended: Use a strong tool-calling coding model, such as frontier API models (Gemini, Claude, GPT) or 24B+ open-weight coding models (e.g., Qwen3-Coder 30B+, Devstral 24B+), for accurate 3D YAML authoring. Small (<14B) or lite models may struggle with strict schema validation and 3D spatial math.";
 
 const GREETING =
-  "I can inspect or validate Redolt YAML with the client-side Pyodide Stage 1 compiler, list bundled parametric models, frame the 3D camera, and apply confirmed YAML or example scene updates.";
+  "I can inspect and audit Redolt 3D scenes, create or edit parametric .model.yaml parts, adjust materials, lighting, and animation timelines, and frame the 3D camera—validated locally before any confirmed edit.";
 
 function reviewDetails(action: string, args: Record<string, unknown>): Record<string, string> & { refusal?: string } {
   if (action === "update_scene_yaml") {

@@ -2139,10 +2139,10 @@ dialog.assistant-review button.assistant-decline {
   align-self: flex-start;
   max-width: 92%;
   padding: 6px 10px;
-  border: 1px solid #222c3c;
+  border: 1px solid #263142;
   border-radius: 6px;
   background: #101620;
-  color: var(--studio-muted);
+  color: #a9b6c9;
   font-size: 11px;
   line-height: 1.4;
 }
