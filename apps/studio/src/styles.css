@@ -1847,14 +1847,20 @@ input:focus-visible {
   top: 86px;
   right: 16px;
   width: min(560px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 102px));
+  min-height: 280px;
   max-height: calc(100vh - 102px);
   z-index: 58;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px;
   background: var(--studio-elevated);
   border: 1px solid var(--studio-border);
   border-radius: 6px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-  overflow: auto;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .dev-flyout-close {
@@ -1885,6 +1891,20 @@ input:focus-visible {
   border-color: var(--studio-border);
 }
 
+#agent-app .ns-graph {
+  flex: 0 0 auto;
+  max-height: 36%;
+  overflow: auto;
+}
+
+#agent-app .ns-log {
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
 #agent-app .ns-row,
 #agent-app .ns-tbox {
   background: var(--studio-surface);
@@ -1892,10 +1912,21 @@ input:focus-visible {
   color: var(--studio-fg);
 }
 
+#agent-app .ns-row {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
 #agent-app .ns-row pre {
   background: var(--studio-bg);
   border-color: var(--studio-border);
   color: var(--studio-fg);
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  box-sizing: border-box;
 }
 
 /* Chat messages & composer */
