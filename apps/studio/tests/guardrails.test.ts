@@ -1517,4 +1517,9 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
     "studio_director should have website_set_camera_view for 1-step preset switches",
   );
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
+  const authorInstr = String(authorTool?.instructions ?? "");
+  assert.ok(
+    authorInstr.includes("valid: true") && authorInstr.includes("elevation:") && authorInstr.includes("op: revolve"),
+    "scene_author should include pre-apply valid: true guard and stacked revolve skeleton",
+  );
 });
