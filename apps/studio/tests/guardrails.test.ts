@@ -1490,7 +1490,7 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   const maxSlugModel = `models/${"a".repeat(41)}.model.yaml`;
   const consentCombos = [
     "Apply scene YAML update? Validates, compiles, and replaces the current scene YAML in Redolt Studio.",
-    "Apply model YAML update? Validates, compiles, and updates the model tab in Redolt Studio.",
+    "Apply model YAML update? Validates, compiles, and creates or updates the model tab in Redolt Studio.",
     "Load bundled example scene? Replaces editor YAML and compiles the chosen example into the viewport.",
     `Update ${maxSlugModel}? Validates, compiles, and updates this model tab in Redolt Studio.`,
     `Create ${maxSlugModel}? Validates, compiles, and adds this model tab in Redolt Studio.`,
@@ -1501,4 +1501,20 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.ok(mainTs.includes("MODEL_TIER_RECOMMENDATION"), "Expected model tier recommendation in main.ts");
   assert.ok(mainTs.includes("`Update ${modelPath}?`"), "Expected concise update model consent title");
   assert.ok(mainTs.includes("`Create ${modelPath}?`"), "Expected concise create model consent title");
+
+  const manifestSampleQueries = ((rootManifest.networks as Array<Record<string, unknown>>)?.[0]?.sample_queries ??
+    []) as string[];
+  assert.deepEqual(
+    (networkJson.metadata as Record<string, unknown>)?.sample_queries,
+    manifestSampleQueries,
+    "redolt_studio.network.json sample_queries must match agent-manifest.json",
+  );
+  const netTools = (networkJson.tools as Array<Record<string, unknown>>) ?? [];
+  const directorTool = netTools.find((t) => t.name === "studio_director");
+  const authorTool = netTools.find((t) => t.name === "scene_author");
+  assert.ok(
+    Array.isArray(directorTool?.tools) && (directorTool!.tools as string[]).includes("website_set_camera_view"),
+    "studio_director should have website_set_camera_view for 1-step preset switches",
+  );
+  assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
 });
