@@ -75,7 +75,7 @@ const DIALOGS: Record<string, DialogCopy> = {
 };
 
 const MODEL_TIER_RECOMMENDATION =
-  "Recommended: 20B+ tool-calling coding model (e.g., Gemini, Claude, GPT-4o, Qwen-2.5-Coder-32B+) for accurate 3D YAML authoring.";
+  "Recommended: Use a strong tool-calling coding model, such as frontier API models (Gemini, Claude, GPT) or 24B+ open-weight coding models (e.g., Qwen3-Coder 30B+, Devstral 24B+), for accurate 3D YAML authoring. Small (<14B) or lite models may struggle with strict schema validation and 3D spatial math.";
 
 const GREETING =
   "I can inspect or validate Redolt YAML with the client-side Pyodide Stage 1 compiler, list bundled parametric models, frame the 3D camera, and apply confirmed YAML or example scene updates.";
