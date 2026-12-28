@@ -56,23 +56,26 @@ interface RuntimeEngine {
 const DIALOGS: Record<string, DialogCopy> = {
   update_scene_yaml: {
     title: "Apply scene YAML update?",
-    sentence: "This will validate, compile, and replace the current YAML text in Redolt Studio.",
+    sentence: "Validates, compiles, and replaces the current scene YAML in Redolt Studio.",
     confirm: "Apply YAML update",
     decline: "Keep current YAML",
   },
   update_model_yaml: {
     title: "Apply model YAML update?",
-    sentence: "This will validate, compile, and update the model tab in Redolt Studio.",
+    sentence: "Validates, compiles, and updates the model tab in Redolt Studio.",
     confirm: "Apply model update",
     decline: "Keep current model",
   },
   load_example_scene: {
     title: "Load bundled example scene?",
-    sentence: "This will replace your current editor YAML and compile the selected example into the 3D viewport.",
+    sentence: "Replaces editor YAML and compiles the chosen example into the viewport.",
     confirm: "Load example scene",
     decline: "Keep current scene",
   },
 };
+
+const MODEL_TIER_RECOMMENDATION =
+  "Recommended: 20B+ tool-calling coding model (e.g., Gemini, Claude, GPT-4o, Qwen-2.5-Coder-32B+) for accurate 3D YAML authoring.";
 
 const GREETING =
   "I can inspect or validate Redolt YAML with the client-side Pyodide Stage 1 compiler, list bundled parametric models, frame the 3D camera, and apply confirmed YAML or example scene updates.";
@@ -206,11 +209,12 @@ function confirmStudioAction(
     copy = exists
       ? {
           ...baseCopy,
-          title: `Apply model YAML update to ${modelPath}?`,
+          title: `Update ${modelPath}?`,
+          sentence: "Validates, compiles, and updates this model tab in Redolt Studio.",
         }
       : {
-          title: `Create new model file ${modelPath}?`,
-          sentence: "This will validate, compile, and add a new model tab in Redolt Studio.",
+          title: `Create ${modelPath}?`,
+          sentence: "Validates, compiles, and adds this model tab in Redolt Studio.",
           confirm: "Create model file",
           decline: "Do not create",
         };
@@ -284,6 +288,29 @@ async function bootAssistant(
       if (first) {
         first.textContent = GREETING;
       }
+    }
+    const settingsBody = document.querySelector("#agent-app .ns-settings-body");
+    if (settingsBody && !settingsBody.querySelector("[data-studio-tier-note]")) {
+      const note = document.createElement("div");
+      note.className = "studio-model-tier-note";
+      note.dataset.studioTierNote = "settings";
+      const strong = document.createElement("strong");
+      strong.textContent = "Model tier: ";
+      note.append(strong, MODEL_TIER_RECOMMENDATION.replace(/^Recommended:\s*/i, ""));
+      const inUse = settingsBody.querySelector("#ns-in-use");
+      if (inUse?.nextSibling) {
+        settingsBody.insertBefore(note, inUse.nextSibling);
+      } else {
+        settingsBody.prepend(note);
+      }
+    }
+    const msgsEl = document.getElementById("ns-msgs");
+    if (msgsEl && !msgsEl.querySelector("[data-studio-tier-note]")) {
+      const chatNote = document.createElement("div");
+      chatNote.className = "studio-chat-tier-note";
+      chatNote.dataset.studioTierNote = "welcome";
+      chatNote.textContent = MODEL_TIER_RECOMMENDATION;
+      msgsEl.append(chatNote);
     }
   } catch (error) {
     console.error("Assistant startup failed", error);

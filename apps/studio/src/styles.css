@@ -2099,3 +2099,33 @@ dialog.assistant-review button.assistant-decline {
     min-height: 520px;
   }
 }
+
+
+/* Open Agentic Web audit: model tier recommendation notes */
+#agent-app .studio-model-tier-note {
+  padding: 7px 9px;
+  border: 1px solid #263142;
+  border-left: 2px solid var(--studio-accent);
+  border-radius: 4px;
+  background: #10151e;
+  color: #a9b6c9;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#agent-app .studio-model-tier-note strong {
+  color: var(--studio-fg);
+  font-weight: 600;
+}
+
+#agent-app .studio-chat-tier-note {
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 6px 10px;
+  border: 1px solid #222c3c;
+  border-radius: 6px;
+  background: #101620;
+  color: var(--studio-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
