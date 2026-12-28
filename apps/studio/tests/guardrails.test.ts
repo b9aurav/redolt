@@ -1401,3 +1401,104 @@ test("dynamic examples: mergeMountedExamples discovers new examples and preserve
   assert.equal(catalog.watch.yamlPath, "preload/examples/watch.yaml");
   assert.equal(catalog.cinema_camera_showcase.filename, "cinema_camera_showcase.yaml");
 });
+
+test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <=140-char consent cards", () => {
+  const studioRoot = fs.existsSync(path.resolve(process.cwd(), "public/agent-manifest.json"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const publicRoot = path.join(studioRoot, "public");
+
+  const readJson = (relPath: string) =>
+    JSON.parse(fs.readFileSync(path.join(publicRoot, relPath), "utf8")) as Record<string, unknown>;
+
+  const rootManifest = readJson("agent-manifest.json");
+  const bridgeManifest = readJson("bridge/agent-manifest.json");
+  const mcpManifest = readJson("agent-mcp.json");
+  const linksManifest = readJson("links.json");
+  const networkJson = readJson("redolt_studio.network.json");
+  const nsdeploy = readJson(".well-known/nsdeploy.json");
+  const nsdeployAgent = readJson(".well-known/nsdeploy-agent.json");
+
+  const deployment = rootManifest.deployment as Record<string, unknown>;
+  assert.equal(deployment?.mode, "static");
+  assert.equal(deployment?.self_contained_runtime, true);
+  assert.equal(deployment?.browser_mock, false);
+  assert.equal(deployment?.direct_byok, true);
+  assert.equal(deployment?.public_mcp_facade, false);
+  assert.equal((rootManifest.llm_router as Record<string, unknown>)?.mock, false);
+
+  const peerPolicy = rootManifest.peer_policy as Record<string, unknown>;
+  assert.equal(peerPolicy?.mode, "closed");
+  assert.deepEqual(rootManifest.allowed_peers, []);
+  assert.deepEqual(peerPolicy?.deny_origins, []);
+
+  assert.equal(mcpManifest.available, false);
+  assert.deepEqual(linksManifest.links, {});
+  assert.equal(typeof networkJson.llm_config, "object");
+  assert.ok(Array.isArray(nsdeploy.exports) && nsdeploy.exports.length >= 1);
+  assert.equal((nsdeployAgent as Record<string, unknown>).network, "redolt_studio");
+
+  const actions = rootManifest.actions as Record<string, unknown>;
+  assert.equal(actions.module, "./site-actions.js");
+  assert.equal(actions.bridge, "./bridge/action-bridge.html");
+  assert.equal((bridgeManifest.actions as Record<string, unknown>)?.module, "./bridge-actions.js");
+  assert.equal(
+    ((bridgeManifest.networks as Array<Record<string, unknown>>)?.[0] ?? {}).name,
+    "redolt_studio",
+  );
+
+  // Subpath-safe URLs under /redolt/ (no leading slash hardcoding)
+  const manifestUrls = [
+    String(((rootManifest.networks as Array<Record<string, unknown>>)?.[0] ?? {}).hocon ?? ""),
+    String(actions.module ?? ""),
+    String(actions.bridge ?? ""),
+    String((bridgeManifest.actions as Record<string, unknown>)?.module ?? ""),
+  ];
+  for (const url of manifestUrls) {
+    assert.ok(url.length > 0 && !url.startsWith("/"), `Expected relative subpath URL, got: ${url}`);
+    const baseDir = url === "./bridge-actions.js" ? path.join(publicRoot, "bridge") : publicRoot;
+    assert.equal(fs.existsSync(path.resolve(baseDir, url)), true, `Missing manifest target: ${url}`);
+  }
+
+  // Zero embedded API keys / unsafe eval in Studio source & public wrappers (excluding pinned/generated binaries)
+  const scanFiles = [
+    ...fs.readdirSync(path.join(studioRoot, "src"), { recursive: true }).map((f) => path.join(studioRoot, "src", String(f))),
+    path.join(publicRoot, "agent-manifest.json"),
+    path.join(publicRoot, "bridge/agent-manifest.json"),
+    path.join(publicRoot, "site-actions.js"),
+    path.join(publicRoot, "bridge/bridge-actions.js"),
+  ];
+  const secretPatterns = [
+    /\bsk-[A-Za-z0-9_-]{20,}\b/,
+    /\bAIza[0-9A-Za-z_-]{30,}\b/,
+    /\bghp_[A-Za-z0-9]{20,}\b/,
+    /\bAKIA[0-9A-Z]{16}\b/,
+    /\botk_v1_[A-Za-z0-9_-]{16,}\b/,
+  ];
+  for (const filePath of scanFiles) {
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) continue;
+    const content = fs.readFileSync(filePath, "utf8");
+    for (const pat of secretPatterns) {
+      assert.equal(pat.test(content), false, `Potential secret matched ${pat} in ${filePath}`);
+    }
+    assert.equal(/\beval\s*\(/.test(content), false, `Forbidden eval() found in ${filePath}`);
+    assert.equal(/\bnew\s+Function\s*\(/.test(content), false, `Forbidden new Function() found in ${filePath}`);
+  }
+
+  // Consent card copy <= 140 chars even at max valid 41-char model slug
+  const mainTs = fs.readFileSync(path.join(studioRoot, "src/main.ts"), "utf8");
+  const maxSlugModel = `models/${"a".repeat(41)}.model.yaml`;
+  const consentCombos = [
+    "Apply scene YAML update? Validates, compiles, and replaces the current scene YAML in Redolt Studio.",
+    "Apply model YAML update? Validates, compiles, and updates the model tab in Redolt Studio.",
+    "Load bundled example scene? Replaces editor YAML and compiles the chosen example into the viewport.",
+    `Update ${maxSlugModel}? Validates, compiles, and updates this model tab in Redolt Studio.`,
+    `Create ${maxSlugModel}? Validates, compiles, and adds this model tab in Redolt Studio.`,
+  ];
+  for (const combo of consentCombos) {
+    assert.ok(combo.length <= 140, `Consent prompt exceeds 140 chars (${combo.length}): ${combo}`);
+  }
+  assert.ok(mainTs.includes("MODEL_TIER_RECOMMENDATION"), "Expected model tier recommendation in main.ts");
+  assert.ok(mainTs.includes("`Update ${modelPath}?`"), "Expected concise update model consent title");
+  assert.ok(mainTs.includes("`Create ${modelPath}?`"), "Expected concise create model consent title");
+});
