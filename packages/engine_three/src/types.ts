@@ -2,6 +2,7 @@ export type RotationOrder = "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX";
 export type EasingName = "linear" | "ease_in" | "ease_out" | "ease_in_out" | "step";
 export type PrimitiveShape = "box" | "sphere" | "cylinder" | "cone";
 export type DecalFacing = "+z" | "-z" | "+x" | "-x" | "+y" | "-y";
+export type AssetPivot = "bottom_center" | "center" | "origin";
 
 export interface TransformIR {
   location: [number, number, number];
@@ -16,6 +17,12 @@ export interface MaterialIR {
   metallic: number;
   transmission?: number | null;
   ior?: number | null;
+  anisotropy?: number | null;
+  anisotropy_rotation?: number | null;
+  clearcoat?: number | null;
+  clearcoat_roughness?: number | null;
+  sheen?: number | null;
+  subsurface?: number | null;
   emission?: { color: [number, number, number, number]; strength: number } | null;
 }
 
@@ -39,8 +46,168 @@ export interface MeshRecipeGeometryIR {
 
 export interface AssetGeometryIR {
   kind: "asset";
-  asset_id: string;
+  asset_id?: string | null;
+  src?: string | null;
+  fit_height?: number | null;
+  pivot?: AssetPivot | null;
   material_overrides?: Record<string, MaterialIR> | null;
+}
+
+export interface ExtrudeGeometryIR {
+  kind: "extrude";
+  contours: Array<Array<[number, number]>>;
+  height: number;
+  divisions?: number;
+  twist_deg?: number;
+  scale_top?: [number, number];
+  center?: boolean;
+  smooth_angle?: number;
+  bounds?: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
+export interface LatheGeometryIR {
+  kind: "lathe";
+  contours: Array<Array<[number, number]>>;
+  segments?: number;
+  revolve_deg?: number;
+  smooth_angle?: number;
+  bounds?: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
+export interface MeshGeometryIR {
+  kind: "mesh";
+  vertices: Array<[number, number, number]>;
+  faces: Array<[number, number, number]>;
+  smooth_angle?: number;
+  bounds?: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
+export interface SdfPrimitiveNodeIR {
+  op: "sphere" | "box" | "cylinder" | "capsule";
+  radius?: number | null;
+  size?: [number, number, number] | null;
+  height?: number | null;
+  a?: [number, number, number] | null;
+  b?: [number, number, number] | null;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface SdfBoolNodeIR {
+  op: "smooth_union" | "smooth_subtract" | "smooth_intersect";
+  k?: number;
+  children: SdfNodeIR[];
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export type SdfNodeIR = SdfPrimitiveNodeIR | SdfBoolNodeIR;
+
+export interface SdfGeometryIR {
+  kind: "sdf";
+  root: SdfNodeIR;
+  bounds: [[number, number, number], [number, number, number]];
+  edge_length: number;
+  smooth_angle?: number;
+}
+
+export interface CsgBoolNodeIR {
+  op: "union" | "subtract" | "intersect";
+  children: CsgNodeIR[];
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgBoxNodeIR {
+  op: "box";
+  size: [number, number, number];
+  center?: boolean;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgCylinderNodeIR {
+  op: "cylinder" | "cone";
+  radius: number;
+  top_radius?: number | null;
+  height: number;
+  segments?: number;
+  center?: boolean;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgSphereNodeIR {
+  op: "sphere";
+  radius: number;
+  segments?: number;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgExtrudeNodeIR {
+  op: "extrude";
+  contours: Array<Array<[number, number]>>;
+  height: number;
+  divisions?: number;
+  twist_deg?: number;
+  scale_top?: [number, number];
+  center?: boolean;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgLatheNodeIR {
+  op: "lathe";
+  contours: Array<Array<[number, number]>>;
+  segments?: number;
+  revolve_deg?: number;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgMeshNodeIR {
+  op: "mesh";
+  vertices: Array<[number, number, number]>;
+  faces: Array<[number, number, number]>;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export interface CsgSdfNodeIR {
+  op: "sdf";
+  root: SdfNodeIR;
+  bounds: [[number, number, number], [number, number, number]];
+  edge_length: number;
+  scale?: [number, number, number];
+  rotate_deg?: [number, number, number];
+  translate?: [number, number, number];
+}
+
+export type CsgNodeIR =
+  | CsgBoolNodeIR
+  | CsgBoxNodeIR
+  | CsgCylinderNodeIR
+  | CsgSphereNodeIR
+  | CsgExtrudeNodeIR
+  | CsgLatheNodeIR
+  | CsgMeshNodeIR
+  | CsgSdfNodeIR;
+
+export interface CsgGeometryIR {
+  kind: "csg";
+  tree: CsgNodeIR;
+  smooth_angle?: number;
+  bounds?: { min: [number, number, number]; max: [number, number, number] } | null;
 }
 
 export interface DecalGeometryIR {
@@ -64,6 +231,11 @@ export type GeometryIR =
   | GroupGeometryIR
   | PrimitiveGeometryIR
   | MeshRecipeGeometryIR
+  | ExtrudeGeometryIR
+  | LatheGeometryIR
+  | MeshGeometryIR
+  | CsgGeometryIR
+  | SdfGeometryIR
   | AssetGeometryIR
   | DecalGeometryIR
   | CameraGeometryIR;

@@ -7,7 +7,20 @@ import {
   reverseRotationOrder,
 } from "./math.js";
 import { createPrimitiveGeometry } from "./primitives.js";
-import type { BendDeformIR, DecalFacing, MaterialIR, ObjectNodeIR, SceneIR } from "./types.js";
+import type {
+  AssetPivot,
+  BendDeformIR,
+  DecalFacing,
+  MaterialIR,
+  ObjectNodeIR,
+  SceneIR,
+} from "./types.js";
+
+export interface CompiledMeshBuffers {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+}
 
 interface NodeBaseState {
   location: [number, number, number];
@@ -83,6 +96,11 @@ function createMaterial(spec: MaterialIR): THREE.Material {
 
   const hasTransmission =
     spec.transmission !== undefined && spec.transmission !== null && spec.transmission > 0;
+  const hasPbr2 =
+    hasTransmission ||
+    (spec.clearcoat !== undefined && spec.clearcoat !== null && spec.clearcoat > 0) ||
+    (spec.sheen !== undefined && spec.sheen !== null && spec.sheen > 0) ||
+    (spec.anisotropy !== undefined && spec.anisotropy !== null && spec.anisotropy > 0);
   const params: THREE.MeshPhysicalMaterialParameters = {
     color: baseColor,
     roughness: spec.roughness,
@@ -99,15 +117,201 @@ function createMaterial(spec: MaterialIR): THREE.Material {
     params.emissiveIntensity = spec.emission.strength;
   }
 
-  if (hasTransmission) {
-    params.transmission = spec.transmission ?? 0;
-    if (spec.ior !== undefined && spec.ior !== null) {
-      params.ior = spec.ior;
+  if (hasPbr2) {
+    if (hasTransmission) {
+      const txVal = spec.transmission ?? 0;
+      // Suppress Three.js's `(1 - transmission) * color` diffuse haze under bright lights
+      // while keeping dielectric refraction and crisp rim speculars intact.
+      params.transmission =
+        txVal >= 0.5 ? Math.min(0.99, txVal + (1.0 - txVal) * 0.85) : txVal;
+      params.transparent = false;
+      params.depthWrite = true;
+      params.side = THREE.FrontSide;
+      params.thickness = 0.004;
+      params.attenuationDistance = Infinity;
+      params.envMapIntensity = 0.4;
+      params.specularIntensity = 0.55;
+      // Guard against small metallic values clouding Three.js transmission vs Blender dielectric clarity
+      if (txVal >= 0.5) {
+        params.metalness = 0.0;
+      } else if (spec.metallic > 0) {
+        params.metalness = spec.metallic * 0.2;
+      }
+      if (spec.ior !== undefined && spec.ior !== null) {
+        params.ior = spec.ior;
+      }
+    }
+    if (spec.clearcoat !== undefined && spec.clearcoat !== null) {
+      params.clearcoat = spec.clearcoat;
+    }
+    if (spec.clearcoat_roughness !== undefined && spec.clearcoat_roughness !== null) {
+      params.clearcoatRoughness = spec.clearcoat_roughness;
+    }
+    if (spec.sheen !== undefined && spec.sheen !== null) {
+      params.sheen = spec.sheen;
+    }
+    if (spec.anisotropy !== undefined && spec.anisotropy !== null) {
+      params.anisotropy = spec.anisotropy;
+    }
+    if (spec.anisotropy_rotation !== undefined && spec.anisotropy_rotation !== null) {
+      params.anisotropyRotation = spec.anisotropy_rotation * Math.PI * 2;
     }
     return new THREE.MeshPhysicalMaterial(params);
   }
 
   return new THREE.MeshStandardMaterial(params);
+}
+
+function buildIndexedMeshGeometry(
+  vertices: Array<[number, number, number]>,
+  faces: Array<[number, number, number]>,
+  smoothAngleDeg: number,
+): THREE.BufferGeometry {
+  const cosThresh = Math.cos((smoothAngleDeg * Math.PI) / 180) - 1e-9;
+  const faceNormals: Array<[number, number, number]> = [];
+  const vertToFaces: number[][] = Array.from({ length: vertices.length }, () => []);
+
+  for (let fi = 0; fi < faces.length; fi++) {
+    const [i0, i1, i2] = faces[fi];
+    const v0 = vertices[i0];
+    const v1 = vertices[i1];
+    const v2 = vertices[i2];
+    const ax = v1[0] - v0[0];
+    const ay = v1[1] - v0[1];
+    const az = v1[2] - v0[2];
+    const bx = v2[0] - v0[0];
+    const by = v2[1] - v0[1];
+    const bz = v2[2] - v0[2];
+    let nx = ay * bz - az * by;
+    let ny = az * bx - ax * bz;
+    let nz = ax * by - ay * bx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-12) {
+      nx /= len;
+      ny /= len;
+      nz /= len;
+    } else {
+      nx = 0;
+      ny = 0;
+      nz = 1;
+    }
+    faceNormals.push([nx, ny, nz]);
+    vertToFaces[i0].push(fi);
+    vertToFaces[i1].push(fi);
+    vertToFaces[i2].push(fi);
+  }
+
+  const splitMap = new Map<string, number>();
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+
+  for (let fi = 0; fi < faces.length; fi++) {
+    const fn = faceNormals[fi];
+    const tri = faces[fi];
+    for (let c = 0; c < 3; c++) {
+      const vi = tri[c];
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      for (const adjFi of vertToFaces[vi]) {
+        const afn = faceNormals[adjFi];
+        const dot = fn[0] * afn[0] + fn[1] * afn[1] + fn[2] * afn[2];
+        if (dot >= cosThresh) {
+          sx += afn[0];
+          sy += afn[1];
+          sz += afn[2];
+        }
+      }
+      const mag = Math.hypot(sx, sy, sz);
+      const nx = mag > 1e-12 ? sx / mag : fn[0];
+      const ny = mag > 1e-12 ? sy / mag : fn[1];
+      const nz = mag > 1e-12 ? sz / mag : fn[2];
+      const qx = Math.round(nx * 1e5);
+      const qy = Math.round(ny * 1e5);
+      const qz = Math.round(nz * 1e5);
+      const key = `${vi}:${qx}:${qy}:${qz}`;
+      let idx = splitMap.get(key);
+      if (idx === undefined) {
+        idx = positions.length / 3;
+        splitMap.set(key, idx);
+        const v = vertices[vi];
+        positions.push(v[0], v[1], v[2]);
+        normals.push(nx, ny, nz);
+      }
+      indices.push(idx);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geom.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+function buildBufferGeometryFromTypedArrays(bufs: CompiledMeshBuffers): THREE.BufferGeometry {
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bufs.positions), 3));
+  geom.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(bufs.normals), 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(bufs.indices), 1));
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+function normalizeLoadedAssetGroup(
+  comp: THREE.Group,
+  fitHeight: number | null | undefined,
+  pivot: AssetPivot | null | undefined,
+): void {
+  if (!fitHeight && !pivot) {
+    return;
+  }
+  const measureBox = new THREE.Box3();
+  const computeLocalZUpBox = () => {
+    comp.updateMatrixWorld(true);
+    measureBox.makeEmpty();
+    const pt = new THREE.Vector3();
+    comp.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.geometry) {
+        const pos = child.geometry.getAttribute("position");
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++) {
+          pt.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+          measureBox.expandByPoint(pt);
+        }
+      }
+    });
+  };
+
+  computeLocalZUpBox();
+  if (measureBox.isEmpty()) {
+    return;
+  }
+
+  if (typeof fitHeight === "number" && fitHeight > 0) {
+    const heightZ = measureBox.max.z - measureBox.min.z;
+    if (heightZ > 1e-9) {
+      const s = fitHeight / heightZ;
+      comp.scale.multiplyScalar(s);
+      computeLocalZUpBox();
+    }
+  }
+
+  const resolvedPivot: AssetPivot = pivot ?? "bottom_center";
+  if (resolvedPivot === "origin") {
+    return;
+  }
+  const cx = 0.5 * (measureBox.min.x + measureBox.max.x);
+  const cy = 0.5 * (measureBox.min.y + measureBox.max.y);
+  const cz =
+    resolvedPivot === "center"
+      ? 0.5 * (measureBox.min.z + measureBox.max.z)
+      : measureBox.min.z;
+  comp.position.set(-cx, -cy, -cz);
 }
 
 export function resolveActiveCameraId(ir: SceneIR, frame: number): string | null {
@@ -229,11 +433,139 @@ function applyBendDeform(state: BendDeformState, angle: number): void {
   state.lastAngle = angle;
 }
 
+/**
+ * Creates a procedural 256x256 radial alpha gradient texture so the studio floor
+ * blends seamlessly into the background at grazing angles without fog.
+ */
+export function createFloorAlphaFadeTexture(solidFraction = 0.08): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return null;
+  }
+  const s0 = Math.max(0.08, Math.min(0.45, solidFraction));
+  const rem = 1.0 - s0;
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, "#ffffff");
+  grad.addColorStop(s0, "#e6e6e6");
+  grad.addColorStop(s0 + rem * 0.22, "#686868");
+  grad.addColorStop(s0 + rem * 0.52, "#181818");
+  grad.addColorStop(s0 + rem * 0.82, "#030303");
+  grad.addColorStop(1.0, "#000000");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  tex.userData.procedural = true;
+  return tex;
+}
+
+function computeNonFloorSubjectBox(
+  worldRoot: THREE.Group,
+  camerasById: Map<string, THREE.PerspectiveCamera>,
+): THREE.Box3 {
+  worldRoot.updateMatrixWorld(true);
+  const camSet = new Set<THREE.Object3D>(camerasById.values());
+  const box = new THREE.Box3();
+  const excluded = new Set<string>(["engine_floor", "floor", "ground", "backdrop"]);
+  worldRoot.traverse((node) => {
+    if (camSet.has(node)) return;
+    if (!(node instanceof THREE.Mesh)) return;
+    if (node.name === "engine_floor" || excluded.has(node.name.toLowerCase())) return;
+    box.expandByObject(node, true);
+  });
+  return box;
+}
+
+function fitShadowCamerasToSubjectBox(worldRoot: THREE.Group, subjectBox: THREE.Box3): number {
+  if (subjectBox.isEmpty()) {
+    return 0.5;
+  }
+  const sphere = new THREE.Sphere();
+  subjectBox.getBoundingSphere(sphere);
+  const sceneRadius = Math.max(0.02, sphere.radius);
+  const normalBias = Math.min(0.01, Math.max(sceneRadius * 0.015, 0.0005));
+
+  const corners = [
+    new THREE.Vector3(subjectBox.min.x, subjectBox.min.y, subjectBox.min.z),
+    new THREE.Vector3(subjectBox.min.x, subjectBox.min.y, subjectBox.max.z),
+    new THREE.Vector3(subjectBox.min.x, subjectBox.max.y, subjectBox.min.z),
+    new THREE.Vector3(subjectBox.min.x, subjectBox.max.y, subjectBox.max.z),
+    new THREE.Vector3(subjectBox.max.x, subjectBox.min.y, subjectBox.min.z),
+    new THREE.Vector3(subjectBox.max.x, subjectBox.min.y, subjectBox.max.z),
+    new THREE.Vector3(subjectBox.max.x, subjectBox.max.y, subjectBox.min.z),
+    new THREE.Vector3(subjectBox.max.x, subjectBox.max.y, subjectBox.max.z),
+  ];
+  const targetWorld = new THREE.Vector3();
+  const lightWorld = new THREE.Vector3();
+  const pt = new THREE.Vector3();
+
+  worldRoot.updateMatrixWorld(true);
+  worldRoot.traverse((node) => {
+    if (node instanceof THREE.DirectionalLight && node.castShadow) {
+      node.shadow.camera.position.setFromMatrixPosition(node.matrixWorld);
+      targetWorld.setFromMatrixPosition(node.target.matrixWorld);
+      node.shadow.camera.lookAt(targetWorld);
+      node.shadow.camera.updateMatrixWorld(true);
+
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (const c of corners) {
+        pt.copy(c).applyMatrix4(node.shadow.camera.matrixWorldInverse);
+        if (pt.x < minX) minX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.z < minZ) minZ = pt.z;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y > maxY) maxY = pt.y;
+        if (pt.z > maxZ) maxZ = pt.z;
+      }
+
+      const cx = 0.5 * (minX + maxX);
+      const cy = 0.5 * (minY + maxY);
+      const halfExtent = Math.max(
+        0.04,
+        0.5 * Math.max(maxX - minX, maxY - minY) * 1.4,
+        sceneRadius * 1.4,
+      );
+      node.shadow.camera.left = cx - halfExtent;
+      node.shadow.camera.right = cx + halfExtent;
+      node.shadow.camera.bottom = cy - halfExtent;
+      node.shadow.camera.top = cy + halfExtent;
+      node.shadow.camera.near = Math.max(0.005, -maxZ - sceneRadius * 2.0);
+      node.shadow.camera.far = Math.max(node.shadow.camera.near + 0.5, -minZ + sceneRadius * 2.5);
+      node.shadow.camera.updateProjectionMatrix();
+      node.shadow.bias = -0.00025;
+      node.shadow.normalBias = normalBias;
+      node.shadow.radius = 2;
+    } else if ((node instanceof THREE.SpotLight || node instanceof THREE.PointLight) && node.castShadow) {
+      lightWorld.setFromMatrixPosition(node.matrixWorld);
+      const dist = lightWorld.distanceTo(sphere.center);
+      node.shadow.camera.near = Math.max(0.005, dist - sceneRadius * 2.5);
+      node.shadow.camera.far = Math.max(node.shadow.camera.near + 0.5, dist + sceneRadius * 3.0);
+      node.shadow.camera.updateProjectionMatrix();
+      node.shadow.bias = -0.00025;
+      node.shadow.normalBias = normalBias;
+    }
+  });
+  return sceneRadius;
+}
+
 export function buildSceneFromIR(
   ir: SceneIR,
   meshesByHash: Map<string, ArrayBuffer>,
   gltfByAssetId?: Map<string, THREE.Object3D>,
   textureByAssetId?: Map<string, THREE.Texture>,
+  precompiledByNodeId?: Map<string, CompiledMeshBuffers>,
 ): BuiltScene {
   const scene = new THREE.Scene();
   const worldRoot = new THREE.Group();
@@ -293,9 +625,45 @@ export function buildSceneFromIR(
         baseState.color = [node.material.color[0], node.material.color[1], node.material.color[2]];
       }
       obj = mesh;
+    } else if (g.kind === "mesh") {
+      const precompiled = precompiledByNodeId?.get(node.id);
+      let geom = precompiled
+        ? buildBufferGeometryFromTypedArrays(precompiled)
+        : buildIndexedMeshGeometry(g.vertices, g.faces, g.smooth_angle ?? 35);
+      if (node.deform?.bend) {
+        geom = geom.clone();
+      }
+      const mat = node.material ? createMaterial(node.material) : new THREE.MeshStandardMaterial();
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      if (node.material) {
+        baseState.color = [node.material.color[0], node.material.color[1], node.material.color[2]];
+      }
+      obj = mesh;
+    } else if (g.kind === "extrude" || g.kind === "lathe" || g.kind === "csg" || g.kind === "sdf") {
+      const precompiled = precompiledByNodeId?.get(node.id);
+      if (!precompiled) {
+        throw new Error(
+          `Missing precompiled geometry buffers for '${node.id}' (kind='${g.kind}')`,
+        );
+      }
+      let geom = buildBufferGeometryFromTypedArrays(precompiled);
+      if (node.deform?.bend) {
+        geom = geom.clone();
+      }
+      const mat = node.material ? createMaterial(node.material) : new THREE.MeshStandardMaterial();
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      if (node.material) {
+        baseState.color = [node.material.color[0], node.material.color[1], node.material.color[2]];
+      }
+      obj = mesh;
     } else if (g.kind === "asset") {
       const assetGroup = new THREE.Group();
-      const loaded = gltfByAssetId?.get(g.asset_id);
+      const assetKey = g.asset_id ?? g.src ?? "";
+      const loaded = assetKey ? gltfByAssetId?.get(assetKey) : undefined;
       if (loaded) {
         const comp = new THREE.Group();
         comp.name = `${node.id}.gltf_up`;
@@ -333,6 +701,7 @@ export function buildSceneFromIR(
           baseState.morphBases = morphBases;
         }
         comp.add(clone);
+        normalizeLoadedAssetGroup(comp, g.fit_height, g.pivot);
         assetGroup.add(comp);
       }
       obj = assetGroup;
@@ -479,20 +848,6 @@ export function buildSceneFromIR(
   const bg = ir.environment.sky?.color ?? ir.environment.background;
   scene.background = new THREE.Color().setRGB(bg[0], bg[1], bg[2], THREE.LinearSRGBColorSpace);
 
-  if (ir.environment.floor) {
-    const fl = ir.environment.floor;
-    const floorGeom = new THREE.PlaneGeometry(fl.size, fl.size);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color().setRGB(fl.color[0], fl.color[1], fl.color[2], THREE.LinearSRGBColorSpace),
-      roughness: 0.5,
-      metalness: 0.0,
-    });
-    const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-    floorMesh.name = "engine_floor";
-    floorMesh.receiveShadow = true;
-    worldRoot.add(floorMesh);
-  }
-
   const ambient = new THREE.HemisphereLight(0xffffff, 0x333840, 0.35);
   scene.add(ambient);
 
@@ -513,10 +868,40 @@ export function buildSceneFromIR(
       if (idx === 0) {
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.set(2048, 2048);
-        dirLight.shadow.bias = -0.0005;
+        dirLight.shadow.bias = -0.00025;
         dirLight.shadow.normalBias = 0.002;
       }
       worldRoot.add(dirLight);
+    } else if (lt.type === "POINT") {
+      // Align Blender point light radiant Watts to Three.js candela (W / 4π)
+      const candela = lt.energy / (4 * Math.PI);
+      const ptLight = new THREE.PointLight(color, candela, 0, 2);
+      ptLight.name = `engine_light_${idx}`;
+      if (lt.location) {
+        ptLight.position.set(lt.location[0], lt.location[1], lt.location[2]);
+      }
+      if (idx === 0) {
+        ptLight.castShadow = true;
+        ptLight.shadow.mapSize.set(1024, 1024);
+        ptLight.shadow.bias = -0.00025;
+      }
+      worldRoot.add(ptLight);
+    } else if (lt.type === "SPOT") {
+      const candela = lt.energy / (4 * Math.PI);
+      const spLight = new THREE.SpotLight(color, candela, 0, Math.PI / 4, 0.25, 2);
+      spLight.name = `engine_light_${idx}`;
+      if (lt.location) {
+        spLight.position.set(lt.location[0], lt.location[1], lt.location[2]);
+      }
+      spLight.rotation.set(lt.rotation_euler[0], lt.rotation_euler[1], lt.rotation_euler[2], "ZYX");
+      spLight.target.position.set(0, 0, -1);
+      spLight.add(spLight.target);
+      if (idx === 0) {
+        spLight.castShadow = true;
+        spLight.shadow.mapSize.set(1024, 1024);
+        spLight.shadow.bias = -0.00025;
+      }
+      worldRoot.add(spLight);
     }
   });
 
@@ -534,6 +919,32 @@ export function buildSceneFromIR(
     activeCamera,
   };
   evaluateSceneAtFrame(built, ir, ir.video.frame_start);
+
+  const subjectBox = computeNonFloorSubjectBox(worldRoot, camerasById);
+  const sceneRadius = fitShadowCamerasToSubjectBox(worldRoot, subjectBox);
+
+  if (ir.environment.floor) {
+    const fl = ir.environment.floor;
+    const floorGeom = new THREE.PlaneGeometry(fl.size, fl.size);
+    const solidFraction = Math.min(0.45, Math.max(0.08, (sceneRadius * 2.2) / Math.max(1.0, fl.size * 0.5)));
+    const alphaMap = createFloorAlphaFadeTexture(solidFraction);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setRGB(fl.color[0], fl.color[1], fl.color[2], THREE.LinearSRGBColorSpace),
+      roughness: 0.82,
+      metalness: 0.0,
+      envMapIntensity: 0.25,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+      ...(alphaMap ? { alphaMap, transparent: true, depthWrite: false } : {}),
+    });
+    const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+    floorMesh.name = "engine_floor";
+    floorMesh.position.z = -0.0002;
+    floorMesh.receiveShadow = true;
+    worldRoot.add(floorMesh);
+  }
+
   return built;
 }
 

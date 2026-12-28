@@ -214,7 +214,11 @@ class ProgressDisplay:
             w = evt.get("width", "?")
             h = evt.get("height", "?")
             total = evt.get("total", "?")
-            self.status(f"rendering {total} frame(s) @ {w}x{h}...")
+            summary = evt.get("summary")
+            if summary:
+                self.status(f"rendering {total} frame(s) @ {w}x{h} ({summary})...")
+            else:
+                self.status(f"rendering {total} frame(s) @ {w}x{h}...")
         elif phase == "render":
             cur = int(evt.get("current", 0))
             tot = max(1, int(evt.get("total", 1)))

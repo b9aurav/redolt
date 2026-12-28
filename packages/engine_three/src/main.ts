@@ -146,12 +146,14 @@ async function loadBundle(): Promise<void> {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
+  renderer.transmissionResolutionScale = 1.0;
   applyToneMapping(renderer, ir);
   canvasWrap.appendChild(renderer.domElement);
 
   const orbitCam = built.activeCamera.clone();
   const controls = new OrbitControls(orbitCam, renderer.domElement);
   controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
   controls.enabled = false;
   if (ir.camera) {
     const t = new THREE.Vector3(...ir.camera.look_at);

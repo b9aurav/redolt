@@ -9,6 +9,7 @@ from typing import Any
 from ..compat import apply_color_management, setup_compositor_glare
 from ..greybox import apply_greybox_materials, build_greybox_environment, build_greybox_lights
 from .assets import compute_sha256, resolve_sandboxed_asset_path
+from .blender_geometry import configure_camera_parity
 from .errors import EngineBlenderError
 from .materials import create_material, ensure_node_tree
 from .mesh_recipe import build_mesh_recipe, ensure_engine_geometry_on_path
@@ -100,6 +101,9 @@ def configure_scene_basics(scene: Any, ir: dict[str, Any]) -> None:
     video = ir["video"]
     scene.render.fps = int(video["fps"])
     scene.render.fps_base = 1.0
+    scene.render.resolution_x = int(video["width"])
+    scene.render.resolution_y = int(video["height"])
+    scene.render.resolution_percentage = 100
 
     out = ir["output"]
     scene.frame_start = ir_frame_to_blender(int(out["frame_start"]))
@@ -338,6 +342,14 @@ def configure_camera_nodes(
         nid = node["id"]
         cam_obj = objects_by_id[nid]
         camera_objs[nid] = cam_obj
+        if cam_obj.data is not None and scene is not None:
+            configure_camera_parity(
+                cam_obj.data,
+                float(geom["lens_mm"]),
+                float(geom["sensor_width_mm"]),
+                int(scene.render.resolution_x),
+                int(scene.render.resolution_y),
+            )
 
         track_to_id = node.get("track_to")
         if track_to_id is not None:
@@ -418,8 +430,13 @@ def build_camera(scene: Any, cam_spec: dict[str, Any]) -> Any:
     import mathutils
 
     cam_data = bpy.data.cameras.new("engine_camera")
-    cam_data.lens = float(cam_spec["lens_mm"])
-    cam_data.sensor_width = float(cam_spec["sensor_width_mm"])
+    configure_camera_parity(
+        cam_data,
+        float(cam_spec["lens_mm"]),
+        float(cam_spec["sensor_width_mm"]),
+        int(scene.render.resolution_x),
+        int(scene.render.resolution_y),
+    )
     if cam_spec.get("clip_start_m") is not None:
         cam_data.clip_start = float(cam_spec["clip_start_m"])
     if cam_spec.get("clip_end_m") is not None:
@@ -567,7 +584,15 @@ def build_environment(
         finally:
             bm.free()
         floor_obj = bpy.data.objects.new("engine_floor", floor_mesh)
-        floor_mat = create_material("engine_floor_mat", {"color": floor_spec["color"], "roughness": 0.5, "metallic": 0.0})
+        floor_mat = create_material(
+            "engine_floor_mat",
+            {
+                "color": floor_spec["color"],
+                "roughness": floor_spec.get("roughness", 0.82),
+                "metallic": floor_spec.get("metallic", 0.0),
+                "specular_ior_level": floor_spec.get("specular_ior_level", 0.25),
+            },
+        )
         floor_obj.data.materials.append(floor_mat)
         scene.collection.objects.link(floor_obj)
 

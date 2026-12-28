@@ -36,14 +36,34 @@ def create_material(name: str, mat_spec: dict[str, Any]):
 
         transmission = mat_spec.get("transmission")
         if transmission is not None:
+            trans_val = float(transmission)
             if "Transmission Weight" in bsdf.inputs:
-                bsdf.inputs["Transmission Weight"].default_value = float(transmission)
+                bsdf.inputs["Transmission Weight"].default_value = trans_val
             elif "Transmission" in bsdf.inputs:
-                bsdf.inputs["Transmission"].default_value = float(transmission)
+                bsdf.inputs["Transmission"].default_value = trans_val
+            if trans_val > 0.0:
+                if hasattr(mat, "use_raytrace_refraction"):
+                    mat.use_raytrace_refraction = True
+                if hasattr(mat, "surface_render_method"):
+                    try:
+                        mat.surface_render_method = "BLENDED"
+                    except (TypeError, ValueError):
+                        pass
+                if hasattr(mat, "use_backface_culling"):
+                    mat.use_backface_culling = True
+                if hasattr(mat, "thickness_mode"):
+                    try:
+                        mat.thickness_mode = "SLAB"
+                    except (TypeError, ValueError):
+                        pass
 
         ior = mat_spec.get("ior")
         if ior is not None and "IOR" in bsdf.inputs:
             bsdf.inputs["IOR"].default_value = float(ior)
+
+        specular_ior_level = mat_spec.get("specular_ior_level")
+        if specular_ior_level is not None and "Specular IOR Level" in bsdf.inputs:
+            bsdf.inputs["Specular IOR Level"].default_value = float(specular_ior_level)
 
         emission = mat_spec.get("emission")
         if isinstance(emission, dict):
@@ -95,7 +115,7 @@ def create_material(name: str, mat_spec: dict[str, Any]):
             nt.links.new(map_range.outputs["Result"], bsdf.inputs["Roughness"])
 
         bump_spec = mat_spec.get("bump")
-        if isinstance(bump_spec, dict) and "Normal" in bsdf.inputs:
+        if bump_spec is not None and isinstance(bump_spec, dict) and "Normal" in bsdf.inputs:
             b_strength = float(bump_spec.get("strength", 0.1))
             b_scale = float(bump_spec.get("scale", 10.0))
             b_seed = int(bump_spec.get("seed", 0))
@@ -119,4 +139,63 @@ def create_material(name: str, mat_spec: dict[str, Any]):
             nt.links.new(b_noise.outputs["Fac"], bump_node.inputs["Height"])
             nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
 
+        if transmission is not None and float(transmission) > 0.0:
+            _attach_eevee_glass_output(nt, bsdf, mat_spec, float(transmission))
+
     return mat
+
+
+def _attach_eevee_glass_output(nt: Any, cycles_bsdf: Any, mat_spec: dict[str, Any], trans_val: float) -> None:
+    """Routes EEVEE to a crisp BLENDED alpha-coated BSDF while Cycles keeps true Transmission Weight."""
+    out_cycles = None
+    for node in nt.nodes:
+        if getattr(node, "type", None) == "OUTPUT_MATERIAL":
+            out_cycles = node
+            break
+    if out_cycles is None or not hasattr(out_cycles, "target"):
+        return
+    try:
+        out_cycles.target = "CYCLES"
+    except (AttributeError, TypeError, ValueError):
+        return
+
+    eevee_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    eevee_bsdf.name = "Principled BSDF EEVEE"
+    for sock_name in (
+        "Base Color",
+        "Metallic",
+        "Roughness",
+        "IOR",
+        "Specular IOR Level",
+        "Emission Color",
+        "Emission Strength",
+        "Coat Weight",
+        "Coat Roughness",
+        "Normal",
+    ):
+        if sock_name in cycles_bsdf.inputs and sock_name in eevee_bsdf.inputs:
+            src_sock = cycles_bsdf.inputs[sock_name]
+            dst_sock = eevee_bsdf.inputs[sock_name]
+            if getattr(src_sock, "is_linked", False) and src_sock.links:
+                nt.links.new(src_sock.links[0].from_socket, dst_sock)
+            elif hasattr(dst_sock, "default_value"):
+                dst_sock.default_value = src_sock.default_value
+
+    if "Transmission Weight" in eevee_bsdf.inputs:
+        eevee_bsdf.inputs["Transmission Weight"].default_value = 0.0
+    elif "Transmission" in eevee_bsdf.inputs:
+        eevee_bsdf.inputs["Transmission"].default_value = 0.0
+
+    # Preserve glossy optical highlights while blending cleanly without EEVEE transmission stipple
+    if "Coat Weight" in eevee_bsdf.inputs:
+        cur_coat = float(mat_spec.get("clearcoat") or 0.0)
+        eevee_bsdf.inputs["Coat Weight"].default_value = max(0.45, cur_coat)
+    if "Coat Roughness" in eevee_bsdf.inputs:
+        eevee_bsdf.inputs["Coat Roughness"].default_value = min(0.04, float(mat_spec.get("roughness", 0.06)))
+    if "Alpha" in eevee_bsdf.inputs:
+        eevee_bsdf.inputs["Alpha"].default_value = max(0.22, min(0.85, 1.0 - trans_val * 0.72))
+
+    out_eevee = nt.nodes.new("ShaderNodeOutputMaterial")
+    out_eevee.name = "Material Output EEVEE"
+    out_eevee.target = "EEVEE"
+    nt.links.new(eevee_bsdf.outputs["BSDF"], out_eevee.inputs["Surface"])

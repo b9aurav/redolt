@@ -48,6 +48,146 @@ def resolve_render_engine(scene: Any, abstract_engine: str) -> str:
     raise EngineBlenderError("X_BUILD_FAILED", f"No render engines available for '{abstract_engine}'")
 
 
+def _set_rna_enum(target: Any, attr: str, value: str) -> None:
+    """Safely sets a Blender RNA enum property, ignoring builds lacking that option."""
+    if not hasattr(target, attr):
+        return
+    bl_rna = getattr(target, "bl_rna", None)
+    props = getattr(bl_rna, "properties", None)
+    if props is not None and attr in props:
+        enum_items = getattr(props[attr], "enum_items", None)
+        if enum_items:
+            identifiers = {e.identifier for e in enum_items}
+            if value not in identifiers:
+                return
+    try:
+        setattr(target, attr, value)
+    except (AttributeError, TypeError, ValueError):
+        pass
+
+
+def configure_cycles_quality(scene: Any, profile: dict[str, Any] | None = None) -> None:
+    """Configures Cycles OIDN denoising, caustic suppression, bounce depth, and adaptive sampling."""
+    cycles = getattr(scene, "cycles", None)
+    if cycles is None:
+        return
+
+    denoise_override = profile.get("denoise") if isinstance(profile, dict) else None
+    use_denoise = True if denoise_override is None else bool(denoise_override)
+    if hasattr(cycles, "use_denoising"):
+        cycles.use_denoising = use_denoise
+
+    if use_denoise:
+        _set_rna_enum(cycles, "denoiser", "OPENIMAGEDENOISE")
+        _set_rna_enum(cycles, "denoising_input_passes", "RGB_ALBEDO_NORMAL")
+
+    if hasattr(cycles, "caustics_reflective"):
+        cycles.caustics_reflective = False
+    if hasattr(cycles, "caustics_refractive"):
+        cycles.caustics_refractive = False
+    if hasattr(cycles, "sample_clamp_indirect"):
+        cycles.sample_clamp_indirect = 10.0
+    if hasattr(cycles, "blur_glossy"):
+        cycles.blur_glossy = 1.0
+    if hasattr(cycles, "filter_glossy"):
+        cycles.filter_glossy = 1.0
+
+    for bounce_attr in ("transmission_bounces", "max_bounces", "transparent_max_bounces"):
+        if hasattr(cycles, bounce_attr):
+            try:
+                cur_val = int(getattr(cycles, bounce_attr))
+            except (TypeError, ValueError):
+                cur_val = 0
+            setattr(cycles, bounce_attr, max(8, cur_val))
+
+    if hasattr(cycles, "use_adaptive_sampling"):
+        cycles.use_adaptive_sampling = True
+    if hasattr(cycles, "adaptive_threshold"):
+        cycles.adaptive_threshold = 0.02
+
+
+def configure_eevee_quality(scene: Any, ir: dict[str, Any], profile: dict[str, Any] | None = None) -> int:
+    """Configures Blender 5.x EEVEE TAA samples, full-res raytracing, denoising, and soft shadows."""
+    out_cfg = ir.get("output") or {}
+    final_prof = out_cfg.get("final") or {}
+    final_samples = int(final_prof.get("samples") or 0)
+    preview_samples = int((profile or {}).get("samples") or 0)
+
+    is_medium_or_high = preview_samples >= 16 and final_samples >= 64
+    is_high = preview_samples >= 16 and final_samples >= 128
+
+    if is_high:
+        target_samples = 64
+    elif is_medium_or_high:
+        target_samples = 64
+    elif preview_samples >= 8:
+        target_samples = 16
+    else:
+        target_samples = max(1, preview_samples)
+
+    set_eevee_samples(scene, target_samples)
+    eevee = getattr(scene, "eevee", None)
+    if eevee is None or not is_medium_or_high:
+        return target_samples
+
+    if hasattr(eevee, "shadow_ray_count"):
+        eevee.shadow_ray_count = 3
+    if hasattr(eevee, "shadow_step_count"):
+        eevee.shadow_step_count = 8
+    if hasattr(eevee, "shadow_resolution_scale"):
+        eevee.shadow_resolution_scale = 1.0
+    if hasattr(eevee, "use_shadow_jitter_viewport"):
+        eevee.use_shadow_jitter_viewport = False
+
+    for obj in getattr(scene, "objects", ()):
+        if getattr(obj, "type", None) == "LIGHT" and getattr(obj, "data", None) is not None:
+            if hasattr(obj.data, "use_shadow_jitter"):
+                obj.data.use_shadow_jitter = True
+
+    if hasattr(eevee, "use_raytracing"):
+        eevee.use_raytracing = True
+    rt = getattr(eevee, "ray_tracing_options", None)
+    if rt is not None:
+        _set_rna_enum(rt, "resolution_scale", "1")
+        for flag in ("use_denoise", "denoise_spatial", "denoise_temporal", "denoise_bilateral"):
+            if hasattr(rt, flag):
+                setattr(rt, flag, True)
+        if hasattr(rt, "screen_trace_quality"):
+            rt.screen_trace_quality = 0.5
+        if hasattr(rt, "screen_trace_thickness"):
+            rt.screen_trace_thickness = 0.03
+
+    return target_samples
+
+
+def format_render_summary(scene: Any, engine_id: str) -> str:
+    """Builds a single-line diagnostic summary of active engine, sampling, raytracing, and denoising."""
+    up = engine_id.upper()
+    if "CYCLES" in up and hasattr(scene, "cycles"):
+        c = scene.cycles
+        samples = getattr(c, "samples", "?")
+        denoise = getattr(c, "use_denoising", False)
+        denoiser = getattr(c, "denoiser", "?")
+        tx_bounces = getattr(c, "transmission_bounces", "?")
+        return f"engine={engine_id} samples={samples} denoiser={denoiser}({denoise}) transmission_bounces={tx_bounces}"
+
+    if "EEVEE" in up and hasattr(scene, "eevee"):
+        e = scene.eevee
+        samples = getattr(e, "taa_render_samples", getattr(e, "samples", "?"))
+        rt_on = getattr(e, "use_raytracing", False)
+        rt = getattr(e, "ray_tracing_options", None)
+        rt_res = getattr(rt, "resolution_scale", "?") if rt is not None else "?"
+        rt_denoise = getattr(rt, "use_denoise", False) if rt is not None else False
+        sh_rays = getattr(e, "shadow_ray_count", "?")
+        sh_steps = getattr(e, "shadow_step_count", "?")
+        return (
+            f"engine={engine_id} samples={samples} raytracing={rt_on} "
+            f"rt_res={rt_res} denoiser={rt_denoise} shadow_rays={sh_rays} shadow_steps={sh_steps}"
+        )
+
+    return f"engine={engine_id}"
+
+
 def apply_render_samples(scene: Any, engine_id: str, samples: int) -> None:
     """Applies sample count to whichever render engine property is active."""
     if "CYCLES" in engine_id.upper() and hasattr(scene, "cycles") and hasattr(scene.cycles, "samples"):
@@ -112,7 +252,16 @@ def render_scene(
     scene.render.resolution_x = int(profile["width"])
     scene.render.resolution_y = int(profile["height"])
     scene.render.resolution_percentage = 100
-    apply_render_samples(scene, engine_id, int(profile["samples"]))
+    if "CYCLES" in engine_id.upper():
+        apply_render_samples(scene, engine_id, int(profile["samples"]))
+        configure_cycles_quality(scene, profile)
+    elif "EEVEE" in engine_id.upper():
+        configure_eevee_quality(scene, ir, profile)
+    else:
+        apply_render_samples(scene, engine_id, int(profile["samples"]))
+
+    render_summary = format_render_summary(scene, engine_id)
+    print(f"RENDER_CONFIG {render_summary}", flush=True)
 
     try:
         target_path = resolve_output_target(out_dir, out_cfg["path"])
@@ -133,6 +282,7 @@ def render_scene(
         width=int(profile["width"]),
         height=int(profile["height"]),
         total=total_frames,
+        summary=render_summary,
     )
 
     written: list[str] = []
