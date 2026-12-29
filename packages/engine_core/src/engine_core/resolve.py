@@ -854,6 +854,8 @@ def resolve_names(
                 attach_edges[part_name] = None
 
         ctrl_names = set(obj.controls.keys())
+        obj_custom_anchor_names = sorted((object_custom_anchors or {}).get(obj_name, {}).keys())
+        allowed_rotate_pivots = VALID_ANCHORS | set(obj_custom_anchor_names)
         part_rotate_pivots: dict[str, str] = {}
         part_bend_axes: dict[str, str] = {}
         part_bend_pivots: dict[str, str] = {}
@@ -881,12 +883,18 @@ def resolve_names(
                     )
                 else:
                     part_bend_axes[ctrl.part] = ctrl.axis
-            if ctrl.pivot is not None and ctrl.pivot not in VALID_ANCHORS:
-                hint = suggest_near_match(ctrl.pivot, VALID_ANCHORS)
+            allowed_pivots = VALID_ANCHORS if ctrl.type == "bend" else allowed_rotate_pivots
+            if ctrl.pivot is not None and ctrl.pivot not in allowed_pivots:
+                hint = suggest_near_match(ctrl.pivot, allowed_pivots)
+                avail_suffix = (
+                    f" (available model anchors: {', '.join(obj_custom_anchor_names)})"
+                    if ctrl.type != "bend" and obj_custom_anchor_names
+                    else ""
+                )
                 diags.append(
                     Stage1Diagnostic(
                         "E_UNKNOWN_ANCHOR",
-                        f"Unknown pivot anchor '{ctrl.pivot}'",
+                        f"Unknown pivot anchor '{ctrl.pivot}'{avail_suffix}",
                         lookup_source_loc(smap, f"{ctrl_path}.pivot"),
                         hint=hint,
                     )

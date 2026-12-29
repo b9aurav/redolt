@@ -805,12 +805,19 @@ def _layout_object_parts(
             if p_anchor in ("top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"):
                 anchor_local = local_box.anchor(p_anchor)
             elif custom_anchors and p_anchor in custom_anchors:
-                anchor_local = custom_anchors[p_anchor]
+                # Model anchors are authored in the object's origin frame; convert to part-local coordinates
+                # so pivot_group.position = obj.position + pivot lands on the exact model anchor.
+                anchor_in_obj = custom_anchors[p_anchor]
+                anchor_local = (
+                    anchor_in_obj[0] - obj_origin[0],
+                    anchor_in_obj[1] - obj_origin[1],
+                    anchor_in_obj[2] - obj_origin[2],
+                )
             else:
                 raise Stage1Error(
                     [Stage1Diagnostic("E_UNKNOWN_ANCHOR", f"Unknown pivot anchor '{p_anchor}'", part_loc_src)]
                 )
-            if anchor_local != (0.0, 0.0, 0.0):
+            if any(abs(c) > 1e-9 for c in anchor_local):
                 pivot_vec = anchor_local
 
         part_nodes_by_name[pname] = LayoutNode(
