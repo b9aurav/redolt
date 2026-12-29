@@ -1569,6 +1569,12 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("elevation:") &&
       authorInstr.includes("op: revolve") &&
       authorInstr.includes("op: tube") &&
+      authorInstr.includes("op: extrude") &&
+      authorInstr.includes("missing required argument 'depth'") &&
+      authorInstr.includes("outer profile must have at least 3 points") &&
+      authorInstr.includes("Do NOT pass `path:` to `op: extrude`") &&
+      authorInstr.includes("{op: extrude, depth: 0.002, profile: [[0,0],[0.04,0],[0.04,0.01],[0,0.01]]}") &&
+      authorInstr.includes("I don't have access to the necessary tools") &&
       authorInstr.includes("Anti-silent-drop") &&
       authorInstr.includes("website_load_example_scene ONLY") &&
       authorInstr.includes("never call render_cruse") &&
@@ -1580,7 +1586,14 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("spin_handle:") &&
       authorInstr.includes("pivot: cup_axis") &&
       authorInstr.includes("pivot: anchor_name"),
-    "scene_author should include single-pass apply_bundle workflow, anti-silent-drop, defaults-without-pausing, golden schema reference, and no-render_cruse rule",
+    "scene_author should include single-pass apply_bundle workflow, anti-silent-drop, no-bogus-refusal, extrude rules, defaults-without-pausing, golden schema reference, and no-render_cruse rule",
+  );
+  const directorInstr = String(directorTool?.instructions ?? "");
+  assert.ok(
+    directorInstr.includes("Current-turn honesty") &&
+      directorInstr.includes("Never repeat or paraphrase a previous turn's success message") &&
+      directorInstr.includes("applied: true"),
+    "studio_director must enforce current-turn honesty on scene_author apply results",
   );
   for (const specName of ["scene_validator", "lookdev_agent"]) {
     const specTool = netTools.find((t) => t.name === specName);
