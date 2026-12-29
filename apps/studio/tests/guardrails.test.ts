@@ -1560,33 +1560,22 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
   const authorInstr = String(authorTool?.instructions ?? "");
   assert.ok(
-    authorInstr.length <= 5000,
-    `scene_author instructions must stay <= 5000 chars (got ${authorInstr.length})`,
+    authorInstr.length <= 2500,
+    `scene_author instructions must stay ultra-compact <= 2500 chars (got ${authorInstr.length})`,
   );
   assert.ok(
-    authorInstr.includes("website_apply_bundle") &&
-      authorInstr.includes("valid: false") &&
-      authorInstr.includes("elevation:") &&
-      authorInstr.includes("op: revolve") &&
-      authorInstr.includes("op: tube") &&
+    authorInstr.includes("NEVER call render_cruse") &&
+      authorInstr.includes("NEVER propose or paste YAML in chat") &&
+      authorInstr.includes("website_apply_bundle") &&
+      authorInstr.includes("website_get_model_yaml") &&
       authorInstr.includes("op: extrude") &&
-      authorInstr.includes("missing required argument 'depth'") &&
-      authorInstr.includes("outer profile must have at least 3 points") &&
-      authorInstr.includes("Do NOT pass `path:` to `op: extrude`") &&
-      authorInstr.includes("{op: extrude, depth: 0.002, profile: [[0,0],[0.04,0],[0.04,0.01],[0,0.01]]}") &&
-      authorInstr.includes("I don't have access to the necessary tools") &&
-      authorInstr.includes("Anti-silent-drop") &&
-      authorInstr.includes("website_load_example_scene ONLY") &&
-      authorInstr.includes("never call render_cruse") &&
-      authorInstr.includes("video:") &&
-      authorInstr.includes("scene.floor") &&
+      authorInstr.includes("op: tube") &&
+      authorInstr.includes("controls:") &&
+      authorInstr.includes("states:") &&
+      authorInstr.includes("pivot: anchor_name") &&
       authorInstr.includes("anchors:") &&
-      authorInstr.includes("sensible defaults") &&
-      authorInstr.includes("spin_cup:") &&
-      authorInstr.includes("spin_handle:") &&
-      authorInstr.includes("pivot: cup_axis") &&
-      authorInstr.includes("pivot: anchor_name"),
-    "scene_author should include single-pass apply_bundle workflow, anti-silent-drop, no-bogus-refusal, extrude rules, defaults-without-pausing, golden schema reference, and no-render_cruse rule",
+      authorInstr.includes("never claim \"no access to tools\""),
+    "scene_author should stay ultra-compact with render_cruse/YAML-dump ban, single-pass apply_bundle, extrude/tube rules, multi-part rotation pivot rule, and exact error reporting",
   );
   const directorInstr = String(directorTool?.instructions ?? "");
   assert.ok(
