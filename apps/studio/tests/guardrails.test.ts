@@ -1516,22 +1516,31 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
     Array.isArray(directorTool?.tools) && (directorTool!.tools as string[]).includes("website_set_camera_view"),
     "studio_director should have website_set_camera_view for 1-step preset switches",
   );
+  assert.ok(
+    Array.isArray(authorTool?.tools) && (authorTool!.tools as string[]).includes("website_apply_bundle"),
+    "scene_author should expose website_apply_bundle for single-pass validated writes",
+  );
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
   const authorInstr = String(authorTool?.instructions ?? "");
   assert.ok(
-    authorInstr.includes("valid: true") &&
+    authorInstr.length <= 5000,
+    `scene_author instructions must stay <= 5000 chars (got ${authorInstr.length})`,
+  );
+  assert.ok(
+    authorInstr.includes("website_apply_bundle") &&
+      authorInstr.includes("valid: false") &&
       authorInstr.includes("elevation:") &&
       authorInstr.includes("op: revolve") &&
+      authorInstr.includes("op: tube") &&
       authorInstr.includes("Anti-silent-drop") &&
-      authorInstr.includes("Batch apply") &&
       authorInstr.includes("website_load_example_scene ONLY") &&
       authorInstr.includes("never call render_cruse") &&
       authorInstr.includes("video:") &&
       authorInstr.includes("scene.floor") &&
       authorInstr.includes("anchors:") &&
       authorInstr.includes("sensible defaults") &&
-      authorInstr.includes("controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}"),
-    "scene_author should include pre-apply guard, anti-silent-drop, defaults-without-pausing, schema 1-liner, and no-render_cruse rule",
+      authorInstr.includes("controls: {spin: {part: cup, type: rotate, axis: z, pivot: center}}"),
+    "scene_author should include single-pass apply_bundle workflow, anti-silent-drop, defaults-without-pausing, golden schema reference, and no-render_cruse rule",
   );
   for (const specName of ["scene_validator", "lookdev_agent"]) {
     const specTool = netTools.find((t) => t.name === specName);
@@ -1797,4 +1806,196 @@ test("batched same-turn writes: update_model_yaml and update_scene_yaml serializ
   assert.equal(resScene.ok, true);
   assert.equal(resScene.applied, true);
   assert.equal(sceneText, nextSceneYaml);
+});
+
+test("apply_bundle: validates in memory before confirming, isolates Problems, cancels cleanly, and applies models before scene on confirm", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const modelMap = new Map<string, string>();
+  const initialScene =
+    "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: init.mp4\n";
+  let sceneText = initialScene;
+  const writeOrder: string[] = [];
+  const diagUpdates: Array<{ count: number; status?: string }> = [];
+  const vpLoads: Array<{ label: string; objects: number }> = [];
+
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      writeOrder.push("scene:espresso.yaml");
+      sceneText = y;
+      return 2;
+    },
+    getFilename: () => "espresso.yaml",
+    getDisplaySceneName: () => "espresso",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string) => {
+      writeOrder.push(`model:${rel}`);
+      modelMap.set(rel, text);
+      return 3;
+    },
+    setDiagnostics: (diags: unknown[], status?: string) => {
+      diagUpdates.push({ count: diags.length, status });
+    },
+  };
+  const fakeViewport = {
+    getMetadata: () => null,
+    setCameraView: () => ({ ok: true }),
+    loadCompiledScene: async (label: string, ir: { objects: unknown[] }) => {
+      vpLoads.push({ label, objects: ir.objects.length });
+    },
+  };
+
+  let confirmCount = 0;
+  let nextConfirmDecision = true;
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+    confirmAction: async () => {
+      confirmCount += 1;
+      return nextConfirmDecision;
+    },
+  });
+  const applyBundle = actions.find((a) => a.name === "apply_bundle");
+  assert.ok(applyBundle, "apply_bundle action must be registered");
+  assert.equal(applyBundle!.effect, "write");
+
+  const nextModelYaml =
+    "model: cup\nmodel_version: 1.0.0\nparts:\n  body: {op: cylinder, radius: 0.03, height: 0.05}\n";
+  const nextSceneYaml =
+    "video: {length: 4s, fps: 24, size: 1280x720, quality: medium, seed: 1}\nimport: [models/cup.model.yaml]\nobjects:\n  hero: {use: cup, position: center}\nscene: {light: studio_soft}\ncamera: {view: three_quarter, shot: medium, fit: box, look_at: hero}\noutput: espresso.mp4\n";
+
+  // 1. Rejects empty bundle without hitting worker or confirmation modal
+  const emptyRes = (await applyBundle!.execute({}, { callerOrigin: "local" })) as Record<string, unknown>;
+  assert.equal(emptyRes.ok, false);
+  assert.equal(emptyRes.applied, false);
+  assert.equal(emptyRes.valid, false);
+  assert.equal(confirmCount, 0);
+
+  // 2. Invalid bundle: CHECK fails -> returns valid: false WITHOUT calling confirmAction or touching live Problems
+  const invalidPromise = applyBundle!.execute(
+    {
+      models: [{ path: "models/cup.model.yaml", yaml: nextModelYaml }],
+      scene_yaml: "bad: yaml",
+      summary: "broken draft",
+    },
+    { callerOrigin: "local" },
+  );
+  for (let i = 0; i < 20 && workers[0].posted.length < 2; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const checkReq1 = workers[0].posted[1];
+  assert.equal(checkReq1.type, "CHECK");
+  assert.equal(checkReq1.verifyGeometry, true);
+  assert.equal(checkReq1.modelOverrides?.["models/cup.model.yaml"], nextModelYaml);
+  workers[0].emit({
+    id: checkReq1.id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: false,
+    diagnostics: [
+      { code: "E_SCHEMA", severity: "error", file: "espresso.yaml", line: 1, column: 1, path: "<root>", message: "Missing video" },
+    ],
+  });
+  const invalidRes = (await invalidPromise) as Record<string, unknown>;
+  assert.equal(invalidRes.ok, false);
+  assert.equal(invalidRes.applied, false);
+  assert.equal(invalidRes.valid, false);
+  assert.equal(confirmCount, 0, "Invalid bundle must NEVER open confirmation dialog");
+  assert.equal(diagUpdates.length, 0, "Invalid bundle must NEVER mutate live Problems");
+  assert.equal(sceneText, initialScene);
+  assert.equal(modelMap.size, 0);
+
+  // 3. Cancelled valid bundle: CHECK succeeds, confirmation declines -> cancelled: true, no writes/Problems mutation
+  nextConfirmDecision = false;
+  const cancelPromise = applyBundle!.execute(
+    {
+      models: [{ path: "models/cup.model.yaml", yaml: nextModelYaml }],
+      scene_yaml: nextSceneYaml,
+      summary: "espresso cup",
+    },
+    { callerOrigin: "local" },
+  );
+  for (let i = 0; i < 20 && workers[0].posted.length < 3; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const checkReq2 = workers[0].posted[2];
+  assert.equal(checkReq2.type, "CHECK");
+  workers[0].emit({ id: checkReq2.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  const cancelRes = (await cancelPromise) as Record<string, unknown>;
+  assert.equal(cancelRes.ok, false);
+  assert.equal(cancelRes.applied, false);
+  assert.equal(cancelRes.valid, true);
+  assert.equal(cancelRes.cancelled, true);
+  assert.equal(confirmCount, 1);
+  assert.equal(diagUpdates.length, 0);
+  assert.equal(sceneText, initialScene);
+  assert.equal(modelMap.size, 0);
+
+  // 4. Confirmed valid bundle: CHECK -> confirm ONCE -> single COMPILE -> writes models then scene -> updates viewport & Problems
+  nextConfirmDecision = true;
+  const applyPromise = applyBundle!.execute(
+    {
+      models: [{ path: "models/cup.model.yaml", yaml: nextModelYaml }],
+      scene_yaml: nextSceneYaml,
+      summary: "espresso cup",
+    },
+    { callerOrigin: "local" },
+  );
+  for (let i = 0; i < 20 && workers[0].posted.length < 4; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const checkReq3 = workers[0].posted[3];
+  assert.equal(checkReq3.type, "CHECK");
+  workers[0].emit({ id: checkReq3.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+
+  for (let i = 0; i < 20 && workers[0].posted.length < 5; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const compileReq = workers[0].posted[4];
+  assert.equal(compileReq.type, "COMPILE");
+  assert.equal(compileReq.yaml, nextSceneYaml);
+  assert.equal(compileReq.modelOverrides?.["models/cup.model.yaml"], nextModelYaml);
+  workers[0].emit({
+    id: compileReq.id,
+    type: "COMPILE_RESULT",
+    ok: true,
+    ir: { schema_version: 1, objects: [{ id: "hero", parent: null }, { id: "hero.body", parent: "hero" }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+    meshes: { mesh_hash_1: new ArrayBuffer(8) },
+    diagnostics: [],
+  });
+
+  const applyRes = (await applyPromise) as Record<string, unknown>;
+  assert.equal(confirmCount, 2);
+  assert.equal(applyRes.ok, true);
+  assert.equal(applyRes.applied, true);
+  assert.equal(applyRes.valid, true);
+  assert.deepEqual(applyRes.files, ["models/cup.model.yaml", "espresso.yaml"]);
+  assert.equal(applyRes.nodes, 2);
+  assert.equal(applyRes.meshes, 1);
+  assert.deepEqual(writeOrder, ["model:models/cup.model.yaml", "scene:espresso.yaml"]);
+  assert.equal(vpLoads.length, 1);
+  assert.equal(diagUpdates.length, 1);
+  assert.equal(sceneText, nextSceneYaml);
+  assert.equal(modelMap.get("models/cup.model.yaml"), nextModelYaml);
 });
