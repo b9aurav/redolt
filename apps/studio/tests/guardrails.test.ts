@@ -32,6 +32,7 @@ import {
   buildNewSceneTemplate,
   removeImportFromSceneYaml,
 } from "../src/catalog/templates";
+import { ConfirmationManager, isTimeoutOrAbortError } from "../src/actions/confirm-queue";
 import { bindStudioActions, createStudioActions } from "../src/actions/site-actions";
 import { buildSceneZipBytes } from "../src/export/bundle";
 import { buildZipBytes, crc32, sanitizeZipEntryPath } from "../src/export/zip";
@@ -661,23 +662,30 @@ test("site actions: get_model_yaml, update_model_yaml confirmation gate, and mul
   assert.equal(chkRes.warnings[0].col, 3);
   assert.equal(chkRes.warnings[0].file, "audio_dial.yaml");
 
-  // 3. update_model_yaml declines cleanly when confirmation returns false
+  // 3. update_model_yaml validates first, then declines cleanly when confirmation returns false
   const updateModel = byName.get("update_model_yaml")!;
   assert.equal(updateModel.effect, "irreversible");
   const preBuffer = modelState.get("models/audio_console.model.yaml");
-  const declined = (await updateModel.execute(
+  const declineP = updateModel.execute(
     { path: "models/audio_console.model.yaml", yaml: overrideYaml },
     {
       callerOrigin: "local",
       confirmMutation: async () => false,
     },
-  )) as Record<string, unknown>;
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const preDeclineChk = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(preDeclineChk.type, "CHECK");
+  workers[0].emit({ id: preDeclineChk.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  const declined = (await declineP) as Record<string, unknown>;
   assert.equal(declined.applied, false);
   assert.equal(declined.reason, "user_declined");
   assert.equal(modelState.get("models/audio_console.model.yaml"), preBuffer);
   assert.equal(viewportLoads, 0);
 
-  // 4. update_model_yaml compiles and applies tab + viewport update when confirmed
+  // 4. update_model_yaml validates, confirms, compiles and applies tab + viewport update when confirmed
   const confirmP = updateModel.execute(
     { path: "models/audio_console.model.yaml", yaml: overrideYaml, summary: "Widen deck to 0.26m" },
     {
@@ -685,6 +693,12 @@ test("site actions: get_model_yaml, update_model_yaml confirmation gate, and mul
       confirmMutation: async () => true,
     },
   );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const preConfirmChk = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(preConfirmChk.type, "CHECK");
+  workers[0].emit({ id: preConfirmChk.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
   for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "COMPILE"; i += 1) {
     await new Promise((r) => setTimeout(r, 5));
   }
@@ -944,11 +958,18 @@ test("create new files: slug validation, custom file cap, template helpers, upse
   const byName = new Map(actions.map((a) => [a.name, a]));
 
   const updateModel = byName.get("update_model_yaml")!;
-  // Declined creation leaves state untouched
-  const declined = (await updateModel.execute(
+  // Declined creation leaves state untouched after isolated CHECK
+  const declineCreateP = updateModel.execute(
     { path: "models/custom_knob.model.yaml", yaml: modelYaml },
     { callerOrigin: "local", confirmMutation: async () => false },
-  )) as Record<string, unknown>;
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const chkDecline = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(chkDecline.type, "CHECK");
+  workers[0].emit({ id: chkDecline.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+  const declined = (await declineCreateP) as Record<string, unknown>;
   assert.equal(declined.applied, false);
   assert.equal(declined.created, false);
   assert.equal(declined.reason, "user_declined");
@@ -959,6 +980,12 @@ test("create new files: slug validation, custom file cap, template helpers, upse
     { path: "models/custom_knob.model.yaml", yaml: modelYaml, summary: "Create custom_knob model" },
     { callerOrigin: "local", confirmMutation: async () => true },
   );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const chkCreate = workers[0].posted[workers[0].posted.length - 1];
+  assert.equal(chkCreate.type, "CHECK");
+  workers[0].emit({ id: chkCreate.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
   for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "COMPILE"; i += 1) {
     await new Promise((r) => setTimeout(r, 5));
   }
@@ -1520,6 +1547,16 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
     Array.isArray(authorTool?.tools) && (authorTool!.tools as string[]).includes("website_apply_bundle"),
     "scene_author should expose website_apply_bundle for single-pass validated writes",
   );
+  assert.equal(
+    (authorTool!.tools as string[]).includes("website_update_scene_yaml"),
+    false,
+    "scene_author must not expose legacy website_update_scene_yaml to avoid double popups",
+  );
+  assert.equal(
+    (authorTool!.tools as string[]).includes("website_update_model_yaml"),
+    false,
+    "scene_author must not expose legacy website_update_model_yaml to avoid double popups",
+  );
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
   const authorInstr = String(authorTool?.instructions ?? "");
   assert.ok(
@@ -1564,7 +1601,7 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
     String(directorTool?.instructions ?? "").includes("{cruse_rules}"),
     "studio_director should keep cruse_rules",
   );
-  assert.ok(mainTs.includes("enqueueActionConfirm"), "main.ts should serialize concurrent action confirmations in FIFO order");
+  assert.ok(mainTs.includes("ConfirmationManager"), "main.ts should serialize and cancel confirmations via ConfirmationManager");
 });
 
 test("diagnostics isolation: agent check_scene and rejected updates do not mutate live editor Problems", async () => {
@@ -1748,7 +1785,7 @@ test("batched same-turn writes: update_model_yaml and update_scene_yaml serializ
   const nextSceneYaml =
     "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nimport: [models/custom_cup.model.yaml]\nobjects:\n  cup: {use: custom_cup, position: center}\noutput: espresso.mp4\n";
 
-  // Simulate concurrent same-turn invocation where confirmation #2 finishes before model compile
+  // Simulate sequential/concurrent legacy write invocations with pre-confirm isolated CHECK + COMPILE
   const pModel = byName.get("update_model_yaml")!.execute(
     { path: "models/custom_cup.model.yaml", yaml: modelYaml },
     {
@@ -1770,37 +1807,39 @@ test("batched same-turn writes: update_model_yaml and update_scene_yaml serializ
     },
   );
 
-  for (let i = 0; i < 20 && workers[0].posted.length < 2; i += 1) {
+  // Answer pre-confirm CHECKs and post-confirm COMPILEs cleanly
+  let handled = 1;
+  for (let step = 0; step < 30; step += 1) {
     await new Promise((r) => setTimeout(r, 5));
+    while (handled < workers[0].posted.length) {
+      const req = workers[0].posted[handled];
+      handled += 1;
+      if (req.type === "CHECK") {
+        workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+      } else if (req.type === "COMPILE") {
+        if (req.modelOverrides?.["models/custom_cup.model.yaml"] === modelYaml && req.yaml === nextSceneYaml) {
+          workers[0].emit({
+            id: req.id,
+            type: "COMPILE_RESULT",
+            ok: true,
+            ir: { schema_version: 1, objects: [{ id: "cup", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+            meshes: {},
+            diagnostics: [],
+          });
+        } else {
+          workers[0].emit({
+            id: req.id,
+            type: "COMPILE_RESULT",
+            ok: true,
+            ir: { schema_version: 1, objects: [{ id: "old", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+            meshes: {},
+            diagnostics: [],
+          });
+        }
+      }
+    }
+    if (handled >= 5 && confirmOrder.length >= 2) break;
   }
-  // Only the first compile (update_model_yaml) should be in-flight while mutationLock is held
-  assert.equal(workers[0].posted.length, 2);
-  const req1 = workers[0].posted[1];
-  assert.equal(req1.type, "COMPILE");
-  workers[0].emit({
-    id: req1.id,
-    type: "COMPILE_RESULT",
-    ok: true,
-    ir: { schema_version: 1, objects: [{ id: "old", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
-    meshes: {},
-    diagnostics: [],
-  });
-
-  for (let i = 0; i < 20 && workers[0].posted.length < 3; i += 1) {
-    await new Promise((r) => setTimeout(r, 5));
-  }
-  assert.equal(workers[0].posted.length, 3);
-  const req2 = workers[0].posted[2];
-  assert.equal(req2.type, "COMPILE");
-  assert.equal(req2.modelOverrides?.["models/custom_cup.model.yaml"], modelYaml);
-  workers[0].emit({
-    id: req2.id,
-    type: "COMPILE_RESULT",
-    ok: true,
-    ir: { schema_version: 1, objects: [{ id: "cup", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
-    meshes: {},
-    diagnostics: [],
-  });
 
   const [resModel, resScene] = (await Promise.all([pModel, pScene])) as Array<Record<string, unknown>>;
   assert.deepEqual(confirmOrder, ["update_model_yaml", "update_scene_yaml"]);
@@ -2023,4 +2062,244 @@ test("apply_bundle: validates in memory before confirming, isolates Problems, ca
   assert.equal(diagUpdates.length, 1);
   assert.equal(sceneText, nextSceneYaml);
   assert.equal(modelMap.get("models/cup.model.yaml"), nextModelYaml);
+});
+
+test("post-approval sync & pre-confirm guards: keeps active scene tab visible with new model tabs, rejects invalid legacy updates before modal, and surfaces apply failures", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  let activeTab = "espresso_scene.yaml";
+  let sceneText = "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: init.mp4\n";
+  let textareaValue = sceneText;
+  const modelMap = new Map<string, string>();
+  const tabs = new Set<string>(["espresso_scene.yaml"]);
+  const notices: string[] = [];
+  let statusError: string | null = null;
+  let diagUpdates = 0;
+
+  const syncFakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string, _fn?: string, opts?: { activateTab?: boolean }) => {
+      sceneText = y;
+      for (const p of parseSceneImports(y)) tabs.add(p);
+      if (opts?.activateTab) {
+        activeTab = "espresso_scene.yaml";
+      }
+      if (activeTab === "espresso_scene.yaml") {
+        textareaValue = y;
+      }
+      return 4;
+    },
+    getFilename: () => "espresso_scene.yaml",
+    getActiveTabPath: () => activeTab,
+    getDisplaySceneName: () => "espresso_scene",
+    getVersion: () => 4,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string, _base?: string | null, opts?: { activate?: boolean }) => {
+      modelMap.set(rel, text);
+      tabs.add(rel);
+      if (opts?.activate !== false) {
+        activeTab = rel;
+        textareaValue = text;
+      }
+      return 5;
+    },
+    setDiagnostics: () => {
+      diagUpdates += 1;
+    },
+    setStatusError: (msg: string | null) => {
+      statusError = msg;
+    },
+  };
+  let throwOnViewport = false;
+  const actions = createStudioActions({
+    editor: syncFakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: {
+      getMetadata: () => null,
+      setCameraView: () => ({ ok: true }),
+      loadCompiledScene: async () => {
+        if (throwOnViewport) throw new Error("WebGL context lost");
+      },
+    } as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+    onNotice: (msg) => notices.push(msg),
+  });
+  const byName = new Map(actions.map((a) => [a.name, a]));
+
+  // 1. Legacy update_scene_yaml and update_model_yaml reject invalid YAML BEFORE invoking confirmMutation
+  let legacyConfirmCalls = 0;
+  const badSceneP = byName.get("update_scene_yaml")!.execute(
+    { yaml: "bad: yaml\n" },
+    { callerOrigin: "local", confirmMutation: async () => ((legacyConfirmCalls += 1), true) },
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  workers[0].emit({
+    id: workers[0].posted[workers[0].posted.length - 1].id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: false,
+    diagnostics: [{ code: "E_SCHEMA", severity: "error", file: "espresso_scene.yaml", line: 1, column: 1, path: "<root>", message: "Missing video" }],
+  });
+  const badSceneRes = (await badSceneP) as Record<string, unknown>;
+  assert.equal(badSceneRes.valid, false);
+  assert.equal(legacyConfirmCalls, 0, "Invalid update_scene_yaml must not prompt");
+
+  const badModelP = byName.get("update_model_yaml")!.execute(
+    { path: "models/bad_cup.model.yaml", yaml: "bad: yaml\n" },
+    { callerOrigin: "local", confirmMutation: async () => ((legacyConfirmCalls += 1), true) },
+  );
+  for (let i = 0; i < 20 && workers[0].posted[workers[0].posted.length - 1]?.type !== "CHECK"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  workers[0].emit({
+    id: workers[0].posted[workers[0].posted.length - 1].id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: false,
+    diagnostics: [{ code: "E_SCHEMA", severity: "error", file: "models/bad_cup.model.yaml", line: 1, column: 1, path: "<model>", message: "Missing parts" }],
+  });
+  const badModelRes = (await badModelP) as Record<string, unknown>;
+  assert.equal(badModelRes.valid, false);
+  assert.equal(legacyConfirmCalls, 0, "Invalid update_model_yaml must not prompt");
+
+  // 2. Approving apply_bundle keeps active scene tab visible with updated YAML AND adds new model tab immediately
+  const cupYaml = "model: espresso_cup\nmodel_version: 1.0.0\nparts:\n  cup: {op: cylinder, radius: 0.03, height: 0.05}\n";
+  const nextScene =
+    "video: {length: 4s, fps: 24, size: 1280x720, quality: low}\nimport: [models/espresso_cup.model.yaml]\nobjects:\n  hero: {use: espresso_cup, position: center}\nscene: {light: studio_soft}\ncamera: {view: three_quarter, shot: medium, fit: box, look_at: hero}\noutput: espresso.mp4\n";
+  const bundleP = byName.get("apply_bundle")!.execute(
+    { models: [{ path: "models/espresso_cup.model.yaml", yaml: cupYaml }], scene_yaml: nextScene },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  );
+  let idx = 3;
+  for (let step = 0; step < 30; step += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+    while (idx < workers[0].posted.length) {
+      const req = workers[0].posted[idx++];
+      if (req.type === "CHECK") {
+        workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+      } else if (req.type === "COMPILE") {
+        workers[0].emit({
+          id: req.id,
+          type: "COMPILE_RESULT",
+          ok: true,
+          ir: { schema_version: 1, objects: [{ id: "hero", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+          meshes: { m1: new ArrayBuffer(4) },
+          diagnostics: [],
+        });
+      }
+    }
+    if (tabs.has("models/espresso_cup.model.yaml") && diagUpdates > 0) break;
+  }
+  const bundleRes = (await bundleP) as Record<string, unknown>;
+  assert.equal(bundleRes.applied, true);
+  assert.equal(activeTab, "espresso_scene.yaml");
+  assert.equal(textareaValue, nextScene);
+  assert.ok(tabs.has("models/espresso_cup.model.yaml"));
+  assert.equal(notices.length, 0);
+
+  // 3. Post-approval viewport failure surfaces structured E_APPLY_FAILED and UI notice instead of failing silently
+  throwOnViewport = true;
+  const failVpP = byName.get("apply_bundle")!.execute(
+    { scene_yaml: nextScene },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  );
+  for (let step = 0; step < 30; step += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+    while (idx < workers[0].posted.length) {
+      const req = workers[0].posted[idx++];
+      if (req.type === "CHECK") {
+        workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+      } else if (req.type === "COMPILE") {
+        workers[0].emit({
+          id: req.id,
+          type: "COMPILE_RESULT",
+          ok: true,
+          ir: { schema_version: 1, objects: [{ id: "hero", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+          meshes: { m1: new ArrayBuffer(4) },
+          diagnostics: [],
+        });
+      }
+    }
+    if (notices.length > 0) break;
+  }
+  const failVpRes = (await failVpP) as Record<string, unknown>;
+  assert.equal(failVpRes.applied, false);
+  assert.equal(failVpRes.reason, "E_APPLY_FAILED");
+  assert.equal(statusError, "Apply failed");
+  assert.ok(notices[0]?.includes("WebGL context lost"));
+});
+
+test("ConfirmationManager: aborts active and queued modals on 90s timeout / New chat without wedging subsequent runs", async () => {
+  const mgr = new ConfirmationManager();
+  assert.equal(
+    isTimeoutOrAbortError("The agents did not finish within the 90 seconds each message gets."),
+    true,
+  );
+  assert.equal(isTimeoutOrAbortError("TimeoutError: aborted"), true);
+  assert.equal(isTimeoutOrAbortError("401 Unauthorized invalid API key"), false);
+
+  const run1 = mgr.startRun();
+  let openedCount = 0;
+  let closedCount = 0;
+
+  const p1 = mgr.enqueue(
+    (signal) =>
+      new Promise<boolean>((resolve) => {
+        openedCount += 1;
+        const unregister = mgr.registerActiveModal(() => {
+          closedCount += 1;
+          unregister();
+          resolve(false);
+        });
+        signal.addEventListener("abort", () => {
+          unregister();
+          resolve(false);
+        });
+      }),
+    run1,
+  );
+  const p2 = mgr.enqueue(
+    async () => {
+      openedCount += 1;
+      return true;
+    },
+    run1,
+  );
+
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(openedCount, 1);
+
+  // Trigger 90s timeout / New chat abort while p1 modal is open and p2 is queued
+  mgr.abortActive("new_chat");
+  assert.deepEqual(await Promise.all([p1, p2]), [false, false]);
+  assert.equal(closedCount, 1);
+  assert.equal(openedCount, 1, "Queued p2 from aborted run must be drained without opening");
+
+  // Next run after timeout/New chat prompts normally and resolves cleanly
+  const run2 = mgr.startRun();
+  const p3 = mgr.enqueue(async () => {
+    openedCount += 1;
+    return true;
+  }, run2);
+  assert.equal(await p3, true);
+  assert.equal(openedCount, 2);
 });
