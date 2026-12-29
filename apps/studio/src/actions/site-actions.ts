@@ -32,7 +32,6 @@ export interface StudioActionContext {
   examplesCatalog?: Record<string, BundledExampleEntry>;
   activity?: ActivityTracker;
   onSceneLoaded?: (name: string) => void;
-  confirmAction?: (action: string, args: Record<string, unknown>) => Promise<boolean>;
 }
 
 export interface ActionExecutionContext {
@@ -816,8 +815,8 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
   const applyBundle: ActionDefinition = {
     name: "apply_bundle",
     description:
-      "Validate models and scene YAML together in memory (verify_geometry: true), open ONE confirmation modal only when valid, and atomically apply all files with a single live compile.",
-    effect: "write",
+      "Validate models and scene YAML together in memory (verify_geometry: true) and atomically apply all files with a single live compile after visitor confirmation.",
+    effect: "irreversible",
     availability: "local-only",
     inputSchema: {
       type: "object",
@@ -1044,9 +1043,8 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         confirmPayload.summary = summaryText;
       }
 
-      const confirmFn = callCtx?.confirmMutation ?? ctx.confirmAction;
-      if (confirmFn) {
-        const confirmed = await confirmFn("apply_bundle", confirmPayload);
+      if (callCtx?.confirmMutation) {
+        const confirmed = await callCtx.confirmMutation("apply_bundle", confirmPayload);
         if (!confirmed) {
           return {
             ok: false,

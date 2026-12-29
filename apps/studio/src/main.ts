@@ -293,7 +293,6 @@ async function bootAssistant(
   options?: {
     hasModelPath?: (relPath: string) => boolean;
     sceneFilename?: () => string;
-    enqueueConfirm?: <T>(fn: () => Promise<T>) => Promise<T>;
   },
 ): Promise<void> {
   try {
@@ -309,16 +308,14 @@ async function bootAssistant(
     const defaultReview = engine.onActionConfirm;
     const defaultConsent = engine.onConsent;
     let actionConfirmQueue: Promise<void> = Promise.resolve();
-    const enqueueActionConfirm =
-      options?.enqueueConfirm ??
-      (<T>(fn: () => Promise<T>): Promise<T> => {
-        const next = actionConfirmQueue.then(fn, fn);
-        actionConfirmQueue = next.then(
-          () => undefined,
-          () => undefined,
-        );
-        return next;
-      });
+    const enqueueActionConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = actionConfirmQueue.then(fn, fn);
+      actionConfirmQueue = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
+    };
 
     engine.onActionConfirm = (items: ActionItem[]) =>
       enqueueActionConfirm(async () => {
@@ -545,16 +542,6 @@ async function main(): Promise<void> {
     });
   });
 
-  let studioConfirmQueue: Promise<void> = Promise.resolve();
-  const enqueueStudioConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
-    const next = studioConfirmQueue.then(fn, fn);
-    studioConfirmQueue = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    return next;
-  };
-
   const fallbackModels: ModelCatalogEntry[] = [];
   const examplesCatalog: Record<string, BundledExampleEntry> = { ...BUNDLED_EXAMPLES };
   const actionDefs = bindStudioActions({
@@ -565,15 +552,6 @@ async function main(): Promise<void> {
     fallbackModels,
     examplesCatalog,
     activity,
-    confirmAction: (action, actionArgs) =>
-      enqueueStudioConfirm(async () => {
-        const confirmed = await confirmStudioAction(action, actionArgs, {
-          hasModelPath: (relPath) => editor.hasModel(relPath),
-          sceneFilename: editor.getFilename(),
-        });
-        keepFocusInChat();
-        return confirmed;
-      }),
   });
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
@@ -914,7 +892,6 @@ async function main(): Promise<void> {
   await bootAssistant(siteBase, {
     hasModelPath: (relPath) => editor.hasModel(relPath),
     sceneFilename: () => editor.getFilename(),
-    enqueueConfirm: enqueueStudioConfirm,
   });
 
   // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure

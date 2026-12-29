@@ -117,6 +117,7 @@ Rules:
 Schema & YAML 1.2:
 - Scene root requires `video:` & `output:`; `scene.floor` only takes `{color: ...}`; `anchors:` belongs only in `.model.yaml` (array `[x, y, z]`, never a `position` map, never on scene objects). Quote `#RRGGBB` and `$param` math (`+ - * / **`).
 - Never use `position:`, `tubular_segments`, or `radial_segments` in `.model.yaml`. Use `elevation:`/`offset:` to stack model parts; `camera:` or `cameras:` (+ `cut:`), never both. Fix `W_OBJECT_OVERLAP` / `W_SHARED_ANCHOR`. Metals: `metallic: 0.85-0.95`, `roughness: 0.2-0.35`.
+- Multi-part rotation: add a `controls` entry for every moving part using the shared model anchor (`pivot: anchor_name`) and keyframe all of them in `states:`.
 Golden reference:
 ```yaml
 # models/espresso_cup.model.yaml
@@ -143,8 +144,12 @@ objects:
   hero:
     use: espresso_cup
     on_top_of: plinth
-    controls: {spin: {part: cup, type: rotate, axis: z, pivot: center}}
-    states:   {start: {spin: 0}, turned: {spin: 360}}
+    controls:
+      spin_cup:    {part: cup,    type: rotate, axis: z, pivot: cup_axis}
+      spin_handle: {part: handle, type: rotate, axis: z, pivot: cup_axis}
+    states:
+      start:  {spin_cup: 0,   spin_handle: 0}
+      turned: {spin_cup: 360, spin_handle: 360}
 story:
   - {object: hero, from: start, to: turned, time: 0-4s}
 scene: {background: "#0F131A", floor: {color: "#151A23"}, light: studio_soft}
