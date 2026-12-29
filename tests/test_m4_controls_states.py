@@ -326,3 +326,154 @@ print("MSC_JSON=" + json.dumps(samples))
     assert data["10"]["loc_z"] == pytest.approx(1.5, abs=1e-5)
     assert data["10"]["scale"] == pytest.approx([2.0, 2.0, 2.0], abs=1e-5)
     assert data["10"]["color"] == pytest.approx([0.0, 0.0, 1.0], abs=1e-5)
+
+
+def test_custom_model_anchor_pivot_resolves_and_orbits(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    (models_dir / "espresso_cup.model.yaml").write_text(
+        """model: espresso_cup
+model_version: 1.0.0
+crease_deg: 28
+params:
+  saucer_r: {type: number, default: 0.058, min: 0.03, max: 0.2}
+  saucer_h: {type: number, default: 0.008, min: 0.003, max: 0.05}
+  cup_r:    {type: number, default: 0.032, min: 0.015, max: 0.15}
+  cup_h:    {type: number, default: 0.056, min: 0.02, max: 0.25}
+anchors:
+  cup_axis: [0, 0, "$saucer_h"]
+parts:
+  saucer: {op: cylinder, radius: $saucer_r, height: $saucer_h, segments: 24}
+  cup:
+    op: revolve
+    elevation: $saucer_h
+    profile: [[0, 0], [$cup_r, 0], [$cup_r, $cup_h], ["$cup_r - 0.004", $cup_h], ["$cup_r - 0.004", 0.005], [0, 0.005]]
+    segments: 24
+  handle:
+    op: tube
+    path: [[$cup_r, 0, "$saucer_h + 0.016"], ["$cup_r + 0.016", 0, "$saucer_h + 0.028"], ["$cup_r + 0.014", 0, "$saucer_h + 0.044"], [$cup_r, 0, "$saucer_h + 0.046"]]
+    radius: 0.004
+    segments: 12
+    path_segments: 12
+    cap: round
+  lug:
+    op: cylinder
+    radius: 0.004
+    height: 0.01
+    segments: 12
+    offset: [0.04, 0.0]
+    elevation: "$saucer_h + 0.01"
+""",
+        encoding="utf-8",
+    )
+    scene_path = tmp_path / "espresso.yaml"
+    scene_path.write_text(
+        """video: {length: 2s, fps: 10, size: 640x480, quality: low}
+import: [models/espresso_cup.model.yaml]
+objects:
+  hero:
+    use: espresso_cup
+    params: {saucer_h: 0.015}
+    position: center
+    controls:
+      spin_cup:    {part: cup,    type: rotate, axis: z, pivot: cup_axis}
+      spin_handle: {part: handle, type: rotate, axis: z, pivot: cup_axis}
+      spin_lug:    {part: lug,    type: rotate, axis: z, pivot: cup_axis}
+    states:
+      s0:   {spin_cup: 0,   spin_handle: 0,   spin_lug: 0}
+      s90:  {spin_cup: 90,  spin_handle: 90,  spin_lug: 90}
+      s180: {spin_cup: 180, spin_handle: 180, spin_lug: 180}
+story:
+  - {object: hero, from: s0, to: s90, time: 0-1s}
+  - {object: hero, from: s90, to: s180, time: 1-2s}
+scene: {light: studio_soft}
+camera: {view: three_quarter, shot: medium, fit: box, look_at: hero}
+output: espresso.mp4
+""",
+        encoding="utf-8",
+    )
+
+    out = compile_file(scene_path)
+    assert out.warnings == []
+    nodes = {n.id: n for n in out.ir.objects}
+
+    # Overridden saucer_h=0.015 puts cup_axis at (0, 0, 0.015) in hero object frame.
+    # cup already has origin (0, 0, 0.015) -> local pivot vanishes; handle has origin (0, 0, 0) -> (0, 0, 0.015).
+    # lug has origin (0.04, 0, 0.025) -> local pivot = cup_axis - origin = (-0.04, 0, -0.01).
+    assert nodes["hero.cup"].transform.location == pytest.approx((0.0, 0.0, 0.015), abs=1e-6)
+    assert nodes["hero.cup"].pivot is None
+    assert nodes["hero.handle"].transform.location == pytest.approx((0.0, 0.0, 0.0), abs=1e-6)
+    assert nodes["hero.handle"].pivot == pytest.approx((0.0, 0.0, 0.015), abs=1e-6)
+    assert nodes["hero.lug"].transform.location == pytest.approx((0.04, 0.0, 0.025), abs=1e-6)
+    assert nodes["hero.lug"].pivot == pytest.approx((-0.04, 0.0, -0.01), abs=1e-6)
+
+    # Verify handle and lug orbit cup_axis at constant radial distance across 0, 90, 180 deg.
+    z_tracks = {t.target.object: t.keys for t in out.ir.tracks if t.target.channel == "rotation_euler.z"}
+    assert "hero.cup" in z_tracks and "hero.handle" in z_tracks and "hero.lug" in z_tracks
+
+    def angle_at(node_id: str, frame: int) -> float:
+        ks = z_tracks[node_id]
+        for k in ks:
+            if k.frame == frame:
+                return k.value
+        # Linear interpolation between start (0) and end (20)
+        return ks[0].value + (ks[-1].value - ks[0].value) * (frame - ks[0].frame) / (ks[-1].frame - ks[0].frame)
+
+    def orbit_point(node_id: str, pt_in_part: tuple[float, float, float], frame: int) -> tuple[float, float, float]:
+        loc = nodes[node_id].transform.location
+        piv = nodes[node_id].pivot or (0.0, 0.0, 0.0)
+        theta = angle_at(node_id, frame)
+        rx = pt_in_part[0] - piv[0]
+        ry = pt_in_part[1] - piv[1]
+        rz = pt_in_part[2] - piv[2]
+        ox = loc[0] + piv[0] + rx * math.cos(theta) - ry * math.sin(theta)
+        oy = loc[1] + piv[1] + rx * math.sin(theta) + ry * math.cos(theta)
+        oz = loc[2] + piv[2] + rz
+        return (ox, oy, oz)
+
+    handle_tip_local = (0.048, 0.0, 0.015 + 0.028)
+    for frame, exp_xy in ((0, (0.048, 0.0)), (10, (0.0, 0.048)), (20, (-0.048, 0.0))):
+        p_handle = orbit_point("hero.handle", handle_tip_local, frame)
+        p_lug = orbit_point("hero.lug", (0.0, 0.0, 0.0), frame)
+        assert math.hypot(p_handle[0], p_handle[1]) == pytest.approx(0.048, abs=1e-6)
+        assert (p_handle[0], p_handle[1]) == pytest.approx(exp_xy, abs=1e-6)
+        assert p_handle[2] == pytest.approx(0.043, abs=1e-6)
+        assert math.hypot(p_lug[0], p_lug[1]) == pytest.approx(0.04, abs=1e-6)
+        assert p_lug[2] == pytest.approx(0.025, abs=1e-6)
+
+
+def test_unknown_custom_pivot_anchor_still_fails(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    (models_dir / "cup.model.yaml").write_text(
+        """model: cup
+model_version: 1.0.0
+params:
+  h: {type: number, default: 0.01}
+anchors:
+  cup_axis: [0, 0, "$h"]
+parts:
+  body: {op: cylinder, radius: 0.03, height: 0.05}
+""",
+        encoding="utf-8",
+    )
+    scene_path = tmp_path / "bad_pivot.yaml"
+    scene_path.write_text(
+        """video: {length: 2s, fps: 10, size: 640x480, quality: low}
+import: [models/cup.model.yaml]
+objects:
+  hero:
+    use: cup
+    controls:
+      spin: {part: body, type: rotate, axis: z, pivot: cup_axi}
+output: out.mp4
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(Stage1Error) as exc:
+        compile_file(scene_path)
+    diag = exc.value.items[0]
+    assert diag.code == "E_UNKNOWN_ANCHOR"
+    assert "Unknown pivot anchor 'cup_axi'" in diag.message
+    assert "cup_axis" in diag.message
+    assert diag.hint is not None and "cup_axis" in diag.hint
