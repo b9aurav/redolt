@@ -32,7 +32,7 @@ import {
   buildNewSceneTemplate,
   removeImportFromSceneYaml,
 } from "../src/catalog/templates";
-import { createStudioActions } from "../src/actions/site-actions";
+import { bindStudioActions, createStudioActions } from "../src/actions/site-actions";
 import { buildSceneZipBytes } from "../src/export/bundle";
 import { buildZipBytes, crc32, sanitizeZipEntryPath } from "../src/export/zip";
 import {
@@ -1539,7 +1539,10 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("scene.floor") &&
       authorInstr.includes("anchors:") &&
       authorInstr.includes("sensible defaults") &&
-      authorInstr.includes("controls: {spin: {part: cup, type: rotate, axis: z, pivot: center}}"),
+      authorInstr.includes("spin_cup:") &&
+      authorInstr.includes("spin_handle:") &&
+      authorInstr.includes("pivot: cup_axis") &&
+      authorInstr.includes("pivot: anchor_name"),
     "scene_author should include single-pass apply_bundle workflow, anti-silent-drop, defaults-without-pausing, golden schema reference, and no-render_cruse rule",
   );
   for (const specName of ["scene_validator", "lookdev_agent"]) {
@@ -1865,20 +1868,42 @@ test("apply_bundle: validates in memory before confirming, isolates Problems, ca
 
   let confirmCount = 0;
   let nextConfirmDecision = true;
+  const confirmMutation = async () => {
+    confirmCount += 1;
+    return nextConfirmDecision;
+  };
   const actions = createStudioActions({
     editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
     viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
     transport,
     baseUrl: "http://127.0.0.1:8081/redolt/",
     fallbackModels: [],
-    confirmAction: async () => {
-      confirmCount += 1;
-      return nextConfirmDecision;
-    },
   });
   const applyBundle = actions.find((a) => a.name === "apply_bundle");
-  assert.ok(applyBundle, "apply_bundle action must be registered");
-  assert.equal(applyBundle!.effect, "write");
+  const updateScene = actions.find((a) => a.name === "update_scene_yaml");
+  const updateModel = actions.find((a) => a.name === "update_model_yaml");
+  assert.ok(applyBundle && updateScene && updateModel, "all write actions must be registered");
+  assert.equal(applyBundle!.effect, "irreversible");
+  assert.equal(applyBundle!.effect, updateScene!.effect);
+  assert.equal(applyBundle!.effect, updateModel!.effect);
+  assert.equal(applyBundle!.availability, updateModel!.availability);
+  const boundDefs: Array<{ name: string; effect: string; availability?: string }> = [];
+  bindStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: fakeViewport as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  }).forEach((d) => boundDefs.push({ name: d.name, effect: d.effect, availability: d.availability }));
+  const boundByName = new Map(boundDefs.map((d) => [d.name, d]));
+  assert.deepEqual(
+    { effect: boundByName.get("apply_bundle")?.effect, availability: boundByName.get("apply_bundle")?.availability },
+    { effect: boundByName.get("update_scene_yaml")?.effect, availability: boundByName.get("update_scene_yaml")?.availability },
+  );
+  assert.deepEqual(
+    { effect: boundByName.get("apply_bundle")?.effect, availability: boundByName.get("apply_bundle")?.availability },
+    { effect: boundByName.get("update_model_yaml")?.effect, availability: boundByName.get("update_model_yaml")?.availability },
+  );
 
   const nextModelYaml =
     "model: cup\nmodel_version: 1.0.0\nparts:\n  body: {op: cylinder, radius: 0.03, height: 0.05}\n";
@@ -1892,14 +1917,14 @@ test("apply_bundle: validates in memory before confirming, isolates Problems, ca
   assert.equal(emptyRes.valid, false);
   assert.equal(confirmCount, 0);
 
-  // 2. Invalid bundle: CHECK fails -> returns valid: false WITHOUT calling confirmAction or touching live Problems
+  // 2. Invalid bundle: CHECK fails -> returns valid: false WITHOUT calling confirmMutation or touching live Problems
   const invalidPromise = applyBundle!.execute(
     {
       models: [{ path: "models/cup.model.yaml", yaml: nextModelYaml }],
       scene_yaml: "bad: yaml",
       summary: "broken draft",
     },
-    { callerOrigin: "local" },
+    { callerOrigin: "local", confirmMutation },
   );
   for (let i = 0; i < 20 && workers[0].posted.length < 2; i += 1) {
     await new Promise((r) => setTimeout(r, 5));
@@ -1934,7 +1959,7 @@ test("apply_bundle: validates in memory before confirming, isolates Problems, ca
       scene_yaml: nextSceneYaml,
       summary: "espresso cup",
     },
-    { callerOrigin: "local" },
+    { callerOrigin: "local", confirmMutation },
   );
   for (let i = 0; i < 20 && workers[0].posted.length < 3; i += 1) {
     await new Promise((r) => setTimeout(r, 5));
@@ -1960,7 +1985,7 @@ test("apply_bundle: validates in memory before confirming, isolates Problems, ca
       scene_yaml: nextSceneYaml,
       summary: "espresso cup",
     },
-    { callerOrigin: "local" },
+    { callerOrigin: "local", confirmMutation },
   );
   for (let i = 0; i < 20 && workers[0].posted.length < 4; i += 1) {
     await new Promise((r) => setTimeout(r, 5));
