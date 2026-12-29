@@ -1,10 +1,13 @@
 import "./styles.css";
 import { ActivityTracker } from "./activity-tracker";
+import { ConfirmationManager, isTimeoutOrAbortError } from "./actions/confirm-queue";
 import {
   BUNDLED_EXAMPLES,
   bindStudioActions,
+  validateActionDraftBeforeConfirm,
   type ActionDefinition,
   type ModelCatalogEntry,
+  type StudioActionContext,
 } from "./actions/site-actions";
 import {
   STUDIO_SYNC_CHANNEL,
@@ -51,6 +54,8 @@ interface RuntimeEngine {
   mockLLM?: boolean;
   publisherFundedLLM?: boolean;
   byokKey?: string;
+  modelOverride?: string;
+  trace?: EventTarget;
   onActionConfirm: (items: ActionItem[]) => Promise<boolean>;
   onConsent: (info: unknown) => Promise<unknown>;
 }
@@ -172,8 +177,19 @@ function reviewDetails(
   return {};
 }
 
-function openConfirmationDialog(content: DialogContent): Promise<boolean> {
+function openConfirmationDialog(
+  content: DialogContent,
+  cancelOpts?: {
+    signal?: AbortSignal;
+    registerCloser?: (fn: (reason: string) => void) => () => void;
+  },
+): Promise<boolean> {
+  if (cancelOpts?.signal?.aborted) {
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
+    let settled = false;
+    let aborted = false;
     const dialog = document.createElement("dialog");
     dialog.className = "assistant-review";
     dialog.setAttribute("aria-labelledby", "assistant-review-title");
@@ -213,7 +229,13 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
     confirmBtn.textContent = content.confirm;
-    confirmBtn.addEventListener("click", () => dialog.close("confirm"));
+    confirmBtn.addEventListener("click", () => {
+      if (aborted || cancelOpts?.signal?.aborted) {
+        dialog.close("aborted");
+        return;
+      }
+      dialog.close("confirm");
+    });
 
     const declineBtn = document.createElement("button");
     declineBtn.type = "button";
@@ -221,10 +243,37 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
     declineBtn.textContent = content.decline;
     declineBtn.addEventListener("click", () => dialog.close("decline"));
 
-    dialog.addEventListener("close", () => {
-      const confirmed = dialog.returnValue === "confirm";
+    const unregisterCloser = cancelOpts?.registerCloser?.(() => {
+      aborted = true;
+      if (dialog.open) {
+        dialog.close("aborted");
+      } else {
+        cleanupAndResolve(false);
+      }
+    });
+
+    const onAbort = () => {
+      aborted = true;
+      if (dialog.open) {
+        dialog.close("aborted");
+      } else {
+        cleanupAndResolve(false);
+      }
+    };
+    cancelOpts?.signal?.addEventListener("abort", onAbort, { once: true });
+
+    const cleanupAndResolve = (confirmed: boolean) => {
+      if (settled) return;
+      settled = true;
+      unregisterCloser?.();
+      cancelOpts?.signal?.removeEventListener("abort", onAbort);
       dialog.remove();
       resolve(confirmed);
+    };
+
+    dialog.addEventListener("close", () => {
+      const confirmed = dialog.returnValue === "confirm" && !aborted && !cancelOpts?.signal?.aborted;
+      cleanupAndResolve(confirmed);
     });
 
     dialog.append(exact, confirmBtn, declineBtn);
@@ -236,7 +285,12 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
 function confirmStudioAction(
   action: string,
   args: Record<string, unknown>,
-  options?: { hasModelPath?: (relPath: string) => boolean; sceneFilename?: string },
+  options?: {
+    hasModelPath?: (relPath: string) => boolean;
+    sceneFilename?: string;
+    signal?: AbortSignal;
+    registerCloser?: (fn: (reason: string) => void) => () => void;
+  },
 ): Promise<boolean> {
   const details = reviewDetails(action, args, options);
   if (details.refusal) {
@@ -271,11 +325,14 @@ function confirmStudioAction(
       title: count > 1 ? `Apply ${count} files?` : baseCopy.title,
     };
   }
-  return openConfirmationDialog({
-    ...copy,
-    details,
-    exact: `${action} on ${window.location.origin} (irreversible)\n${JSON.stringify(args, null, 2)}`,
-  });
+  return openConfirmationDialog(
+    {
+      ...copy,
+      details,
+      exact: `${action} on ${window.location.origin} (irreversible)\n${JSON.stringify(args, null, 2)}`,
+    },
+    { signal: options?.signal, registerCloser: options?.registerCloser },
+  );
 }
 
 function keepFocusInChat(): void {
@@ -293,56 +350,150 @@ async function bootAssistant(
   options?: {
     hasModelPath?: (relPath: string) => boolean;
     sceneFilename?: () => string;
+    actionContext?: StudioActionContext;
+    onBadgeSync?: () => void;
   },
 ): Promise<void> {
   try {
     const runtimeIndexUrl = new URL("runtime/index.js", siteBase).href;
     const runtimeMod = (await import(/* @vite-ignore */ runtimeIndexUrl)) as {
-      boot: (selector: string, opts: { originUrl: string; sandboxWorkerUrl: string }) => Promise<{ engine: RuntimeEngine }>;
+      boot: (selector: string, opts: { originUrl: string; sandboxWorkerUrl: string }) => Promise<{ engine: RuntimeEngine; trace?: EventTarget }>;
     };
     const booted = await runtimeMod.boot("#agent-app", {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
     const engine = booted.engine;
+    const trace = booted.trace ?? engine.trace;
     const defaultReview = engine.onActionConfirm;
     const defaultConsent = engine.onConsent;
-    let actionConfirmQueue: Promise<void> = Promise.resolve();
-    const enqueueActionConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
-      const next = actionConfirmQueue.then(fn, fn);
-      actionConfirmQueue = next.then(
-        () => undefined,
-        () => undefined,
-      );
-      return next;
+    const confirmMgr = new ConfirmationManager();
+    let lastHealthyBadge: { className: string; textContent: string; title: string } | null = null;
+    let lastFailureWasTimeout = false;
+
+    const captureHealthyBadge = () => {
+      const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
+      if (!badge || badge.classList.contains("error") || needsByokKey(engine)) return;
+      lastHealthyBadge = {
+        className: badge.className,
+        textContent: badge.textContent || "",
+        title: badge.title || "",
+      };
     };
 
-    engine.onActionConfirm = (items: ActionItem[]) =>
-      enqueueActionConfirm(async () => {
-        const pageOrigin = new URL(document.URL).origin;
-        if (items.length > 1) {
-          for (const item of items) {
-            if (item.origin === pageOrigin && Object.hasOwn(DIALOGS, item.action)) {
-              throw new Error(
-                `Nothing ran. "${DIALOGS[item.action].confirm}" requires its own confirmation.`,
-              );
-            }
+    const restoreBadgeAfterTimeout = (timedOutText?: string) => {
+      if (needsByokKey(engine)) return;
+      const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
+      if (!badge || !badge.classList.contains("error")) return;
+      if (lastHealthyBadge && lastHealthyBadge.className.includes("real")) {
+        badge.className = lastHealthyBadge.className;
+        badge.textContent = lastHealthyBadge.textContent;
+        badge.title = timedOutText || lastHealthyBadge.title;
+      } else {
+        badge.className = "ns-llmbadge pending";
+        badge.textContent = timedOutText || "LLM configured — awaiting verification";
+        badge.title = "Configured API key is saved; last request did not finish in 90s.";
+      }
+      options?.onBadgeSync?.();
+    };
+
+    trace?.addEventListener("event", (rawEvent: Event) => {
+      const ev = (rawEvent as CustomEvent<{
+        phase?: string;
+        kind?: string;
+        status?: string;
+        error?: unknown;
+      }>).detail;
+      if (!ev) return;
+      if (ev.kind === "run" && ev.phase === "start") {
+        lastFailureWasTimeout = false;
+        captureHealthyBadge();
+        confirmMgr.startRun();
+      } else if (ev.kind === "model_call" && ev.phase === "end") {
+        if (ev.status === "error") {
+          if (isTimeoutOrAbortError(ev.error) && !needsByokKey(engine)) {
+            lastFailureWasTimeout = true;
+            restoreBadgeAfterTimeout("LLM configured — last request timed out");
+          }
+        } else {
+          lastFailureWasTimeout = false;
+          captureHealthyBadge();
+        }
+      } else if (ev.kind === "run" && ev.phase === "end") {
+        if (ev.status === "error" || isTimeoutOrAbortError(ev.error)) {
+          confirmMgr.abortActive(String(ev.error || "run_ended"));
+          if ((lastFailureWasTimeout || isTimeoutOrAbortError(ev.error)) && !needsByokKey(engine)) {
+            restoreBadgeAfterTimeout("LLM configured — last request timed out");
           }
         }
-        let confirmed = false;
-        const own = items.length === 1 && items[0].origin === pageOrigin;
-        if (own && Object.hasOwn(DIALOGS, items[0].action)) {
-          const item = items[0];
-          confirmed = await confirmStudioAction(item.action, item.arguments || {}, {
-            hasModelPath: options?.hasModelPath,
-            sceneFilename: options?.sceneFilename?.(),
-          });
-        } else {
-          confirmed = await defaultReview(items);
+      }
+    });
+
+    const agentAppRoot = document.getElementById("agent-app");
+    agentAppRoot?.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("#ns-newchat")) return;
+      confirmMgr.abortActive("new_chat");
+      lastFailureWasTimeout = false;
+      if (!needsByokKey(engine)) {
+        const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
+        if (badge && badge.classList.contains("error")) {
+          restoreBadgeAfterTimeout(lastHealthyBadge?.textContent || "LLM configured — awaiting verification");
         }
-        keepFocusInChat();
-        return confirmed;
-      });
+      }
+      options?.onBadgeSync?.();
+    });
+
+    engine.onActionConfirm = (items: ActionItem[]) => {
+      const { runId, signal } = confirmMgr.getCurrentRun();
+      return confirmMgr.enqueue(
+        async (runSignal) => {
+          const pageOrigin = new URL(document.URL).origin;
+          if (items.length > 1) {
+            for (const item of items) {
+              if (item.origin === pageOrigin && Object.hasOwn(DIALOGS, item.action)) {
+                throw new Error(
+                  `Nothing ran. "${DIALOGS[item.action].confirm}" requires its own confirmation.`,
+                );
+              }
+            }
+          }
+          if (runSignal.aborted) return false;
+          let confirmed = false;
+          const own = items.length === 1 && items[0].origin === pageOrigin;
+          if (own && Object.hasOwn(DIALOGS, items[0].action)) {
+            const item = items[0];
+            if (options?.actionContext) {
+              const validationFailure = await validateActionDraftBeforeConfirm(
+                options.actionContext,
+                item.action,
+                item.arguments || {},
+                "local",
+              );
+              if (runSignal.aborted) return false;
+              if (validationFailure) {
+                const err = new Error(
+                  String(validationFailure.message || "YAML failed validation."),
+                ) as Error & { toolResult?: string };
+                err.toolResult = JSON.stringify(validationFailure);
+                throw err;
+              }
+            }
+            confirmed = await confirmStudioAction(item.action, item.arguments || {}, {
+              hasModelPath: options?.hasModelPath,
+              sceneFilename: options?.sceneFilename?.(),
+              signal: runSignal,
+              registerCloser: (fn) => confirmMgr.registerActiveModal(fn),
+            });
+          } else {
+            confirmed = await defaultReview(items);
+          }
+          keepFocusInChat();
+          return confirmed && !runSignal.aborted;
+        },
+        { runId, signal },
+      );
+    };
 
     engine.onConsent = async (info: unknown) => {
       const decision = await defaultConsent(info);
@@ -544,7 +695,15 @@ async function main(): Promise<void> {
 
   const fallbackModels: ModelCatalogEntry[] = [];
   const examplesCatalog: Record<string, BundledExampleEntry> = { ...BUNDLED_EXAMPLES };
-  const actionDefs = bindStudioActions({
+  const surfaceNotice = (message: string, variant: "warning" | "info" = "warning") => {
+    const hintEl = document.getElementById("export-hint");
+    const hintTextEl = document.getElementById("export-hint-text") ?? hintEl;
+    if (!hintEl || !hintTextEl) return;
+    hintEl.classList.toggle("has-warning", variant === "warning");
+    hintTextEl.textContent = message;
+    hintEl.hidden = false;
+  };
+  const actionContext: StudioActionContext = {
     editor,
     viewport,
     transport,
@@ -552,7 +711,9 @@ async function main(): Promise<void> {
     fallbackModels,
     examplesCatalog,
     activity,
-  });
+    onNotice: surfaceNotice,
+  };
+  const actionDefs = bindStudioActions(actionContext);
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
   );
@@ -887,20 +1048,11 @@ async function main(): Promise<void> {
   // Sync dynamic example catalog from py/manifest.json before registering actions with runtime
   syncExampleSelectOptions(exampleSelect, await loadExampleCatalog(siteBase));
 
-  // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
-  // before preload meshes and Pyodide worker downloads compete for connections.
-  await bootAssistant(siteBase, {
-    hasModelPath: (relPath) => editor.hasModel(relPath),
-    sceneFilename: () => editor.getFilename(),
-  });
-
   // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure
   const topbarModelBtn = document.getElementById("topbar-model-btn");
   const topbarModelLabel = document.getElementById("topbar-model-label");
   const agentAppEl = document.getElementById("agent-app");
   const devCloseBtn = document.getElementById("studio-dev-close") as HTMLButtonElement | null;
-  const settingsDisclosure = agentAppEl?.querySelector<HTMLDetailsElement>("details.ns-settings") ?? null;
-  const settingsSummary = settingsDisclosure?.querySelector<HTMLElement>(":scope > summary") ?? null;
 
   const getDevToggle = () => agentAppEl?.querySelector<HTMLButtonElement>("#ns-devtoggle") ?? null;
   const getDevPanel = () => agentAppEl?.querySelector<HTMLElement>(".ns-dev") ?? null;
@@ -919,7 +1071,7 @@ async function main(): Promise<void> {
       topbarModelLabel.textContent = "Model · ready";
     } else if (badge.classList.contains("pending")) {
       topbarModelBtn.classList.add("is-warn");
-      topbarModelLabel.textContent = "Model · configured";
+      topbarModelLabel.textContent = /timed out/i.test(raw) ? "Model · timeout" : "Model · configured";
     } else if (badge.classList.contains("error") || badge.classList.contains("mock")) {
       topbarModelBtn.classList.add("is-err");
       topbarModelLabel.textContent = badge.classList.contains("mock") ? "Model · mock" : "Model · key needed";
@@ -928,6 +1080,18 @@ async function main(): Promise<void> {
     }
     topbarModelBtn.title = raw ? `${raw} (click to open AI model settings)` : "Open AI model settings";
   };
+
+  // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
+  // before preload meshes and Pyodide worker downloads compete for connections.
+  await bootAssistant(siteBase, {
+    hasModelPath: (relPath) => editor.hasModel(relPath),
+    sceneFilename: () => editor.getFilename(),
+    actionContext,
+    onBadgeSync: syncTopbarModel,
+  });
+
+  const settingsDisclosure = agentAppEl?.querySelector<HTMLDetailsElement>("details.ns-settings") ?? null;
+  const settingsSummary = settingsDisclosure?.querySelector<HTMLElement>(":scope > summary") ?? null;
 
   if (agentAppEl) {
     syncTopbarModel();
@@ -1030,7 +1194,7 @@ async function main(): Promise<void> {
       ch.addEventListener("message", (event) => {
         const msg = event.data as { type?: string; yaml?: string } | null;
         if (msg?.type === "CONFIRMED_YAML" && typeof msg.yaml === "string") {
-          editor.setYaml(msg.yaml);
+          editor.setYaml(msg.yaml, undefined, { activateTab: true });
           if (transport.getState() === "READY") {
             void runCompileNow();
           }

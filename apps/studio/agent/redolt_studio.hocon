@@ -163,8 +163,6 @@ output: espresso.mp4
                 "website_get_model_yaml",
                 "website_list_available_models",
                 "website_check_scene",
-                "website_update_model_yaml",
-                "website_update_scene_yaml",
                 "website_load_example_scene"
             ]
         },

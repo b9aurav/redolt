@@ -354,13 +354,20 @@ export class StudioEditor {
 
   private normalizeFileRef(rawFile?: string | null): string | null {
     if (!rawFile) return null;
-    const cleaned = rawFile.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    let cleaned = rawFile.trim().replace(/\\/g, "/").replace(/^\/tmp\/project\//, "").replace(/^\.\//, "");
     if (!cleaned) return null;
     const idx = cleaned.indexOf("models/");
     if (idx >= 0) {
       return cleaned.slice(idx);
     }
+    if (!cleaned.includes("/") && cleaned.endsWith(".model.yaml")) {
+      return `models/${cleaned}`;
+    }
     return cleaned;
+  }
+
+  private normalizeModelPath(rawPath: string): string {
+    return this.normalizeFileRef(rawPath) ?? rawPath.trim().replace(/^\.\//, "");
   }
 
   private getVisibleModelTabs(): string[] {
@@ -389,12 +396,12 @@ export class StudioEditor {
   }
 
   isCustomModel(relPath: string): boolean {
-    const norm = relPath.trim().replace(/^\.\//, "");
+    const norm = this.normalizeModelPath(relPath);
     return this.customModelPaths.has(norm) && !isBundledModelPath(norm);
   }
 
   hasModel(relPath: string): boolean {
-    const norm = relPath.trim().replace(/^\.\//, "");
+    const norm = this.normalizeModelPath(relPath);
     return (
       isBundledModelPath(norm) ||
       this.modelBaselines.has(norm) ||
@@ -419,7 +426,7 @@ export class StudioEditor {
   }
 
   isModelDirty(relPath: string): boolean {
-    const norm = relPath.trim().replace(/^\.\//, "");
+    const norm = this.normalizeModelPath(relPath);
     if (norm === this.sceneFilename) return false;
     if (this.isCustomModel(norm)) return true;
     const buf = this.modelBuffers.get(norm);
@@ -655,15 +662,20 @@ export class StudioEditor {
   }
 
   getModelYaml(relPath: string): string | null {
-    const norm = relPath.trim().replace(/^\.\//, "");
+    const norm = this.normalizeModelPath(relPath);
     if (this.activeTabPath === norm) {
       this.modelBuffers.set(norm, this.textarea.value);
     }
     return this.modelBuffers.get(norm) ?? this.modelBaselines.get(norm) ?? null;
   }
 
-  setModelYaml(relPath: string, yamlText: string, baseline?: string | null): number {
-    const norm = relPath.trim().replace(/^\.\//, "");
+  setModelYaml(
+    relPath: string,
+    yamlText: string,
+    baseline?: string | null,
+    options?: { activate?: boolean },
+  ): number {
+    const norm = this.normalizeModelPath(relPath);
     if (baseline !== undefined && baseline !== null && !this.modelBaselines.has(norm)) {
       this.modelBaselines.set(norm, baseline);
     }
@@ -671,12 +683,13 @@ export class StudioEditor {
       this.customModelPaths.add(norm);
     }
     this.modelBuffers.set(norm, yamlText);
-    if (this.activeTabPath !== norm) {
+    if (options?.activate !== false && this.activeTabPath !== norm) {
       this.switchTab(norm);
     }
     if (this.activeTabPath === norm) {
       this.textarea.value = yamlText;
       this.textarea.setAttribute("aria-label", `Model YAML editor (${norm})`);
+      this.syncOverlayScroll();
     }
     this.version += 1;
     this.renderTabs();
@@ -791,6 +804,7 @@ export class StudioEditor {
       clearModelOverrides?: boolean;
       presetName?: string | null;
       uploadedFilename?: string | null;
+      activateTab?: boolean;
     },
   ): number {
     const prevSceneFilename = this.sceneFilename;
@@ -818,13 +832,14 @@ export class StudioEditor {
       }
       this.tabViewStates.clear();
       this.activeTabPath = this.sceneFilename;
-    } else if (this.activeTabPath === prevSceneFilename) {
+    } else if (options?.activateTab || this.activeTabPath === prevSceneFilename) {
       this.activeTabPath = this.sceneFilename;
     }
 
     if (this.activeTabPath === this.sceneFilename) {
       this.textarea.value = yamlText;
       this.textarea.setAttribute("aria-label", `Scene YAML editor (${this.sceneFilename})`);
+      this.syncOverlayScroll();
     }
 
     this.version += 1;
