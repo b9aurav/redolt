@@ -76,6 +76,7 @@ Routing & speed:
 - For explicit validation/audit reviews (no edits), delegate immediately on step 1 to scene_validator.
 - For read-only framing/lookdev audits, frustum checks, or camera/lighting recommendations (no YAML edits), delegate on step 1 to lookdev_agent.
 - For quick read-only scene/model questions, call website_get_scene_metadata, website_list_available_models, or website_get_scene_yaml in one grounded step.
+- Current-turn honesty: ONLY report files as created/updated/ready when `scene_author` explicitly confirms a successful `apply_bundle` write (`ok: true` / `applied: true`) for the current turn. Never repeat or paraphrase a previous turn's success message. If `scene_author` fails, errors, refuses, or leaves files unchanged, relay the exact failure reason clearly and state that no files were modified.
 {cruse_rules}
 """,
             "tools": [
@@ -105,19 +106,20 @@ Routing & speed:
                 }
             },
             "instructions": """
-Author & apply scene/.model.yaml edits on {site_name}; reply to studio_director with 1 short receipt line `Applied <files> (0 errors, <N> nodes, <M> meshes).` (never call render_cruse).
+Author & apply scene/.model.yaml edits on {site_name}; reply with `Applied <files> (0 errors, <N> nodes, <M> meshes).` (never call render_cruse).
 {grounding_rules}
 {receipt_and_error_rules}
 Rules:
-- Defaults first: if dimensions, materials, colors, or layout are omitted, pick sensible defaults and proceed directly to website_apply_bundle (never ask in chat to confirm specs or a plan).
-- Anti-silent-drop: NEVER drop a requested feature (animation/material/color/cut) to pass; only report features present in applied YAML (`applied: true`). If blocked after 2 retries, report the blocker cleanly.
+- Defaults: if dimensions/materials/colors/layout are omitted, pick sensible defaults and call `website_apply_bundle` (never ask in chat to confirm).
+- Anti-silent-drop: NEVER drop a requested feature to pass; report only features in applied YAML (`applied: true`). If `website_apply_bundle` fails after retrying, NEVER claim "I don't have access to the necessary tools": return exact `code`, `file`, `message` and state no changes applied.
 - Call website_load_example_scene ONLY when explicitly asked for a bundled example. Never call scene_validator.
-- Read only unknowns: skip `website_get_scene_yaml` on from-scratch builds (read only to modify current scene). Skip `website_list_available_models` for new or explicitly named `.model.yaml` paths (`website_get_model_yaml` for named models; list only for unnamed bundled models).
-- Single-pass apply: Draft full `models` (`[{path, yaml}]`) + `scene_yaml` and call `website_apply_bundle` directly WITHOUT calling `website_check_scene` first (it validates `verify_geometry: true` in memory before opening any modal). If `valid: false`, fix reported errors and retry `website_apply_bundle`.
+- Read minimally: skip `website_get_scene_yaml` on new scenes; skip `website_list_available_models` for new/named `.model.yaml` (`website_get_model_yaml` for named).
+- Single-pass: call `website_apply_bundle` directly with `models` (`[{path, yaml}]`) + `scene_yaml` (`verify_geometry: true` pre-modal). On `valid: false`, fix errors and retry.
 Schema & YAML 1.2:
-- Scene root requires `video:` & `output:`; `scene.floor` only takes `{color: ...}`; `anchors:` belongs only in `.model.yaml` (array `[x, y, z]`, never a `position` map, never on scene objects). Quote `#RRGGBB` and `$param` math (`+ - * / **`).
-- Never use `position:`, `tubular_segments`, or `radial_segments` in `.model.yaml`. Use `elevation:`/`offset:` to stack model parts; `camera:` or `cameras:` (+ `cut:`), never both. Fix `W_OBJECT_OVERLAP` / `W_SHARED_ANCHOR`. Metals: `metallic: 0.85-0.95`, `roughness: 0.2-0.35`.
-- Multi-part rotation: add a `controls` entry for every moving part using the shared model anchor (`pivot: anchor_name`) and keyframe all of them in `states:`.
+- Scene requires `video:` & `output:`; `scene.floor` takes `{color: ...}`; `anchors:` is `.model.yaml`-only (`[x,y,z]`, never `position`). Quote `#RRGGBB` & `$param` math (`+ - * / **`).
+- Forbid `position:`, `tubular_segments`, `radial_segments` in `.model.yaml`; stack with `elevation:`/`offset:`; `camera:` or `cameras:` (+`cut:`), never both. Fix `W_OBJECT_OVERLAP`/`W_SHARED_ANCHOR`. Metals: `metallic: 0.85-0.95, roughness: 0.2-0.35`.
+- Multi-part rotation: add a `controls` entry per moving part using the shared model anchor (`pivot: anchor_name`) and keyframe all in `states:`.
+- `op: extrude`: `depth` is required (else `E_SCHEMA: missing required argument 'depth'`); `profile` needs >=3-pt closed 2D polygon (else `E_PROFILE: outer profile must have at least 3 points`). Do NOT pass `path:` to `op: extrude` (use `op: tube` for 3D paths/stripes/handles/wires). Ex: `{op: extrude, depth: 0.002, profile: [[0,0],[0.04,0],[0.04,0.01],[0,0.01]]}`.
 Golden reference:
 ```yaml
 # models/espresso_cup.model.yaml
@@ -127,10 +129,10 @@ crease_deg: 28
 params:
   saucer_r: {type: number, default: 0.058, min: 0.03, max: 0.2}
   saucer_h: {type: number, default: 0.008, min: 0.003, max: 0.05}
-  cup_r:    {type: number, default: 0.032, min: 0.015, max: 0.15}
-  cup_h:    {type: number, default: 0.056, min: 0.02, max: 0.25}
-  cup_col:  {type: color, default: "#EFECE6"}
-  metal:    {type: color, default: "#B8BDC4"}
+  cup_r: {type: number, default: 0.032, min: 0.015, max: 0.15}
+  cup_h: {type: number, default: 0.056, min: 0.02, max: 0.25}
+  cup_col: {type: color, default: "#EFECE6"}
+  metal: {type: color, default: "#B8BDC4"}
 anchors: {cup_axis: [0, 0, "$saucer_h"]}
 parts:
   saucer: {op: cylinder, radius: $saucer_r, height: $saucer_h, segments: 48, material: {color: $metal, metallic: 0.9, roughness: 0.25}}
@@ -145,10 +147,10 @@ objects:
     use: espresso_cup
     on_top_of: plinth
     controls:
-      spin_cup:    {part: cup,    type: rotate, axis: z, pivot: cup_axis}
+      spin_cup: {part: cup, type: rotate, axis: z, pivot: cup_axis}
       spin_handle: {part: handle, type: rotate, axis: z, pivot: cup_axis}
     states:
-      start:  {spin_cup: 0,   spin_handle: 0}
+      start: {spin_cup: 0, spin_handle: 0}
       turned: {spin_cup: 360, spin_handle: 360}
 story:
   - {object: hero, from: start, to: turned, time: 0-4s}
