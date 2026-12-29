@@ -20,8 +20,10 @@ import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
 import {
   MAX_CUSTOM_MODEL_FILES,
+  parseModelOverrides,
   validateModelOverridePath,
   validateSceneFilename,
+  validateScenePayloadLimits,
   validateYamlLimits,
 } from "./worker/limits";
 
@@ -66,6 +68,12 @@ const DIALOGS: Record<string, DialogCopy> = {
     confirm: "Apply model update",
     decline: "Keep current model",
   },
+  apply_bundle: {
+    title: "Apply scene & model update?",
+    sentence: "Applies validated scene and model YAML files to Redolt Studio.",
+    confirm: "Apply bundle",
+    decline: "Keep current files",
+  },
   load_example_scene: {
     title: "Load bundled example scene?",
     sentence: "Replaces editor YAML and compiles the chosen example into the viewport.",
@@ -80,7 +88,11 @@ const MODEL_TIER_RECOMMENDATION =
 const GREETING =
   "I can inspect and audit Redolt 3D scenes, create or edit parametric .model.yaml parts, adjust materials, lighting, and animation timelines, and frame the 3D camera—validated locally before any confirmed edit.";
 
-function reviewDetails(action: string, args: Record<string, unknown>): Record<string, string> & { refusal?: string } {
+function reviewDetails(
+  action: string,
+  args: Record<string, unknown>,
+  options?: { hasModelPath?: (relPath: string) => boolean; sceneFilename?: string },
+): Record<string, string> & { refusal?: string } {
   if (action === "update_scene_yaml") {
     const yaml = typeof args.yaml === "string" ? args.yaml : "";
     const limit = validateYamlLimits(yaml);
@@ -110,6 +122,40 @@ function reviewDetails(action: string, args: Record<string, unknown>): Record<st
     };
     if (typeof args.summary === "string" && args.summary.trim()) {
       details["Summary"] = args.summary.trim();
+    }
+    return details;
+  }
+  if (action === "apply_bundle") {
+    const parsedModels = parseModelOverrides(args.models);
+    if (!parsedModels.ok) {
+      return { refusal: parsedModels.message };
+    }
+    const sceneYaml = typeof args.scene_yaml === "string" ? args.scene_yaml : "";
+    const limit = validateScenePayloadLimits(sceneYaml, parsedModels.overrides);
+    if (!limit.ok) {
+      return { refusal: limit.detail ?? limit.message ?? "Bundle payload exceeds Studio limits." };
+    }
+    const files: string[] = [];
+    const previews: string[] = [];
+    for (const [relPath, yaml] of Object.entries(parsedModels.overrides)) {
+      const exists = options?.hasModelPath ? options.hasModelPath(relPath) : true;
+      const lines = yaml === "" ? 0 : yaml.split(/\r?\n/).length;
+      files.push(`${relPath} [${exists ? "update" : "create"}] (${lines} lines)`);
+      previews.push(`# ${relPath} (${exists ? "update" : "create"})\n${yaml}`);
+    }
+    if (sceneYaml.trim().length > 0) {
+      const sceneName = options?.sceneFilename ?? "scene.yaml";
+      const lines = sceneYaml.split(/\r?\n/).length;
+      files.push(`${sceneName} [update] (${lines} lines)`);
+      previews.push(`# ${sceneName} (update)\n${sceneYaml}`);
+    }
+    const details: Record<string, string> = {
+      Files: files.join("\n"),
+      "Payload size": `${limit.bytes} bytes (${limit.lines} lines)`,
+      "Bundle preview": previews.join("\n\n"),
+    };
+    if (typeof args.summary === "string" && args.summary.trim()) {
+      details.Summary = args.summary.trim();
     }
     return details;
   }
@@ -190,9 +236,9 @@ function openConfirmationDialog(content: DialogContent): Promise<boolean> {
 function confirmStudioAction(
   action: string,
   args: Record<string, unknown>,
-  options?: { hasModelPath?: (relPath: string) => boolean },
+  options?: { hasModelPath?: (relPath: string) => boolean; sceneFilename?: string },
 ): Promise<boolean> {
-  const details = reviewDetails(action, args);
+  const details = reviewDetails(action, args, options);
   if (details.refusal) {
     throw new Error(details.refusal);
   }
@@ -218,6 +264,12 @@ function confirmStudioAction(
           confirm: "Create model file",
           decline: "Do not create",
         };
+  } else if (action === "apply_bundle" && details.Files) {
+    const count = details.Files.split("\n").filter(Boolean).length;
+    copy = {
+      ...baseCopy,
+      title: count > 1 ? `Apply ${count} files?` : baseCopy.title,
+    };
   }
   return openConfirmationDialog({
     ...copy,
@@ -238,7 +290,11 @@ function needsByokKey(engine: RuntimeEngine): boolean {
 
 async function bootAssistant(
   siteBase: string,
-  options?: { hasModelPath?: (relPath: string) => boolean },
+  options?: {
+    hasModelPath?: (relPath: string) => boolean;
+    sceneFilename?: () => string;
+    enqueueConfirm?: <T>(fn: () => Promise<T>) => Promise<T>;
+  },
 ): Promise<void> {
   try {
     const runtimeIndexUrl = new URL("runtime/index.js", siteBase).href;
@@ -253,14 +309,16 @@ async function bootAssistant(
     const defaultReview = engine.onActionConfirm;
     const defaultConsent = engine.onConsent;
     let actionConfirmQueue: Promise<void> = Promise.resolve();
-    const enqueueActionConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
-      const next = actionConfirmQueue.then(fn, fn);
-      actionConfirmQueue = next.then(
-        () => undefined,
-        () => undefined,
-      );
-      return next;
-    };
+    const enqueueActionConfirm =
+      options?.enqueueConfirm ??
+      (<T>(fn: () => Promise<T>): Promise<T> => {
+        const next = actionConfirmQueue.then(fn, fn);
+        actionConfirmQueue = next.then(
+          () => undefined,
+          () => undefined,
+        );
+        return next;
+      });
 
     engine.onActionConfirm = (items: ActionItem[]) =>
       enqueueActionConfirm(async () => {
@@ -278,7 +336,10 @@ async function bootAssistant(
         const own = items.length === 1 && items[0].origin === pageOrigin;
         if (own && Object.hasOwn(DIALOGS, items[0].action)) {
           const item = items[0];
-          confirmed = await confirmStudioAction(item.action, item.arguments || {}, options);
+          confirmed = await confirmStudioAction(item.action, item.arguments || {}, {
+            hasModelPath: options?.hasModelPath,
+            sceneFilename: options?.sceneFilename?.(),
+          });
         } else {
           confirmed = await defaultReview(items);
         }
@@ -484,6 +545,16 @@ async function main(): Promise<void> {
     });
   });
 
+  let studioConfirmQueue: Promise<void> = Promise.resolve();
+  const enqueueStudioConfirm = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = studioConfirmQueue.then(fn, fn);
+    studioConfirmQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+
   const fallbackModels: ModelCatalogEntry[] = [];
   const examplesCatalog: Record<string, BundledExampleEntry> = { ...BUNDLED_EXAMPLES };
   const actionDefs = bindStudioActions({
@@ -494,6 +565,15 @@ async function main(): Promise<void> {
     fallbackModels,
     examplesCatalog,
     activity,
+    confirmAction: (action, actionArgs) =>
+      enqueueStudioConfirm(async () => {
+        const confirmed = await confirmStudioAction(action, actionArgs, {
+          hasModelPath: (relPath) => editor.hasModel(relPath),
+          sceneFilename: editor.getFilename(),
+        });
+        keepFocusInChat();
+        return confirmed;
+      }),
   });
   const actionsByName = new Map<string, ActionDefinition>(
     actionDefs.map((def) => [def.name, def]),
@@ -833,6 +913,8 @@ async function main(): Promise<void> {
   // before preload meshes and Pyodide worker downloads compete for connections.
   await bootAssistant(siteBase, {
     hasModelPath: (relPath) => editor.hasModel(relPath),
+    sceneFilename: () => editor.getFilename(),
+    enqueueConfirm: enqueueStudioConfirm,
   });
 
   // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure

@@ -6,6 +6,7 @@ import {
   loadBundledModelSource,
   parseModelParams,
   parseOutputStemFromYaml,
+  parseSceneImports,
   resolveSceneDisplayLabel,
 } from "../catalog/models";
 export { BUNDLED_EXAMPLES, type BundledExampleEntry };
@@ -31,6 +32,7 @@ export interface StudioActionContext {
   examplesCatalog?: Record<string, BundledExampleEntry>;
   activity?: ActivityTracker;
   onSceneLoaded?: (name: string) => void;
+  confirmAction?: (action: string, args: Record<string, unknown>) => Promise<boolean>;
 }
 
 export interface ActionExecutionContext {
@@ -811,10 +813,357 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
     },
   };
 
+  const applyBundle: ActionDefinition = {
+    name: "apply_bundle",
+    description:
+      "Validate models and scene YAML together in memory (verify_geometry: true), open ONE confirmation modal only when valid, and atomically apply all files with a single live compile.",
+    effect: "write",
+    availability: "local-only",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        models: {
+          type: "array",
+          maxItems: 10,
+          description:
+            "Optional list of { path, yaml } entries under models/<slug>.model.yaml to create or replace.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["path", "yaml"],
+            properties: {
+              path: {
+                type: "string",
+                minLength: 1,
+                maxLength: 160,
+                description: "Relative model path such as 'models/custom_part.model.yaml'.",
+              },
+              yaml: {
+                type: "string",
+                minLength: 1,
+                maxLength: 65536,
+                description: "Full .model.yaml contents.",
+              },
+            },
+          },
+        },
+        scene_yaml: {
+          type: "string",
+          minLength: 1,
+          maxLength: 65536,
+          description: "Optional replacement YAML for the active scene.",
+        },
+        summary: {
+          type: "string",
+          minLength: 1,
+          maxLength: 200,
+          description: "Short plain-language summary of the bundle.",
+        },
+      },
+    },
+    execute: async (args, callCtx) => {
+      if (args.models !== undefined && !Array.isArray(args.models)) {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: "E_INVALID_ARGS",
+          message: "models must be an array of { path, yaml } objects.",
+        };
+      }
+      const parsedModels = parseModelOverrides(args.models);
+      if (!parsedModels.ok) {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: parsedModels.reason,
+          message: parsedModels.message,
+        };
+      }
+      if (args.scene_yaml !== undefined && typeof args.scene_yaml !== "string") {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: "E_INVALID_ARGS",
+          message: "scene_yaml must be a string when provided.",
+        };
+      }
+      const nextSceneYaml = typeof args.scene_yaml === "string" ? args.scene_yaml : undefined;
+      const hasSceneYaml = nextSceneYaml !== undefined && nextSceneYaml.trim().length > 0;
+      const modelEntries = Object.entries(parsedModels.overrides).map(([path, yaml]) => ({
+        path,
+        yaml,
+      }));
+      if (!hasSceneYaml && modelEntries.length === 0) {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: "E_INVALID_ARGS",
+          message: "Provide scene_yaml or at least one { path, yaml } entry in models.",
+        };
+      }
+
+      const caller = callCtx?.callerOrigin || "local";
+      const sceneFilename = ctx.editor.getFilename();
+      const targetSceneYaml = hasSceneYaml ? nextSceneYaml! : ctx.editor.getYaml();
+      const candidateOverrides = {
+        ...(caller === "local" ? ctx.editor.getModelOverrides() : {}),
+        ...parsedModels.overrides,
+      };
+
+      const limitCheck = validateScenePayloadLimits(targetSceneYaml, candidateOverrides);
+      if (!limitCheck.ok) {
+        const msg = limitCheck.detail ?? limitCheck.message ?? "Bundle exceeds Studio limits.";
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: limitCheck.reason ?? "E_LIMIT_EXCEEDED",
+          message: msg,
+          errors: [
+            {
+              code: "E_LIMIT_EXCEEDED",
+              severity: "error",
+              file: sceneFilename,
+              line: 1,
+              column: 1,
+              col: 1,
+              path: "<root>",
+              message: msg,
+            },
+          ],
+          warnings: [],
+          diagnostics: [],
+        };
+      }
+
+      const runIsolatedCheck = async (yamlToCheck: string, fileLabel: string) => {
+        const fn = () =>
+          ctx.transport.check(yamlToCheck, {
+            verifyGeometry: true,
+            fileLabel,
+            caller,
+            modelOverrides: candidateOverrides,
+          });
+        return ctx.activity
+          ? await ctx.activity.run("check", `Checking ${fileLabel}…`, fn, { file: fileLabel })
+          : await fn();
+      };
+
+      const importedPaths = new Set(
+        parseSceneImports(targetSceneYaml).map((p) => p.trim().replace(/^\.\//, "")),
+      );
+      const unimportedModels = modelEntries.filter((entry) => !importedPaths.has(entry.path));
+
+      const allErrors: ReturnType<typeof formatDiags> = [];
+      const allWarnings: ReturnType<typeof formatDiags> = [];
+      const allDiagnostics: ReturnType<typeof formatDiags> = [];
+      let checkFailedReason: string | undefined;
+      let retryAfterMs: number | undefined;
+      let checkDetail: string | undefined;
+      let lastSpatialSummary: unknown;
+
+      const collectResult = (res: Awaited<ReturnType<typeof runIsolatedCheck>>, fileLabel: string) => {
+        const formatted = formatDiags(res.diagnostics, fileLabel);
+        allDiagnostics.push(...formatted);
+        allErrors.push(...formatted.filter((d) => d.severity === "error"));
+        allWarnings.push(...formatted.filter((d) => d.severity === "warning"));
+        if (res.spatialSummary !== undefined) {
+          lastSpatialSummary = res.spatialSummary;
+        }
+        if (!res.ok) {
+          checkFailedReason = checkFailedReason ?? res.reason ?? "E_INTERNAL";
+          retryAfterMs = retryAfterMs ?? res.retry_after_ms;
+          checkDetail = checkDetail ?? res.detail;
+        } else if (!res.valid && !checkFailedReason) {
+          checkFailedReason = res.reason ?? "E_SCHEMA";
+          checkDetail = checkDetail ?? res.detail;
+        }
+      };
+
+      if (hasSceneYaml || unimportedModels.length < modelEntries.length || modelEntries.length === 0) {
+        const mainRes = await runIsolatedCheck(targetSceneYaml, sceneFilename);
+        collectResult(mainRes, sceneFilename);
+      }
+
+      if (unimportedModels.length > 0 && !checkFailedReason) {
+        const probeImports = unimportedModels.map((m) => `  - ${m.path}`).join("\n");
+        const probeObjects = unimportedModels
+          .map((m, idx) => {
+            const declared = m.yaml.match(/^\s*model:\s*([A-Za-z0-9_-]+)/m)?.[1];
+            const modelId = declared ?? m.path.slice("models/".length, -".model.yaml".length);
+            return `  probe_${idx}: {use: ${modelId}, position: [${idx * 2}, 0, 0]}`;
+          })
+          .join("\n");
+        const probeYaml = [
+          "video: {length: 2s, fps: 24, size: 640x480, quality: low, seed: 1}",
+          "import:",
+          probeImports,
+          "objects:",
+          probeObjects,
+          "scene: {light: studio_soft}",
+          "camera: {view: three_quarter, shot: medium, fit: box, look_at: probe_0}",
+          "output: probe.mp4",
+          "",
+        ].join("\n");
+        const probeRes = await runIsolatedCheck(probeYaml, unimportedModels[0].path);
+        collectResult(probeRes, unimportedModels[0].path);
+      }
+
+      if (checkFailedReason || allErrors.length > 0) {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: checkFailedReason ?? "E_SCHEMA",
+          retry_after_ms: retryAfterMs,
+          message:
+            checkDetail ??
+            allErrors[0]?.message ??
+            allDiagnostics[0]?.message ??
+            "Bundle failed validation.",
+          errors: allErrors,
+          warnings: allWarnings,
+          diagnostics: allDiagnostics,
+        };
+      }
+
+      const confirmPayload: Record<string, unknown> = {};
+      if (modelEntries.length > 0) {
+        confirmPayload.models = modelEntries;
+      }
+      if (hasSceneYaml) {
+        confirmPayload.scene_yaml = nextSceneYaml;
+      }
+      const summaryText = typeof args.summary === "string" ? args.summary.trim() : "";
+      if (summaryText) {
+        confirmPayload.summary = summaryText;
+      }
+
+      const confirmFn = callCtx?.confirmMutation ?? ctx.confirmAction;
+      if (confirmFn) {
+        const confirmed = await confirmFn("apply_bundle", confirmPayload);
+        if (!confirmed) {
+          return {
+            ok: false,
+            applied: false,
+            valid: true,
+            cancelled: true,
+            reason: "user_declined",
+            message: "Visitor declined apply_bundle confirmation.",
+          };
+        }
+      }
+
+      return withMutationLock(async () => {
+        const latestSceneYaml = hasSceneYaml ? nextSceneYaml! : ctx.editor.getYaml();
+        const latestOverrides = {
+          ...(caller === "local" ? ctx.editor.getModelOverrides() : {}),
+          ...parsedModels.overrides,
+        };
+        const latestSceneFilename = ctx.editor.getFilename();
+        const latestLimit = validateScenePayloadLimits(latestSceneYaml, latestOverrides);
+        if (!latestLimit.ok) {
+          return {
+            ok: false,
+            applied: false,
+            valid: false,
+            reason: latestLimit.reason ?? "E_LIMIT_EXCEEDED",
+            message: latestLimit.detail ?? latestLimit.message,
+            errors: [],
+            warnings: [],
+          };
+        }
+
+        const baselines = new Map<string, string | null>();
+        for (const entry of modelEntries) {
+          baselines.set(entry.path, await loadBundledModelSource(ctx.baseUrl, entry.path));
+        }
+
+        const runBundleCompile = () =>
+          ctx.transport.compile(latestSceneYaml, {
+            fileLabel: latestSceneFilename,
+            caller,
+            modelOverrides: Object.keys(latestOverrides).length > 0 ? latestOverrides : undefined,
+          });
+        const compiled = ctx.activity
+          ? await ctx.activity.run("compile", `Compiling ${latestSceneFilename}…`, runBundleCompile, {
+              file: latestSceneFilename,
+            })
+          : await runBundleCompile();
+
+        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+          const formatted = formatDiags(compiled.diagnostics, latestSceneFilename);
+          return {
+            ok: false,
+            applied: false,
+            valid: false,
+            reason: compiled.reason ?? "E_SCHEMA",
+            retry_after_ms: compiled.retry_after_ms,
+            message:
+              compiled.detail ??
+              compiled.diagnostics[0]?.message ??
+              "Bundle failed compilation.",
+            errors: formatted.filter((d) => d.severity === "error"),
+            warnings: formatted.filter((d) => d.severity === "warning"),
+            diagnostics: formatted,
+          };
+        }
+
+        for (const entry of modelEntries) {
+          ctx.editor.setModelYaml(entry.path, entry.yaml, baselines.get(entry.path));
+        }
+        if (hasSceneYaml) {
+          ctx.editor.setYaml(nextSceneYaml!);
+        }
+
+        const sceneLabel =
+          typeof ctx.editor.getDisplaySceneName === "function"
+            ? ctx.editor.getDisplaySceneName()
+            : resolveSceneDisplayLabel({ yamlText: ctx.editor.getYaml() });
+        const loadVp = () =>
+          ctx.viewport.loadCompiledScene(sceneLabel, compiled.ir!, compiled.meshes!);
+        if (ctx.activity) {
+          await ctx.activity.run("compile", `Compiling ${latestSceneFilename}…`, loadVp, {
+            file: latestSceneFilename,
+          });
+        } else {
+          await loadVp();
+        }
+        ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+        const formatted = formatDiags(compiled.diagnostics, latestSceneFilename);
+        const appliedFiles = [
+          ...modelEntries.map((entry) => entry.path),
+          ...(hasSceneYaml ? [ctx.editor.getFilename()] : []),
+        ];
+
+        return {
+          ok: true,
+          applied: true,
+          valid: true,
+          files: appliedFiles,
+          warnings: formatted.filter((d) => d.severity === "warning"),
+          errors: formatted.filter((d) => d.severity === "error"),
+          nodes: compiled.ir.objects.length,
+          meshes: Object.keys(compiled.meshes).length,
+          diagnostics: formatted,
+          spatial_summary: compiled.spatialSummary ?? lastSpatialSummary,
+          elapsed_ms: compiled.elapsedMs,
+          summary: summaryText || null,
+        };
+      });
+    },
+  };
+
   return [
     getSceneYaml,
     getModelYaml,
     checkScene,
+    applyBundle,
     listAvailableModels,
     getSceneMetadata,
     setCameraView,

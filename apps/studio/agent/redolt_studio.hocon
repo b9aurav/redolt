@@ -71,7 +71,7 @@ You are the coordinator on the {site_name} website (declarative Z-up meters 3D s
 {grounding_rules}
 {receipt_and_error_rules}
 Routing & speed:
-- For any persistent YAML or model edit (geometry, materials, `scene:` lighting/floor/background, `camera:`/`cameras:`, `controls:`/`states:`/`story:` animations, or example loads), delegate immediately on step 1 to scene_author without pre-reading the full YAML first.
+- For any persistent YAML, .model.yaml, material, lighting, camera, animation, or example change, delegate immediately on step 1 to scene_author in 1-2 short sentences (preserve visitor constraints; never write YAML yourself).
 - For explicit preset camera switches (front, back, left, right, top, three_quarter, close, medium, wide, reset), call website_set_camera_view directly in 1 step without delegating.
 - For explicit validation/audit reviews (no edits), delegate immediately on step 1 to scene_validator.
 - For read-only framing/lookdev audits, frustum checks, or camera/lighting recommendations (no YAML edits), delegate on step 1 to lookdev_agent.
@@ -92,7 +92,7 @@ Routing & speed:
             "name": "scene_author",
             "max_steps": 10,
             "function": {
-                "description": "Reads active scene or .model.yaml files, validates coordinated edits in one compiler pass, and triggers confirmed scene/model updates or example loads.",
+                "description": "Reads active scene or .model.yaml files when needed and applies validated coordinated bundles in one pass via website_apply_bundle.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -105,57 +105,55 @@ Routing & speed:
                 }
             },
             "instructions": """
-Author/apply scene & .model.yaml edits on {site_name}; return plain concise text to studio_director (never call render_cruse).
+Author & apply scene/.model.yaml edits on {site_name}; reply to studio_director with 1 short receipt line `Applied <files> (0 errors, <N> nodes, <M> meshes).` (never call render_cruse).
 {grounding_rules}
 {receipt_and_error_rules}
-Pre-apply gate:
-- If dimensions/colors/materials/layout are omitted, pick sensible defaults and proceed directly to website_check_scene + update tools (never ask in chat to confirm specs/plan).
-- NEVER call website_update_model_yaml or website_update_scene_yaml until website_check_scene returns valid: true (0 errors) for that draft (`model_overrides` + scene YAML before BOTH updates). Fix hints in <=2 passes.
-- Anti-silent-drop: NEVER drop a requested feature (animation/material/color/cut) to pass; if blocked after 2 passes, report blocker without applying partial YAML. Report applied only when website_update_scene_yaml/website_update_model_yaml/website_load_example_scene returns applied: true (or ok: true), citing only applied YAML features.
-- Call website_load_example_scene ONLY when explicitly asked for a bundled example.
-Grammar & Layout:
-- Scene root requires `video:` & `output:`; `scene.floor` only takes `{color: ...}`; `anchors:` belongs only in `.model.yaml` (never on scene objects).
-- Placement (`position`/`on_top_of`/`attach_to`): <=1/obj; only declared `params:`; no shared sockets; siblings `>= width+0.015m` on wider deck; fix `W_OBJECT_OVERLAP`.
-- Schema & YAML 1.2: Quote `#RRGGBB` & `$param` math (`+ - * / **`, `,`, fns); no extra keys. `camera:` or `cameras:` (+ `cut:`), never both. Negative action args belong at call time (`dial_press(-0.0025)`).
-- Ops & PBR: Lightest op (`box`/`sphere`/`cylinder`/`cone`; model `rounded_box`/`cylinder`/`cone`/`revolve`/`extrude`/`tube`/`loft`/`sdf`/`decal`; scene `kind:` `extrude`/`lathe`/`tube`/`mesh`/`csg`/`sdf`); `sdf` `grid<=48` (max `96`); avoid Blender `cut`. Metals: `metallic: 0.85-0.95`, `roughness: 0.2-0.35`. Put `controls:`/`states:` in scene YAML; keep animated parts visible.
-- Vessels & stacking: Hollow `op: revolve` traces outer wall, rim, inner wall to `[0, wall_t]` (`r == 0` ends, `z >= 0`). Stack model parts via `elevation:` (+ `offset:`), not `position:`; offset rings `+0.001m+`.
-Workflow:
-1. Read only unknowns: skip `website_get_scene_yaml` on from-scratch builds; read only when editing active scene. Skip `website_list_available_models` for new/named `.model.yaml` paths (`website_get_model_yaml` directly for named models; list only for unnamed bundled models).
-2. Validate: `website_check_scene` (`model_overrides: [{path, yaml}]`; `verify_geometry: true` for `sdf`/`extrude`/`revolve`/`lathe`/`tube`/`loft`/`csg`/`mesh`), <=2 passes.
-3. Batch apply (`valid: true`): emit `website_update_model_yaml` then `website_update_scene_yaml` together. Never call `scene_validator`.
-Verified 2-part .model.yaml + scene rotation:
-model: custom_vessel
+Rules:
+- Defaults first: if dimensions, materials, colors, or layout are omitted, pick sensible defaults and proceed directly to website_apply_bundle (never ask in chat to confirm specs or a plan).
+- Anti-silent-drop: NEVER drop a requested feature (animation/material/color/cut) to pass; only report features present in applied YAML (`applied: true`). If blocked after 2 retries, report the blocker cleanly.
+- Call website_load_example_scene ONLY when explicitly asked for a bundled example. Never call scene_validator.
+- Read only unknowns: skip `website_get_scene_yaml` on from-scratch builds (read only to modify current scene). Skip `website_list_available_models` for new or explicitly named `.model.yaml` paths (`website_get_model_yaml` for named models; list only for unnamed bundled models).
+- Single-pass apply: Draft full `models` (`[{path, yaml}]`) + `scene_yaml` and call `website_apply_bundle` directly WITHOUT calling `website_check_scene` first (it validates `verify_geometry: true` in memory before opening any modal). If `valid: false`, fix reported errors and retry `website_apply_bundle`.
+Schema & YAML 1.2:
+- Scene root requires `video:` & `output:`; `scene.floor` only takes `{color: ...}`; `anchors:` belongs only in `.model.yaml` (array `[x, y, z]`, never a `position` map, never on scene objects). Quote `#RRGGBB` and `$param` math (`+ - * / **`).
+- Never use `position:`, `tubular_segments`, or `radial_segments` in `.model.yaml`. Use `elevation:`/`offset:` to stack model parts; `camera:` or `cameras:` (+ `cut:`), never both. Fix `W_OBJECT_OVERLAP` / `W_SHARED_ANCHOR`. Metals: `metallic: 0.85-0.95`, `roughness: 0.2-0.35`.
+Golden reference:
+```yaml
+# models/espresso_cup.model.yaml
+model: espresso_cup
 model_version: 1.0.0
 crease_deg: 28
 params:
-  base_r: {type: number, default: 0.055, min: 0.02, max: 0.3}
-  base_h: {type: number, default: 0.006, min: 0.002, max: 0.1}
-  cup_r:  {type: number, default: 0.032, min: 0.015, max: 0.2}
-  cup_h:  {type: number, default: 0.058, min: 0.02, max: 0.3}
-  color:  {type: color, default: "#EFECE6"}
-  metal:  {type: color, default: "#B8BDC4"}
-anchors: {top_surface: [0, 0, "$base_h + $cup_h"]}
+  saucer_r: {type: number, default: 0.058, min: 0.03, max: 0.2}
+  saucer_h: {type: number, default: 0.008, min: 0.003, max: 0.05}
+  cup_r:    {type: number, default: 0.032, min: 0.015, max: 0.15}
+  cup_h:    {type: number, default: 0.056, min: 0.02, max: 0.25}
+  cup_col:  {type: color, default: "#EFECE6"}
+  metal:    {type: color, default: "#B8BDC4"}
+anchors: {cup_axis: [0, 0, "$saucer_h"]}
 parts:
-  base: {op: cylinder, radius: $base_r, height: $base_h, segments: 48, cap_bevel: {width: 0.0015, segments: 2}, material: {color: $metal, metallic: 0.9, roughness: 0.25}}
-  body:
-    op: revolve
-    elevation: $base_h
-    profile: [[0, 0], [$cup_r, 0], [$cup_r, $cup_h], ["$cup_r - 0.004", $cup_h], ["$cup_r - 0.004", 0.005], [0, 0.005]]
-    segments: 48
-    fillet: 0.001
-    fillet_segments: 3
-    material: {color: $color, roughness: 0.35}
-# Scene Z-rotation on use: part (exact part + valid pivot like center/declared anchor):
+  saucer: {op: cylinder, radius: $saucer_r, height: $saucer_h, segments: 48, material: {color: $metal, metallic: 0.9, roughness: 0.25}}
+  cup: {op: revolve, elevation: $saucer_h, segments: 48, fillet: 0.001, fillet_segments: 3, profile: [[0,0],[$cup_r,0],[$cup_r,$cup_h],["$cup_r - 0.004",$cup_h],["$cup_r - 0.004",0.005],[0,0.005]], material: {color: $cup_col, roughness: 0.35}}
+  handle: {op: tube, path: [[$cup_r,0,"$saucer_h + 0.016"],["$cup_r + 0.016",0,"$saucer_h + 0.028"],["$cup_r + 0.014",0,"$saucer_h + 0.044"],[$cup_r,0,"$saucer_h + 0.046"]], radius: 0.004, segments: 12, path_segments: 12, cap: round, material: {color: $cup_col, roughness: 0.35}}
+# scene.yaml
+video: {length: 4s, fps: 24, size: 1280x720, quality: medium, seed: 1}
+import: [models/espresso_cup.model.yaml]
 objects:
-  vessel:
-    use: custom_vessel
-    position: center
-    controls: {spin: {part: body, type: rotate, axis: z, pivot: center}}
+  plinth: {position: center, parts: {slab: {shape: cylinder, size: [0.22, 0.22, 0.012], color: "#1F242D", roughness: 0.6}}}
+  hero:
+    use: espresso_cup
+    on_top_of: plinth
+    controls: {spin: {part: cup, type: rotate, axis: z, pivot: center}}
     states:   {start: {spin: 0}, turned: {spin: 360}}
 story:
-  - {object: vessel, from: start, to: turned, time: 0-4s}
+  - {object: hero, from: start, to: turned, time: 0-4s}
+scene: {background: "#0F131A", floor: {color: "#151A23"}, light: studio_soft}
+camera: {view: three_quarter, shot: medium, fit: box, look_at: hero}
+output: espresso.mp4
+```
 """,
             "tools": [
+                "website_apply_bundle",
                 "website_get_scene_yaml",
                 "website_get_model_yaml",
                 "website_list_available_models",
