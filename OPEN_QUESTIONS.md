@@ -1,31 +1,29 @@
 # Open Questions
 
-Items listed in `ARCHITECTURE.md` section 17 that remain undecided and require owner input before locking down:
+Items from `ARCHITECTURE.md` section 17 that remain open and require owner input before locking down. Resolved decisions (project branding `Redolt`, MIT/GPL package boundary, Three.js target `packages/engine_three`, `camera_nodes` / `camera_cuts`, `array` repetition, five-layer Geometry IR, and browser-native Studio execution) are documented in `ARCHITECTURE.md`, `LICENSE`, and `apps/studio/ARCHITECTURE.md`.
 
-## Product, Legal & Scope Decisions
-- **Project name:** Decided (**Redolt**, `redolt`), configured in `packages/engine_ir/src/engine_ir/branding.json`.
-- **License of Stage 1 (`engine_core`), `engine_ir`, `engine_geometry`, and `engine_three`:** Decided (`MIT`; `engine_blender` is `GPL-3.0-or-later`, see `LICENSE`).
-- **Supported Blender version range:** Minimum and maximum supported Blender versions for Stage 2 executor compatibility.
+## Remaining Undecided Scope & Features
+
+- **Maximum Blender version policy:** Minimum Blender 5.0 (tested in CI on 5.2 and 5.3) is established; upper version cap policy across 5.x releases remains open.
 - **Plugin manifest format:** Reserved for post-v1 extensibility.
-- **Audio:** Reserved (`audio: []` in v1); track schema and sync rules undecided.
-- **Additional targets and adapters:** Reserved (e.g., three.js, Unity, Unreal).
-- **Surface / armature attachment:** Reserved (`attach.mode` supports `"rigid"` only in v1).
-- **Light transitions over time:** Reserved (lights are static in v1).
-- **Camera animation:** Reserved (camera is static in v1).
-- **Text objects:** Reserved (`E_RESERVED_KEY` in v1).
-- **Repeated parts:** Reserved (`count`, `repeat`, `under_corners`).
-- **Hosted rendering:** Reserved.
+- **Audio:** Reserved (`audio: []` in v1); track schema and sync rules remain undecided.
+- **Native desktop engine adapters (Unity / Unreal):** Deferred pending long-term target demand (`Three.js` adapter is implemented in `packages/engine_three/`).
+- **Surface / armature attachment:** Reserved (`attach.mode` supports `"rigid"` only today).
+- **Animated light transitions over time:** Reserved (`light` presets are static today).
+- **Text objects:** Reserved (`E_RESERVED_KEY` today).
+- **Hosted server-side rendering:** Optional managed Cycles API remains undecided (Redolt Studio executes 100% client-side in-browser with `.zip` export for local Blender CLI renders).
+- **Custom split normals API verification:** Exact cross-release Blender call for custom split normals and cross-platform float tolerances on corner-normal tests.
 
 ## Provisional Constants (Under Review)
+
 Located in `packages/engine_core/src/engine_core/data/`:
+
 - **Position words (`constants.json`):** `center`, `left`, `right`, `front`, `back`.
 - **Side fractions (`constants.json`):** `left`, `right`, `front`, `back`, `center`.
-- **Camera framing constants (`constants.json`):** `lens_mm`, `sensor_width_mm`, `elevation_deg`, `shot_factor`, `default_radius_m`.
+- **Camera framing constants (`constants.json`):** `lens_mm`, `sensor_width_mm`, `elevation_deg`, `shot_factor`, `default_radius_m`, and `shot_fill` (`close: 0.85`, `medium: 0.65`, `wide: 0.40`, explicit `camera.fill` in `[0.2, 0.95]`).
 - **Quality presets (`constants.json`):** `low`, `medium`, `high` sample counts and preview/final defaults.
 - **Default material properties (`constants.json`):** `roughness`, `metallic`.
 - **Floor size (`constants.json`):** `floor_size_m`.
 - **Named colors (`colors.json`):** sRGB hex mappings (e.g., `red`, `gray`, `soft_blue`).
-- **Light presets (`light_presets.json`):** `morning`, `noon`, `sunset`, `studio`, `studio_soft` (area key/fill/rim positions, sizes, shapes, and energies).
-- **Box framing (`constants.json` -> `camera.shot_fill`):** provisional `close: 0.85`, `medium: 0.65`, `wide: 0.40`, `camera.fill` range `[0.2, 0.95]`, and whether setting `camera.fill` alongside `fit: sphere` should warn/ignore or raise `E_SCHEMA`.
-- **Soft studio lighting placement & verification thresholds (v0.9):** whether `studio_soft` area lights stay at fixed stage positions in `light_presets.json` or scale with scene/target bounds for large (>5 m) scenes, plus the provisional per-view luminance floor and back/front ratio (`>= 0.35`).
-- **Diagnostic `--views` distance under `fit: box` (section 27.3):** whether `--views` keeps one uniform distance across all angles for apples-to-apples scale comparison or recomputes `fit: box` per view direction.
+- **Light presets (`light_presets.json`):** `morning`, `noon`, `sunset`, `studio`, `studio_soft` (whether `studio_soft` area lights scale with large >5 m scenes, plus provisional per-view luminance thresholds).
+- **Diagnostic `--views` distance under `fit: box`:** Whether `--views` keeps one uniform camera distance across all angles or recomputes `fit: box` per view direction.

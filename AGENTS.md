@@ -30,7 +30,8 @@ redolt check <scene.yaml> --verify-geometry --json
 redolt export-web <scene.yaml>          # add --approx if using PBR2/noise/DoF/glare/nishita
 ```
 
-## Architecture & Licensing Boundaries
+## Architecture, Studio & Licensing Boundaries
 
-- **Never import `bpy`** in `packages/engine_ir`, `packages/engine_core`, `packages/engine_geometry`, or `packages/engine_three` (all `bpy` usage belongs strictly in `packages/engine_blender`).
-- Run `pytest` (including boundary tests like `tests/test_m0_boundaries.py`) after Python/TypeScript code changes.
+- **Never import `bpy`** in `packages/engine_ir`, `packages/engine_core`, `packages/engine_geometry`, `packages/engine_three`, or `apps/` (all `bpy` usage belongs strictly in `packages/engine_blender`).
+- **Never hand-edit vendored runtime or generated network files:** Leave `apps/studio/public/runtime/` and `apps/studio-caller/public/runtime/` untouched; regenerate `apps/studio/public/redolt_studio.network.json`, `bridge/`, `agent-mcp.json`, and `.well-known/*` from `apps/studio/agent/redolt_studio.hocon` via `build_network.mjs` (see [`apps/studio/README.md`](apps/studio/README.md)).
+- Run `pytest` (including `tests/test_m0_boundaries.py` and `tests/test_m0_branding.py`), `python scripts/apply_branding.py --check`, and Studio checks (`cd apps/studio && npm test && npm run build`) after relevant changes.

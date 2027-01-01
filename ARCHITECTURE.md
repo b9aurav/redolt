@@ -2,7 +2,8 @@
 
 Status: design v0.9. Written for AI coding agents. Read it fully before writing code.
 
-**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0–M7), Sections 20 to 28 (P0–P5, G0–G3), Section 29 (H0–H6), Section 30 (v0.9), and Section 31 (interactive Three.js web preview, T0–T2) are implemented. Do not implement any future `[planned]` sections until explicitly started.
+**How to read this file.** Sections 0 to 18 (IR `0.1.0`, M0-M7), Sections 20 to 28 (P0-P5, G0-G3), Section 29 (H0-H6), Section 30 (v0.9), Section 31 (interactive Three.js web preview, T0-T2), and Section 32 (five-layer Geometry IR & Redolt Studio) are implemented. Do not implement any future `[planned]` sections until explicitly started.
+v0.11 (section 32) adds the five-layer Geometry IR (`extrude`, `lathe`, `mesh`, `csg`, `sdf`, normalized `asset`) with 1:1 `manifold-3d` / Blender parity, custom model anchor control pivots, allowed-value Stage 1 diagnostics, and Redolt Studio (client-side Pyodide + WASM + Three.js + Open Agentic Web).
 v0.10 (section 31) implements the interactive Three.js web preview target (`engine_three`, `capabilities/threejs.json`, `engine export-web`, `EMSH` v1 binary mesh export, extrinsic-to-intrinsic Euler mapping, `QUAD` easing parity, world-space camera up-vectors, T1 playback/cuts/pivots/assets, and T2 `--watch` SSE live reload).
 v0.9 adds opt-in `fit: box` camera framing, part/anchor `dof.focus_on` targets, and the `studio_soft` area light preset behind feature `light_area` (section 30).
 v0.8.1 resolves v0.8 review items: backward-compatible `shape_keys` sidecar format (section 9), `decal` as a dedicated IR geometry kind with H0 facing support (29.3), explicit `orient`/`rotate_deg` modifier order (28.6, 29.4), `pockets` + `cap_bevel` inset rules (29.4), `loft`/`tube` validation rules (29.5), Stage 1 validation boundary and error codes for H3 (29.6, 29.10), and `sdf` culling/default grid notes (29.7). v0.8 adds the next phases H0 to H6 after the model-file work: look defaults, orientation, recesses, edges, curves, asset controls and optional organic forms (section 29), based on the smartphone demo and three target looks. v0.7 adds model files and a standard-library geometry kernel for parametric meshes (section 28), after review comments on bevel scope, YAML quoting, topology rules, `size` on models, the cache key and limits. v0.6 adds animation clips on rigged assets, heavy-asset warnings, richer benchmark metrics and a hero-asset production guide (sections 9, 21, 24, 27). v0.5 adds, from a review of agent look-dev workflows, a greybox render mode, a layout lock, diagnostic views with a contact sheet, seeded roughness variation, an agent workflow guide and critic-loop benchmark metrics (sections 21, 22, 27). v0.4 resolves review items on track joining, sub-frame steps, color fan-out, pivots, attachment ordering, error-code triggers, startup check order, the bevel default and the camera up vector, and a last pass fixed bend pivots, the absent `features` key, the `E_PIVOT_UNSUPPORTED` wording and non-empty `parts`. v0.3 adds the status report, the versioning and Blender support policy, quality targets and the plan for the next versions (sections 19 to 27). v0.2 fixed the v0.1 contradictions: object/part hierarchy, `elevation` instead of `height`, rotate pivots in the IR, the error-code list, package layout, color space, repeat merging, presets, asset import rules, MP4 encoding and the `src` format.
@@ -66,11 +67,12 @@ repo/
       src/engine_ir/
         models.py, schema.py     # IR Pydantic models + generated JSON Schema (no bpy)
         branding.json, branding.py   # section 18
-    engine_geometry/             # [planned, section 28] pure-stdlib mesh kernel, MIT, no bpy
-    engine_core/                 # Stage 1 (no bpy)
+    engine_geometry/             # pure-stdlib mesh kernel (revolve, extrude, loft, tube, sdf), MIT, no bpy
+    engine_three/                # Stage 2 interactive Three.js WebGL2 preview player, MIT, no bpy
+    engine_core/                 # Stage 1 (no bpy), MIT
       pyproject.toml
       src/engine_core/
-        cli.py                   # engine check | compile | preview | render
+        cli.py                   # check | compile | preview | render | export-web | assets | frame-strip | init | migrate-ir
         parse.py                 # YAML 1.2 loading with line/column tracking
         schema/                  # JSON Schema for the config language
         resolve.py               # imports, names, sandbox
@@ -86,10 +88,14 @@ repo/
         worker.py                # entry: blender -b -P worker.py -- ...
         build/                   # one module per IR kind (registry)
         tools/inspect_asset.py   # writes *.assetinfo.json
+  apps/
+    studio/                      # Redolt Studio (Pyodide + manifold-3d + Three.js + Open Agentic Web), MIT
+    studio-caller/               # Reference cross-origin Open Agentic Web caller app, MIT
+  benchmarks/model_agent_bench/  # Single-prompt parametric modeling harness, MIT
   scripts/apply_branding.py      # section 18
   docs/templates/                # docs with {{NAME}} placeholders (section 18)
-  capabilities/blender.json      # what Stage 2 supports (section 12)
-  examples/                      # *.yaml with expected *.ir.json (golden files)
+  capabilities/                  # target capability matrices (blender.json, threejs.json), MIT
+  examples/                      # *.yaml with expected *.ir.json (golden files), MIT
   tests/
 ```
 
@@ -798,7 +804,7 @@ Camera becomes a **node**, so the existing track machinery applies and nothing i
 
 ## 26. Other targets [planned, P5]
 
-- **Three.js preview adapter:** a TypeScript package that reads `scene_ir.json` and renders in the browser with no GPU server. Coordinate conversion from the canonical frame (Z up, right-handed) to Three.js (Y up, right-handed): `(x, y, z) -> (x, z, -y)` (implemented via a `worldRoot` group with `rotation.x = -Math.PI / 2`; see section 31 for the full T0–T2 specification).
+- **Three.js preview adapter:** a TypeScript package that reads `scene_ir.json` and renders in the browser with no GPU server. Coordinate conversion from the canonical frame (Z up, right-handed) to Three.js (Y up, right-handed): `(x, y, z) -> (x, z, -y)` (implemented via a `worldRoot` group with `rotation.x = -Math.PI / 2`; see section 31 for the full T0-T2 specification).
 - Each target has `capabilities/<target>.json`. Features the adapter lacks (for example `bend`, which has no Simple Deform equivalent) produce `E_UNSUPPORTED_BY_TARGET` or an explicit warning mode, never silent differences. The first parity subset is: primitives, assets, transforms, keyframes, pivots, static or animated camera, basic lights and materials.
 - Unity and Unreal adapters only after the Three.js adapter shows the IR is neutral.
 
@@ -1245,3 +1251,21 @@ Addresses three showcase quality gaps without changing any existing defaults or 
   - Optional `.glb` asset loading (`GLTFLoader` with `+Math.PI / 2` X compensation inside `worldRoot`) and `shape_key.*` morph-target tracks.
 - **T2: Live reload (`engine export-web --watch`)**
   - Watch entry YAML, imported `.model.yaml` files, and assets; recompile Stage 1 on save, push delta updates (`scene_ir.json` + changed `.emsh` meshes) over WebSocket/SSE, preserve current scrub frame and user orbit camera across reloads, and show structured Stage 1 error overlays on invalid edits.
+
+## 32. Five-layer procedural geometry & Redolt Studio (v0.11) [implemented]
+
+### 32.1 Five-layer Geometry IR (`geometry_ir.py`) and 1:1 WASM / Blender parity
+
+- `packages/engine_ir/src/engine_ir/geometry_ir.py` and `packages/engine_three/src/types.ts` define a unified five-layer declarative solid pipeline evaluated deterministically in both desktop Blender 5.3+ (`manifold3d`) and browser WebAssembly (`apps/studio/src/worker/geometry.worker.ts` using `manifold-3d` WASM):
+  1. `extrude` (`ExtrudeGeometryIR`), `lathe` (`LatheGeometryIR`), and `tube` paths.
+  2. Raw `mesh` escape hatch (`MeshGeometryIR`: explicit `vertices`, `faces`, `smooth_angle` within vertex caps).
+  3. Recursive watertight `csg` trees (`CsgGeometryIR`: `union`, `subtract`, `intersect`).
+  4. Structured `sdf` trees (`SdfGeometryIR`: `sphere`, `box`, `cylinder`, `capsule`, `smooth_union`, `smooth_subtract`, `smooth_intersect`) evaluated over voxel-capped `levelSet` grids (`MAX_SDF_VOXELS = 262,144`, `MAX_TREE_DEPTH = 16`).
+  5. Normalized glTF `asset` nodes (`local://`, `preset://`) with deterministic `fit_height` and `pivot` (`bottom_center`, `center`, `origin`).
+- Imported `.model.yaml` anchors (`anchors:`) resolve parameter expressions (`"$saucer_h"`) per object instance into control pivots (`controls.<name>.pivot`) so coordinated multi-part assemblies rotate smoothly around shared mechanical axes.
+- Stage 1 schema/preset diagnostics emit exact allowed enum lists (`scene.light`, `camera.shot`, `camera.view`, easing curves, materials) and never leak isolated draft checks into the live Studio UI.
+
+### 32.2 Redolt Studio (`apps/studio/`) and Open Agentic Web runtime
+
+- Redolt Studio packages Stage 1 compilation (`pyodide-core-0.29.5` + local pure-Python wheels in `compiler.worker.ts`), manifold evaluation (`geometry.worker.ts`), real-time `engine_three` WebGL2 rendering, and interactive YAML authoring in a pure static site (`https://b9aurav.github.io/redolt/`) requiring zero backend servers and zero COOP/COEP headers.
+- Multi-agent authoring (`apps/studio/agent/redolt_studio.hocon` -> `public/redolt_studio.network.json`) integrates via the unmodified Apache-2.0 Open Agentic Web runtime (`public/runtime/`). All writes (`website_patch_yaml`, `website_apply_bundle`, `website_load_example_scene`, plus compatibility actions and cross-origin bridge `update_scene_yaml`) run isolated pre-confirmation validation and pause the 180s active run timer while awaiting explicit visitor approval. See `apps/studio/ARCHITECTURE.md` and `apps/studio/README.md` for detailed module documentation.
