@@ -305,10 +305,14 @@ export class ExportModalController {
     const step1 = makeStepCard("install", "1. Prerequisites & One-Time Setup", true);
     const step2 = makeStepCard(
       "check",
-      "2. Validate the Exported Scene (after unzipping the bundle)",
+      "2. Unzip the Bundle & Validate the Scene",
       false,
     );
-    const step3 = makeStepCard("render", "3. Render High-Quality Video", false);
+    const step3 = makeStepCard(
+      "render",
+      "3. Render High-Quality Video (in the unzipped bundle folder)",
+      false,
+    );
 
     blenderPanel.append(blenderNote, bundleBar, stepsList);
 

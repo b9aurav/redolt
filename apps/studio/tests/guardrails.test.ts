@@ -4313,10 +4313,11 @@ test("preview-video: MIME priority order, filename sanitization, timeline durati
   // Blender guide strings match verified repo CLI and zero em/en dashes
   const guide = buildBlenderRenderGuide("espresso_cup.yaml");
   assert.equal(guide.sceneFile, "espresso_cup.yaml");
-  assert.match(guide.prerequisitesSummary, /Python 3\.11\+.*Blender 5\.0\+/);
+  assert.match(guide.prerequisitesSummary, /Python 3\.11\+.*Blender 5\.0\+.*REDOLT_BLENDER_BIN/);
   assert.match(guide.installCommand, /pip install -e packages\/engine_ir -e packages\/engine_geometry -e packages\/engine_core/);
   assert.equal(guide.validateCommand, "redolt check espresso_cup.yaml --verify-geometry");
   assert.equal(guide.renderCommand, "redolt render espresso_cup.yaml");
+  assert.match(guide.pathFallbackNote, /unzipped bundle folder/i);
   assert.match(guide.pathFallbackNote, /python -m engine_core\.cli/);
   const combinedText = [
     guide.prerequisitesSummary,

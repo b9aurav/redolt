@@ -193,7 +193,8 @@ export function buildBlenderRenderGuide(sceneFilename: string): BlenderRenderGui
   const sceneFile = normalizeSceneFilename(sceneFilename);
   return {
     sceneFile,
-    prerequisitesSummary: "Requires Python 3.11+ and Blender 5.0+ (tested on 5.2 and 5.3).",
+    prerequisitesSummary:
+      "Requires Python 3.11+ and Blender 5.0+ (tested on 5.2 and 5.3) on PATH or via REDOLT_BLENDER_BIN (packages/engine_blender runs automatically from the cloned repo).",
     installCommand: [
       "git clone https://github.com/b9aurav/redolt.git",
       "cd redolt",
@@ -202,7 +203,7 @@ export function buildBlenderRenderGuide(sceneFilename: string): BlenderRenderGui
     validateCommand: `redolt check ${sceneFile} --verify-geometry`,
     renderCommand: `redolt render ${sceneFile}`,
     pathFallbackNote:
-      "If redolt is not on PATH after installing, run commands with python -m engine_core.cli instead of redolt.",
+      "Run steps 2 and 3 inside the unzipped bundle folder (or pass the path to the unzipped .yaml). If redolt is not on PATH, use python -m engine_core.cli instead.",
   };
 }
 
