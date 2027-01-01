@@ -41,6 +41,12 @@ import {
   LLM_CALL_TIMEOUT_MS,
 } from "./transport/llm-fetch";
 import { StudioEditor } from "./ui/editor";
+import { installStudioComposerAndIcons } from "./ui/composer";
+import { createExamplesMenuController } from "./ui/examples-menu";
+import {
+  formatProviderName,
+  LlmStatusController,
+} from "./actions/llm-status";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
 import {
   MAX_CUSTOM_MODEL_FILES,
@@ -76,6 +82,8 @@ interface RuntimeEngine {
   publisherFundedLLM?: boolean;
   byokKey?: string;
   modelOverride?: string;
+  routerOverride?: string;
+  top?: { llm?: { baseUrl?: string } };
   trace?: EventTarget;
   onActionConfirm: (items: ActionItem[]) => Promise<boolean>;
   onConsent: (info: unknown) => Promise<unknown>;
@@ -435,6 +443,13 @@ async function bootAssistant(
     hasModelPath?: (relPath: string) => boolean;
     sceneFilename?: () => string;
     actionContext?: StudioActionContext;
+    llmStatus?: LlmStatusController;
+    getLatestLlmHttp?: () => {
+      url?: string;
+      model?: string;
+      httpStatus?: number | null;
+      errorBodySnippet?: string;
+    } | null;
     onBadgeSync?: () => void;
     onTraceReady?: (trace: (EventTarget & { spans?: Map<string, Record<string, unknown>> }) | undefined) => void;
     runSignalRef?: { current?: AbortSignal };
@@ -459,8 +474,7 @@ async function bootAssistant(
     const defaultConsent = engine.onConsent;
     const confirmMgr = new ConfirmationManager();
     const statusTracker = new AgentStepStatusTracker();
-    let lastHealthyBadge: { className: string; textContent: string; title: string } | null = null;
-    let lastFailureWasTimeout = false;
+    const llmStatus = options?.llmStatus;
     let activeRunController: AbortController | null = null;
     let activeUserStop = false;
     let activeBudgetTimeout = false;
@@ -485,6 +499,14 @@ async function bootAssistant(
       stopBtn.title = "Stop the current agent run immediately";
       stopBtn.hidden = true;
       sendButtonEl.parentElement.insertBefore(stopBtn, sendButtonEl.nextSibling);
+    }
+
+    const agentRootEl = document.getElementById("agent-app");
+    if (agentRootEl) {
+      installStudioComposerAndIcons({
+        root: agentRootEl,
+        stopButton: stopBtn,
+      });
     }
 
     let liveStatusEl = document.getElementById("studio-live-status") as HTMLDivElement | null;
@@ -528,10 +550,8 @@ async function bootAssistant(
       activeRunController?.abort(new DOMException(RUN_OUT_OF_TIME_MESSAGE, "TimeoutError"));
       confirmMgr.abortActive("TimeoutError: 180 seconds active budget exceeded");
       wakeStopWaiters();
-      if (!needsByokKey(engine)) {
-        lastFailureWasTimeout = true;
-        restoreBadgeAfterTimeout("LLM configured — last request timed out");
-      }
+      llmStatus?.recordFailure({ error: RUN_OUT_OF_TIME_MESSAGE });
+      options?.onBadgeSync?.();
     });
 
     const renderLiveStatus = () => {
@@ -698,38 +718,42 @@ async function bootAssistant(
       };
     }
 
-    const captureHealthyBadge = () => {
-      const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
-      if (!badge || badge.classList.contains("error") || needsByokKey(engine)) return;
-      lastHealthyBadge = {
-        className: badge.className,
-        textContent: badge.textContent || "",
-        title: badge.title || "",
+    const readConfiguredProviderAndModel = () => {
+      const routerEl = document.getElementById("ns-router") as HTMLInputElement | null;
+      const modelEl = document.getElementById("ns-model") as HTMLInputElement | null;
+      const providerUrl =
+        engine.top?.llm?.baseUrl ||
+        engine.routerOverride ||
+        routerEl?.value?.trim() ||
+        "";
+      const model =
+        engine.modelOverride ||
+        modelEl?.value?.trim() ||
+        "";
+      return {
+        hasKey: !needsByokKey(engine),
+        isMock: Boolean(engine.mockLLM),
+        provider: providerUrl ? formatProviderName(providerUrl) : "",
+        model,
       };
     };
 
-    const restoreBadgeAfterTimeout = (timedOutText?: string) => {
-      if (needsByokKey(engine)) return;
-      const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
-      if (!badge || !badge.classList.contains("error")) return;
-      if (lastHealthyBadge && lastHealthyBadge.className.includes("real")) {
-        badge.className = lastHealthyBadge.className;
-        badge.textContent = lastHealthyBadge.textContent;
-        badge.title = timedOutText || lastHealthyBadge.title;
-      } else {
-        badge.className = "ns-llmbadge pending";
-        badge.textContent = timedOutText || "LLM configured — awaiting verification";
-        badge.title = "Configured API key is saved; last request did not finish in 180s.";
-      }
+    if (llmStatus) {
+      llmStatus.setCredentials(readConfiguredProviderAndModel());
       options?.onBadgeSync?.();
-    };
+    }
 
     trace?.addEventListener("event", (rawEvent: Event) => {
-      const ev = (rawEvent as CustomEvent<TraceEventLike>).detail;
+      const ev = (rawEvent as CustomEvent<TraceEventLike & {
+        endpoint?: string;
+        model?: string;
+        respModel?: string;
+        httpStatus?: number | null;
+        mock?: boolean;
+        responseText?: string;
+      }>).detail;
       if (!ev) return;
       if (ev.kind === "run" && ev.phase === "start") {
-        lastFailureWasTimeout = false;
-        captureHealthyBadge();
         confirmMgr.startRun();
         runTimer.start();
         statusTracker.handleTraceEvent(ev);
@@ -737,31 +761,36 @@ async function bootAssistant(
         options?.actionContext?.checkLimiter?.reset();
       } else if (ev.kind === "model_call" && ev.phase === "end") {
         statusTracker.handleTraceEvent(ev);
+        const meta = options?.getLatestLlmHttp?.();
+        const provider = ev.endpoint || meta?.url;
+        const model = ev.respModel || ev.model || meta?.model;
+        const httpStatus = ev.httpStatus ?? meta?.httpStatus ?? null;
         if (ev.status === "error") {
-          if (isTimeoutOrAbortError(ev.error) && !needsByokKey(engine)) {
-            lastFailureWasTimeout = true;
-            restoreBadgeAfterTimeout(
-              activeUserStop
-                ? "LLM configured — stopped by user"
-                : "LLM configured — last request timed out",
-            );
-          }
+          llmStatus?.recordFailure({
+            httpStatus,
+            error: ev.error ?? ev.responseText ?? meta?.errorBodySnippet,
+            provider,
+            model,
+            userStopped: activeUserStop,
+          });
+        } else if (ev.mock || engine.mockLLM) {
+          llmStatus?.setCredentials({ hasKey: !needsByokKey(engine), isMock: true, provider, model });
         } else {
-          lastFailureWasTimeout = false;
-          captureHealthyBadge();
+          llmStatus?.recordSuccess({ httpStatus: httpStatus ?? 200, provider, model });
         }
+        options?.onBadgeSync?.();
         renderLiveStatus();
       } else if (ev.kind === "run" && ev.phase === "end") {
         runTimer.end();
         setRunUiActive(false);
-        if (ev.status === "error" || isTimeoutOrAbortError(ev.error)) {
+        if (activeUserStop) {
+          llmStatus?.restoreBaseline("Stopped by user");
+          options?.onBadgeSync?.();
+        } else if (ev.status === "error" || isTimeoutOrAbortError(ev.error)) {
           confirmMgr.abortActive(String(ev.error || "run_ended"));
-          if ((lastFailureWasTimeout || isTimeoutOrAbortError(ev.error)) && !needsByokKey(engine)) {
-            restoreBadgeAfterTimeout(
-              activeUserStop
-                ? "LLM configured — stopped by user"
-                : "LLM configured — last request timed out",
-            );
+          if (activeBudgetTimeout || isTimeoutOrAbortError(ev.error)) {
+            llmStatus?.recordFailure({ error: ev.error ?? RUN_OUT_OF_TIME_MESSAGE });
+            options?.onBadgeSync?.();
           }
         }
       } else {
@@ -773,19 +802,40 @@ async function bootAssistant(
     const agentAppRoot = document.getElementById("agent-app");
     agentAppRoot?.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest("#ns-newchat")) return;
-      runTimer.end();
-      setRunUiActive(false);
-      confirmMgr.abortActive("new_chat");
-      options?.actionContext?.checkLimiter?.reset();
-      lastFailureWasTimeout = false;
-      if (!needsByokKey(engine)) {
-        const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
-        if (badge && badge.classList.contains("error")) {
-          restoreBadgeAfterTimeout(lastHealthyBadge?.textContent || "LLM configured — awaiting verification");
-        }
+      if (!target) return;
+      if (target.closest("#ns-newchat")) {
+        runTimer.end();
+        setRunUiActive(false);
+        confirmMgr.abortActive("new_chat");
+        options?.actionContext?.checkLimiter?.reset();
+        llmStatus?.restoreBaseline();
+        options?.onBadgeSync?.();
+        return;
       }
-      options?.onBadgeSync?.();
+      if (target.closest("#ns-apply, #ns-save-profile, #ns-delete-profile")) {
+        queueMicrotask(() => {
+          const creds = readConfiguredProviderAndModel();
+          llmStatus?.resetForSetupChange({
+            hasKey: creds.hasKey,
+            provider: creds.provider,
+            model: creds.model,
+          });
+          options?.onBadgeSync?.();
+        });
+      }
+    });
+    agentAppRoot?.addEventListener("change", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("#ns-profile-select")) return;
+      queueMicrotask(() => {
+        const creds = readConfiguredProviderAndModel();
+        llmStatus?.resetForSetupChange({
+          hasKey: creds.hasKey,
+          provider: creds.provider,
+          model: creds.model,
+        });
+        options?.onBadgeSync?.();
+      });
     });
 
     engine.onActionConfirm = (items: ActionItem[]) => {
@@ -1105,37 +1155,24 @@ async function main(): Promise<void> {
     actionDefs.map((def) => [def.name, def]),
   );
 
-  const syncExampleSelectOptions = (
-    selectEl: HTMLSelectElement,
+  const syncExamplesCatalog = (
     nextCatalog: Record<string, BundledExampleEntry>,
+    menuCtrl?: ReturnType<typeof createExamplesMenuController> | null,
   ) => {
-    const prevValue = selectEl.value;
     for (const k of Object.keys(examplesCatalog)) {
       delete examplesCatalog[k];
     }
     Object.assign(examplesCatalog, nextCatalog);
 
+    const keys = Object.keys(examplesCatalog);
     const loadDef = actionsByName.get("load_example_scene");
     const exampleProp = (
       loadDef?.inputSchema as { properties?: { example?: { enum?: string[] } } } | undefined
     )?.properties?.example;
     if (exampleProp && Array.isArray(exampleProp.enum)) {
-      exampleProp.enum.splice(0, exampleProp.enum.length, ...Object.keys(examplesCatalog));
+      exampleProp.enum.splice(0, exampleProp.enum.length, ...keys);
     }
-
-    selectEl.innerHTML = "";
-    const keys = Object.keys(examplesCatalog);
-    for (const key of keys) {
-      const opt = document.createElement("option");
-      opt.value = key;
-      opt.textContent = key;
-      selectEl.appendChild(opt);
-    }
-    if (prevValue && Object.hasOwn(examplesCatalog, prevValue)) {
-      selectEl.value = prevValue;
-    } else if (keys.length > 0) {
-      selectEl.value = keys[0];
-    }
+    menuCtrl?.setExamples(keys);
   };
 
   // Wire "+ New" file popover (create new .model.yaml or standalone .yaml scene)
@@ -1308,19 +1345,26 @@ async function main(): Promise<void> {
   newFileCancelBtn?.addEventListener("click", () => setNewPopoverOpen(false));
   newFileCreateBtn?.addEventListener("click", () => submitNewFile());
 
-  // Wire example loader button
-  const exampleSelect = document.getElementById("example-select") as HTMLSelectElement;
-  const loadExampleBtn = document.getElementById("load-example-btn") as HTMLButtonElement;
-  loadExampleBtn.addEventListener("click", async () => {
-    const key = exampleSelect.value;
-    if (!Object.hasOwn(examplesCatalog, key)) return;
-    const loadAction = actionsByName.get("load_example_scene");
-    if (!loadAction) return;
-    const res = (await loadAction.execute({ example: key }, { callerOrigin: "local" })) as { ok?: boolean };
-    if (res?.ok === false) {
-      editor.setStatusError("Load failed");
-    }
-  });
+  // Wire Examples popover menu (button label stays "Examples" regardless of loaded scene)
+  const examplesMenuBtn = document.getElementById("examples-menu-btn") as HTMLButtonElement | null;
+  const examplesMenuPopover = document.getElementById("examples-menu-popover") as HTMLElement | null;
+  const examplesMenu =
+    examplesMenuBtn && examplesMenuPopover
+      ? createExamplesMenuController({
+          buttonEl: examplesMenuBtn,
+          popoverEl: examplesMenuPopover,
+          examples: Object.keys(examplesCatalog),
+          onSelect: async (key) => {
+            if (!Object.hasOwn(examplesCatalog, key)) return;
+            const loadAction = actionsByName.get("load_example_scene");
+            if (!loadAction) return;
+            const res = (await loadAction.execute({ example: key }, { callerOrigin: "local" })) as { ok?: boolean };
+            if (res?.ok === false) {
+              editor.setStatusError("Load failed");
+            }
+          },
+        })
+      : null;
 
   // Subscribe UI surfaces to centralized ActivityTracker
   const topbarProgressEl = document.getElementById("topbar-progress");
@@ -1355,8 +1399,10 @@ async function main(): Promise<void> {
     const isLoadSceneBusy = snap.byKind["load-scene"] > 0;
     const isReady = transport.getState() === "READY";
 
-    setBtnBusy(loadExampleBtn, isLoadSceneBusy, snap.showBarSpinner, false);
-    loadExampleBtn.disabled = isLoadSceneBusy;
+    if (examplesMenuBtn) {
+      setBtnBusy(examplesMenuBtn, isLoadSceneBusy, snap.showBarSpinner, false);
+      examplesMenuBtn.disabled = isLoadSceneBusy;
+    }
     if (newFileCreateBtn) {
       setBtnBusy(newFileCreateBtn, isCompileBusy, snap.showBarSpinner, false);
     }
@@ -1433,9 +1479,10 @@ async function main(): Promise<void> {
   }
 
   // Sync dynamic example catalog from py/manifest.json before registering actions with runtime
-  syncExampleSelectOptions(exampleSelect, await loadExampleCatalog(siteBase));
+  syncExamplesCatalog(await loadExampleCatalog(siteBase), examplesMenu);
 
-  // Sync top-bar Model pill with runtime badge & delegate clicks/dismissal to runtime disclosure
+  // Sync top-bar Model pill & Assistant badge from shared LlmStatusController state machine
+  const llmStatus = new LlmStatusController();
   const topbarModelBtn = document.getElementById("topbar-model-btn");
   const topbarModelLabel = document.getElementById("topbar-model-label");
   const agentAppEl = document.getElementById("agent-app");
@@ -1445,37 +1492,78 @@ async function main(): Promise<void> {
   const getDevPanel = () => agentAppEl?.querySelector<HTMLElement>(".ns-dev") ?? null;
   const isDevOpen = () => agentAppEl?.dataset.dev === "true";
 
+  let isSyncingLlmBadge = false;
   const syncTopbarModel = () => {
     if (devCloseBtn) {
       devCloseBtn.hidden = !isDevOpen();
     }
+    const rendered = llmStatus.getRendered();
     const badge = agentAppEl?.querySelector<HTMLElement>(".ns-llmbadge");
-    if (!badge || !topbarModelBtn || !topbarModelLabel) return;
-    const raw = (badge.textContent || "").trim();
-    topbarModelBtn.classList.remove("is-ok", "is-warn", "is-err");
-    if (badge.classList.contains("real")) {
-      topbarModelBtn.classList.add("is-ok");
-      topbarModelLabel.textContent = "Model · ready";
-    } else if (badge.classList.contains("pending")) {
-      topbarModelBtn.classList.add("is-warn");
-      topbarModelLabel.textContent = /timed out/i.test(raw) ? "Model · timeout" : "Model · configured";
-    } else if (badge.classList.contains("error") || badge.classList.contains("mock")) {
-      topbarModelBtn.classList.add("is-err");
-      topbarModelLabel.textContent = badge.classList.contains("mock") ? "Model · mock" : "Model · key needed";
-    } else {
-      topbarModelLabel.textContent = raw || "Model · setup";
+    if (badge && !isSyncingLlmBadge) {
+      isSyncingLlmBadge = true;
+      try {
+        const targetClass =
+          rendered.assistantTone === "ok"
+            ? "ns-llmbadge real"
+            : rendered.assistantTone === "warn"
+              ? "ns-llmbadge pending"
+              : rendered.assistantTone === "err"
+                ? rendered.kind === "mock"
+                  ? "ns-llmbadge mock"
+                  : "ns-llmbadge error"
+                : "ns-llmbadge is-neutral";
+        if (badge.className !== targetClass) {
+          badge.className = targetClass;
+        }
+        if (badge.textContent !== rendered.assistantText) {
+          badge.textContent = rendered.assistantText;
+        }
+        if (badge.title !== rendered.tooltip) {
+          badge.title = rendered.tooltip;
+        }
+      } finally {
+        isSyncingLlmBadge = false;
+      }
     }
-    topbarModelBtn.title = raw ? `${raw} (click to open AI model settings)` : "Open AI model settings";
+    if (topbarModelBtn && topbarModelLabel) {
+      topbarModelBtn.classList.remove("is-ok", "is-warn", "is-err");
+      if (rendered.navbarTone === "ok") {
+        topbarModelBtn.classList.add("is-ok");
+      } else if (rendered.navbarTone === "warn") {
+        topbarModelBtn.classList.add("is-warn");
+      } else if (rendered.navbarTone === "err") {
+        topbarModelBtn.classList.add("is-err");
+      }
+      if (topbarModelLabel.textContent !== rendered.navbarText) {
+        topbarModelLabel.textContent = rendered.navbarText;
+      }
+      const navTooltip = `${rendered.tooltip} (click to open AI model settings)`;
+      if (topbarModelBtn.title !== navTooltip) {
+        topbarModelBtn.title = navTooltip;
+      }
+    }
   };
 
   // Clamp Chat Completions `max_tokens` + `reasoning_effort` universally, enforce a 60s
   // per-LLM-call abort timeout composed with the active run signal, and log sanitized metadata.
   let activeTraceRef: (EventTarget & { spans?: Map<string, Record<string, unknown>> }) | undefined;
+  let latestLlmHttpMeta: {
+    url?: string;
+    model?: string;
+    httpStatus?: number | null;
+    errorBodySnippet?: string;
+  } | null = null;
   const runSignalRef: { current?: AbortSignal } = {};
   installLlmFetchMiddleware({
     callTimeoutMs: LLM_CALL_TIMEOUT_MS,
     getRunSignal: () => runSignalRef.current,
     onRequest: (meta) => {
+      latestLlmHttpMeta = {
+        url: meta.url,
+        model: meta.model,
+        httpStatus: meta.httpStatus,
+        errorBodySnippet: meta.errorBodySnippet,
+      };
       attachLlmMetaToTrace(activeTraceRef, meta);
     },
   });
@@ -1486,6 +1574,8 @@ async function main(): Promise<void> {
     hasModelPath: (relPath) => editor.hasModel(relPath),
     sceneFilename: () => editor.getFilename(),
     actionContext,
+    llmStatus,
+    getLatestLlmHttp: () => latestLlmHttpMeta,
     onBadgeSync: syncTopbarModel,
     onTraceReady: (trace) => {
       activeTraceRef = trace;
@@ -1498,7 +1588,9 @@ async function main(): Promise<void> {
 
   if (agentAppEl) {
     syncTopbarModel();
-    const obs = new MutationObserver(() => syncTopbarModel());
+    const obs = new MutationObserver(() => {
+      if (!isSyncingLlmBadge) syncTopbarModel();
+    });
     obs.observe(agentAppEl, { subtree: true, childList: true, characterData: true, attributes: true });
   }
 

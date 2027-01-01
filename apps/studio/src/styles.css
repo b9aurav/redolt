@@ -302,15 +302,65 @@ body {
   background: var(--studio-error);
 }
 
-.select-input {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--studio-border);
+.examples-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.studio-btn-chevron {
+  flex: 0 0 auto;
+  pointer-events: none;
+  opacity: 0.78;
+  transition: transform 120ms ease;
+}
+
+#examples-menu-btn[aria-expanded="true"] .studio-btn-chevron {
+  transform: rotate(180deg);
+}
+
+.examples-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 6px;
+  border: 1px solid #2a3547;
+  background: #141a24;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 80;
+}
+
+.examples-menu-popover[hidden] {
+  display: none;
+}
+
+.examples-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
   border-radius: 4px;
-  background: var(--studio-bg);
+  background: transparent;
   color: var(--studio-fg);
   font-family: var(--studio-mono);
-  font-size: 12px;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.examples-menu-item:hover,
+.examples-menu-item:focus-visible {
+  background: #202939;
+  color: #ffffff;
+  outline: none;
 }
 
 .select-input:focus-visible,
@@ -326,48 +376,76 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   height: 28px;
   padding: 0 11px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    opacity 120ms ease;
+}
+
+.studio-btn-icon {
+  flex: 0 0 auto;
+  pointer-events: none;
 }
 
 .btn-accent {
   background: var(--studio-accent);
   color: #ffffff;
   border: 1px solid var(--studio-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .btn-accent:hover:not(:disabled) {
   background: var(--studio-accent-hover);
   border-color: var(--studio-accent-hover);
+  transform: translateY(-0.5px);
+}
+
+.btn-accent:active:not(:disabled),
+.btn-ghost:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .btn-ghost {
-  background: transparent;
+  background: var(--studio-elevated);
   color: var(--studio-fg);
-  border: 1px solid var(--studio-border);
+  border: 1px solid #2a3547;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--studio-elevated);
-  border-color: #36455c;
+  background: #202939;
+  border-color: #3c4b64;
+}
+
+.btn-accent:focus-visible,
+.btn-ghost:focus-visible {
+  outline: 2px solid rgba(255, 85, 26, 0.75);
+  outline-offset: 2px;
 }
 
 .btn-sm {
   height: 24px;
   padding: 0 9px;
   font-size: 11.5px;
+  gap: 5px;
 }
 
 .btn-accent:disabled,
 .btn-ghost:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  transform: none;
 }
 
 .btn-trackable {
@@ -1368,23 +1446,25 @@ input:focus-visible {
 
 #agent-app .ns-llmbadge {
   display: inline-block;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 165px;
+  flex: 0 0 auto;
   height: 22px;
   line-height: 20px;
   margin-left: 2px;
   font-size: 10.5px;
   font-weight: 600;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 4px;
   border: 1px solid var(--studio-border);
   background: var(--studio-bg);
   color: var(--studio-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   box-sizing: border-box;
+}
+
+#agent-app .ns-llmbadge.is-neutral {
+  color: #9aa7b8;
+  border-color: #2a3547;
+  background: #141a24;
 }
 
 #agent-app .ns-llmbadge.real {
@@ -1408,25 +1488,40 @@ input:focus-visible {
 
 #agent-app .ns-devtoggle {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 4px;
-  border: 1px solid var(--studio-border);
-  background: transparent;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid #2a3547;
+  background: var(--studio-elevated);
   color: var(--studio-muted);
   font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
 }
 
 #agent-app .ns-devtoggle:hover {
+  background: #202939;
   color: var(--studio-fg);
-  border-color: #36455c;
+  border-color: #3c4b64;
+}
+
+#agent-app .ns-devtoggle:active {
+  transform: translateY(0.5px);
+}
+
+#agent-app .ns-devtoggle:focus-visible {
+  outline: 2px solid rgba(255, 85, 26, 0.75);
+  outline-offset: 2px;
 }
 
 #agent-app .ns-devtoggle.on {
-  background: var(--studio-elevated);
+  background: #202939;
   color: var(--studio-fg);
   border-color: var(--studio-accent);
 }
@@ -1445,17 +1540,19 @@ input:focus-visible {
 #agent-app details.ns-settings>summary {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
-  border: 1px solid var(--studio-border);
-  border-radius: 4px;
-  background: var(--studio-bg);
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #2a3547;
+  border-radius: 5px;
+  background: var(--studio-elevated);
   color: var(--studio-muted);
   font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
   list-style: none;
   white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
 }
 
 #agent-app details.ns-settings>summary::-webkit-details-marker {
@@ -1463,8 +1560,18 @@ input:focus-visible {
 }
 
 #agent-app details.ns-settings>summary:hover {
+  background: #202939;
   color: var(--studio-fg);
-  border-color: #36455c;
+  border-color: #3c4b64;
+}
+
+#agent-app details.ns-settings>summary:active {
+  transform: translateY(0.5px);
+}
+
+#agent-app details.ns-settings>summary:focus-visible {
+  outline: 2px solid rgba(255, 85, 26, 0.75);
+  outline-offset: 2px;
 }
 
 #agent-app details.ns-settings[open]>summary {
@@ -1958,49 +2065,142 @@ input:focus-visible {
 }
 
 #agent-app .ns-inputbar {
-  padding: 8px;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
   background: var(--studio-surface);
   border-top: 1px solid var(--studio-border);
 }
 
-#agent-app .ns-inputbar input {
+#agent-app .ns-inputbar.studio-composer {
+  background: var(--studio-surface);
+}
+
+#agent-app .ns-inputbar .studio-input-proxy {
+  display: none !important;
+}
+
+#agent-app .ns-inputbar textarea.studio-composer-textarea {
+  width: 100%;
+  min-height: 52px;
+  max-height: 150px;
+  resize: none;
+  box-sizing: border-box;
   background: var(--studio-bg);
   color: var(--studio-fg);
-  border: 1px solid var(--studio-border);
-  border-radius: 4px;
-  padding: 7px 9px;
+  border: 1px solid #2a3547;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: inherit;
   font-size: 12.5px;
+  line-height: 1.45;
+  overflow-y: hidden;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+#agent-app .ns-inputbar textarea.studio-composer-textarea::placeholder {
+  color: #7d8ca3;
+}
+
+#agent-app .ns-inputbar textarea.studio-composer-textarea:focus {
+  outline: none;
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 2px rgba(255, 85, 26, 0.16);
+}
+
+#agent-app .ns-inputbar textarea.studio-composer-textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#agent-app .studio-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#agent-app .studio-composer-hint {
+  color: #7d8ca3;
+  font-size: 11px;
+  line-height: 1.2;
+  user-select: none;
+}
+
+#agent-app .studio-composer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 #agent-app .ns-inputbar button {
-  padding: 7px 12px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    opacity 120ms ease;
+}
+
+#agent-app .ns-inputbar button:focus-visible {
+  outline: 2px solid rgba(255, 85, 26, 0.75);
+  outline-offset: 2px;
+}
+
+#agent-app .ns-inputbar button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+#agent-app .ns-inputbar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }
 
 #agent-app .ns-inputbar button.ns-send {
   background: var(--studio-accent);
   color: #ffffff;
   border: 1px solid var(--studio-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 #agent-app .ns-inputbar button.ns-send:hover:not(:disabled) {
   background: var(--studio-accent-hover);
   border-color: var(--studio-accent-hover);
+  transform: translateY(-0.5px);
+}
+
+#agent-app .ns-inputbar[data-turn-active="true"] button#ns-send {
+  display: none;
 }
 
 #agent-app .ns-inputbar button#ns-newchat {
-  background: transparent !important;
-  color: var(--studio-muted) !important;
-  border: 1px solid var(--studio-border) !important;
+  background: var(--studio-elevated);
+  color: var(--studio-fg);
+  border: 1px solid #2a3547;
+  font-weight: 500;
 }
 
-#agent-app .ns-inputbar button#ns-newchat:hover {
-  color: var(--studio-fg) !important;
-  border-color: #36455c !important;
+#agent-app .ns-inputbar button#ns-newchat:hover:not(:disabled) {
+  background: #202939;
+  border-color: #3c4b64;
 }
 
 #agent-app .ns-consent {
@@ -2178,31 +2378,33 @@ dialog.assistant-review button.assistant-decline {
   line-height: 1.4;
 }
 
-/* Stop button & compact live step status line in assistant panel */
+/* Stop button (Danger tier) & compact live step status line in assistant panel */
+#agent-app .ns-inputbar button.studio-stop-btn,
 #agent-app .studio-stop-btn {
   flex: 0 0 auto;
+  height: 28px;
   padding: 0 11px;
-  height: 32px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 85, 26, 0.55);
-  background: rgba(255, 85, 26, 0.14);
-  color: #ff8e66;
-  font-family: var(--studio-mono);
-  font-size: 11.5px;
+  border-radius: 5px;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(224, 79, 43, 0.16);
+  color: #fca5a5;
+  font-family: inherit;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
 }
 
+#agent-app .ns-inputbar button.studio-stop-btn:hover:not(:disabled),
 #agent-app .studio-stop-btn:hover:not(:disabled) {
-  background: rgba(255, 85, 26, 0.25);
-  border-color: var(--studio-accent);
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(248, 113, 113, 0.85);
   color: #ffffff;
 }
 
 #agent-app .studio-stop-btn:disabled {
-  opacity: 0.5;
-  cursor: wait;
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 #agent-app .studio-live-status {
