@@ -9,6 +9,11 @@ import {
   parseSceneImports,
   resolveSceneDisplayLabel,
 } from "../catalog/models";
+import {
+  applyYamlPatchesToDocument,
+  type YamlPatchDiff,
+  type YamlPatchErrorCode,
+} from "../catalog/yaml-patch";
 export { BUNDLED_EXAMPLES, type BundledExampleEntry };
 import { StudioTransport } from "../transport/studio-transport";
 import type { StudioEditor } from "../ui/editor";
@@ -23,6 +28,29 @@ import type { Diagnostic, ModelInfo } from "../worker/protocol";
 
 export type ModelCatalogEntry = ModelInfo;
 
+export const MAX_CHECKS_PER_TURN = 2;
+
+export interface TurnCheckLimiter {
+  tryConsume: () => boolean;
+  reset: () => void;
+  getCount: () => number;
+}
+
+export function createTurnCheckLimiter(limit = MAX_CHECKS_PER_TURN): TurnCheckLimiter {
+  let count = 0;
+  return {
+    tryConsume: () => {
+      if (count >= limit) return false;
+      count += 1;
+      return true;
+    },
+    reset: () => {
+      count = 0;
+    },
+    getCount: () => count,
+  };
+}
+
 export interface StudioActionContext {
   editor: StudioEditor;
   viewport: StudioViewport;
@@ -31,6 +59,7 @@ export interface StudioActionContext {
   fallbackModels: ModelCatalogEntry[];
   examplesCatalog?: Record<string, BundledExampleEntry>;
   activity?: ActivityTracker;
+  checkLimiter?: TurnCheckLimiter;
   onSceneLoaded?: (name: string) => void;
   onNotice?: (message: string, variant?: "warning" | "info") => void;
 }
@@ -231,10 +260,271 @@ async function runIsolatedDraftValidation(
   };
 }
 
+const MAX_APPLY_BUNDLE_SUMMARY_CHARS = 160;
+
+export function buildApplyBundleFallbackSummary(
+  files: Array<{ path: string; isNew?: boolean }>,
+): string {
+  if (files.length === 0) {
+    return "Apply bundle update";
+  }
+  if (files.length === 1) {
+    const file = files[0];
+    return `${file.isNew ? "Create" : "Update"} ${file.path}`;
+  }
+  return `Apply ${files.length} files (${files.map((f) => f.path).join(", ")})`;
+}
+
+export function normalizeApplyBundleSummary(
+  rawSummary: unknown,
+  files: Array<{ path: string; isNew?: boolean }>,
+): string {
+  const trimmed = typeof rawSummary === "string" ? rawSummary.trim() : "";
+  if (!trimmed) {
+    return buildApplyBundleFallbackSummary(files);
+  }
+  if (trimmed.length <= MAX_APPLY_BUNDLE_SUMMARY_CHARS) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, MAX_APPLY_BUNDLE_SUMMARY_CHARS - 1).trimEnd()}…`;
+}
+
+export function pickSceneYamlArg(
+  args: Record<string, unknown>,
+): { ok: true; value: string | undefined } | { ok: false; message: string } {
+  const raw = args.scene_yaml !== undefined ? args.scene_yaml : args.sceneYaml;
+  if (raw !== undefined && typeof raw !== "string") {
+    return { ok: false, message: "scene_yaml must be a string when provided." };
+  }
+  return { ok: true, value: raw };
+}
+
+export function buildPatchSummary(fileCount: number, patchCount: number): string {
+  const fileLabel = fileCount === 1 ? "file" : "files";
+  const editLabel = patchCount === 1 ? "edit" : "edits";
+  return `Patch ${fileCount} ${fileLabel} (${patchCount} ${editLabel})`;
+}
+
+export interface PatchPreviewFailure {
+  ok: false;
+  applied: false;
+  valid: false;
+  code: YamlPatchErrorCode;
+  reason: YamlPatchErrorCode;
+  file: string;
+  path: string;
+  message: string;
+  errors: Array<Record<string, unknown>>;
+  warnings: Array<Record<string, unknown>>;
+  diagnostics: Array<Record<string, unknown>>;
+}
+
+export interface SyncPatchPreviewSuccess {
+  ok: true;
+  sceneFilename: string;
+  hasScenePatch: boolean;
+  nextSceneYaml: string;
+  patchedModels: Array<{ path: string; yaml: string }>;
+  patchedFiles: string[];
+  diffs: YamlPatchDiff[];
+  summary: string;
+  patchCount: number;
+}
+
+function patchFailureResult(
+  code: YamlPatchErrorCode,
+  file: string,
+  path: string,
+  message: string,
+): PatchPreviewFailure {
+  return {
+    ok: false,
+    applied: false,
+    valid: false,
+    code,
+    reason: code,
+    file,
+    path,
+    message,
+    errors: [],
+    warnings: [],
+    diagnostics: [],
+  };
+}
+
+function normalizePatchTargetFile(
+  rawFile: unknown,
+  sceneFilename: string,
+):
+  | { ok: true; kind: "scene" | "model"; canonical: string }
+  | { ok: false; code: YamlPatchErrorCode; file: string; message: string } {
+  if (typeof rawFile !== "string" || !rawFile.trim()) {
+    return {
+      ok: false,
+      code: "E_INVALID_ARGS",
+      file: String(rawFile ?? ""),
+      message: "Each patch requires a non-empty target 'file'.",
+    };
+  }
+  const rawTrimmed = rawFile.trim();
+  if (rawTrimmed.startsWith("/") || rawTrimmed.includes("\\") || rawTrimmed.includes("..")) {
+    return {
+      ok: false,
+      code: "E_INVALID_PATH",
+      file: rawTrimmed,
+      message: `Invalid target file path '${rawTrimmed}'.`,
+    };
+  }
+  const cleaned = rawTrimmed.replace(/^\.\//, "");
+  if (cleaned === sceneFilename) {
+    return { ok: true, kind: "scene", canonical: sceneFilename };
+  }
+  const modelCheck = validateModelOverridePath(cleaned);
+  if (modelCheck.ok) {
+    return { ok: true, kind: "model", canonical: modelCheck.normalized };
+  }
+  return {
+    ok: false,
+    code: "E_FILE_NOT_FOUND",
+    file: cleaned,
+    message: `Target file '${cleaned}' was not found in the active workspace.`,
+  };
+}
+
+export function previewYamlPatchesSync(
+  snapshot: {
+    sceneFilename: string;
+    sceneYaml: string;
+    getModelYaml: (relPath: string) => string | null;
+    hasWorkspaceModel?: (relPath: string) => boolean;
+  },
+  rawPatches: unknown,
+): SyncPatchPreviewSuccess | PatchPreviewFailure {
+  if (!Array.isArray(rawPatches) || rawPatches.length === 0) {
+    return patchFailureResult(
+      "E_INVALID_ARGS",
+      snapshot.sceneFilename,
+      "<patches>",
+      "patches must be a non-empty array of { file, path, value } objects.",
+    );
+  }
+  if (rawPatches.length > 40) {
+    return patchFailureResult(
+      "E_INVALID_ARGS",
+      snapshot.sceneFilename,
+      "<patches>",
+      "Too many patches in one call (maximum 40).",
+    );
+  }
+
+  const importedModels = new Set(parseSceneImports(snapshot.sceneYaml));
+  const grouped = new Map<
+    string,
+    { kind: "scene" | "model"; ops: Array<{ path: string; value: unknown }> }
+  >();
+
+  for (const item of rawPatches) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return patchFailureResult(
+        "E_INVALID_ARGS",
+        snapshot.sceneFilename,
+        "<patches>",
+        "Each patch entry must be an object with { file, path, value }.",
+      );
+    }
+    const rec = item as Record<string, unknown>;
+    const target = normalizePatchTargetFile(rec.file, snapshot.sceneFilename);
+    if (!target.ok) {
+      return patchFailureResult(target.code, target.file, String(rec.path ?? ""), target.message);
+    }
+    if (typeof rec.path !== "string" || !rec.path.trim()) {
+      return patchFailureResult(
+        "E_INVALID_PATH",
+        target.canonical,
+        String(rec.path ?? ""),
+        "Each patch requires a non-empty dot-separated 'path'.",
+      );
+    }
+    if (!Object.hasOwn(rec, "value")) {
+      return patchFailureResult(
+        "E_INVALID_ARGS",
+        target.canonical,
+        rec.path.trim(),
+        "Each patch requires a 'value' field.",
+      );
+    }
+    if (target.kind === "model") {
+      const inWorkspace =
+        importedModels.has(target.canonical) ||
+        snapshot.getModelYaml(target.canonical) !== null ||
+        Boolean(snapshot.hasWorkspaceModel?.(target.canonical));
+      if (!inWorkspace) {
+        return patchFailureResult(
+          "E_FILE_NOT_FOUND",
+          target.canonical,
+          rec.path.trim(),
+          `Model '${target.canonical}' is not loaded or imported in the active workspace.`,
+        );
+      }
+    }
+
+    let bucket = grouped.get(target.canonical);
+    if (!bucket) {
+      bucket = { kind: target.kind, ops: [] };
+      grouped.set(target.canonical, bucket);
+    }
+    bucket.ops.push({ path: rec.path.trim(), value: rec.value });
+  }
+
+  let hasScenePatch = false;
+  let nextSceneYaml = snapshot.sceneYaml;
+  const patchedModels: Array<{ path: string; yaml: string }> = [];
+  const patchedFiles: string[] = [];
+  const allDiffs: YamlPatchDiff[] = [];
+
+  for (const [file, group] of grouped.entries()) {
+    const initialYaml =
+      group.kind === "scene" ? snapshot.sceneYaml : snapshot.getModelYaml(file);
+    if (initialYaml === null) {
+      return patchFailureResult(
+        "E_FILE_NOT_FOUND",
+        file,
+        group.ops[0]?.path ?? "",
+        `Target file '${file}' could not be read from the workspace.`,
+      );
+    }
+    const applied = applyYamlPatchesToDocument(group.kind, file, initialYaml, group.ops);
+    if (!applied.ok) {
+      return patchFailureResult(applied.code, applied.file, applied.path, applied.message);
+    }
+    patchedFiles.push(file);
+    allDiffs.push(...applied.diffs);
+    if (group.kind === "scene") {
+      hasScenePatch = true;
+      nextSceneYaml = applied.yaml;
+    } else {
+      patchedModels.push({ path: file, yaml: applied.yaml });
+    }
+  }
+
+  return {
+    ok: true,
+    sceneFilename: snapshot.sceneFilename,
+    hasScenePatch,
+    nextSceneYaml,
+    patchedModels,
+    patchedFiles,
+    diffs: allDiffs,
+    summary: buildPatchSummary(patchedFiles.length, rawPatches.length),
+    patchCount: rawPatches.length,
+  };
+}
+
 export function createStudioActions(ctx: StudioActionContext): ActionDefinition[] {
   const examplesCatalog = ctx.examplesCatalog ?? BUNDLED_EXAMPLES;
   const exampleEnum: string[] = Object.keys(examplesCatalog);
   const encoder = new TextEncoder();
+  const checkLimiter = ctx.checkLimiter ?? createTurnCheckLimiter();
   let mutationLock: Promise<void> = Promise.resolve();
   const withMutationLock = async <T>(fn: () => Promise<T>): Promise<T> => {
     const prev = mutationLock;
@@ -397,6 +687,21 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       additionalProperties: false,
     },
     execute: async (args, callCtx) => {
+      // Increment synchronously before awaiting so parallel batches in one turn cannot bypass the cap.
+      if (!checkLimiter.tryConsume()) {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          code: "E_CHECK_LIMIT",
+          reason: "E_CHECK_LIMIT",
+          message:
+            "website_check_scene is limited to 2 calls per turn. Stop re-checking and call website_patch_yaml or website_apply_bundle directly (both validate before opening the confirmation modal), or explain the blocker.",
+          errors: [],
+          warnings: [],
+          diagnostics: [],
+        };
+      }
       const fileLabel = ctx.editor.getFilename();
       const candidate = typeof args.yaml === "string" ? args.yaml : ctx.editor.getYaml();
       const caller = callCtx?.callerOrigin || "local";
@@ -1043,6 +1348,271 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
     },
   };
 
+  async function resolvePatchSnapshotAndBaselines(
+    rawPatches: unknown,
+    caller: string,
+  ): Promise<
+    | (SyncPatchPreviewSuccess & {
+        baselines: Map<string, string | null>;
+        candidateOverrides: Record<string, string>;
+      })
+    | PatchPreviewFailure
+  > {
+    const sceneFilename = ctx.editor.getFilename();
+    const sceneYaml = ctx.editor.getYaml();
+    const importedModels = new Set(parseSceneImports(sceneYaml));
+    const currentOverrides = caller === "local" ? ctx.editor.getModelOverrides() : {};
+    const customModels = new Set((ctx.editor.getCustomModels?.() ?? []).map((m) => m.path));
+    const resolvedModels = new Map<string, string | null>();
+    const baselines = new Map<string, string | null>();
+
+    if (Array.isArray(rawPatches)) {
+      for (const item of rawPatches) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const t = normalizePatchTargetFile((item as Record<string, unknown>).file, sceneFilename);
+        if (!t.ok || t.kind !== "model" || resolvedModels.has(t.canonical)) continue;
+        const inEditor =
+          ctx.editor.getModelYaml(t.canonical) ??
+          (Object.hasOwn(currentOverrides, t.canonical) ? currentOverrides[t.canonical] : null);
+        if (inEditor !== null) {
+          resolvedModels.set(t.canonical, inEditor);
+          baselines.set(t.canonical, await loadBundledModelSource(ctx.baseUrl, t.canonical));
+        } else if (importedModels.has(t.canonical) || customModels.has(t.canonical)) {
+          const base = await loadBundledModelSource(ctx.baseUrl, t.canonical);
+          resolvedModels.set(t.canonical, base);
+          baselines.set(t.canonical, base);
+        }
+      }
+    }
+
+    const preview = previewYamlPatchesSync(
+      {
+        sceneFilename,
+        sceneYaml,
+        getModelYaml: (rel) =>
+          resolvedModels.has(rel) ? (resolvedModels.get(rel) ?? null) : ctx.editor.getModelYaml(rel),
+        hasWorkspaceModel: (rel) =>
+          importedModels.has(rel) || customModels.has(rel) || Object.hasOwn(currentOverrides, rel),
+      },
+      rawPatches,
+    );
+    if (!preview.ok) {
+      return preview;
+    }
+
+    const candidateOverrides: Record<string, string> = { ...currentOverrides };
+    for (const m of preview.patchedModels) {
+      candidateOverrides[m.path] = m.yaml;
+    }
+
+    return {
+      ...preview,
+      baselines,
+      candidateOverrides,
+    };
+  }
+
+  const patchYaml: ActionDefinition = {
+    name: "patch_yaml",
+    description:
+      "Surgically patch material, color, lighting, camera, video, or animation values in existing workspace YAML files using dot-paths while preserving all geometry and comments verbatim (runs compiler validation before visitor confirmation).",
+    effect: "irreversible",
+    availability: "local-only",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["patches"],
+      properties: {
+        patches: {
+          type: "array",
+          minItems: 1,
+          maxItems: 40,
+          description:
+            "Non-empty list of { file, path, value } dot-path edits targeting existing workspace scene or model files.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["file", "path", "value"],
+            properties: {
+              file: {
+                type: "string",
+                minLength: 1,
+                maxLength: 160,
+                description:
+                  "Existing workspace path such as 'audio_dial.yaml' or 'models/audio_dial.model.yaml'.",
+              },
+              path: {
+                type: "string",
+                minLength: 1,
+                maxLength: 200,
+                description:
+                  "Dot-separated YAML key path (e.g. 'parts.knob.material.color' or 'scene.light').",
+              },
+              value: {
+                type: "string",
+                maxLength: 16384,
+                description:
+                  "Replacement value encoded as a string: literal string ('#FF551A', 'studio_soft') or JSON/YAML value ('0.25', 'true', '[0,0,0]', '{\"color\":\"#111\"}').",
+              },
+            },
+          },
+        },
+      },
+    },
+    execute: async (args, callCtx) => {
+      const caller = callCtx?.callerOrigin || "local";
+      const prepared = await resolvePatchSnapshotAndBaselines(args.patches, caller);
+      if (!prepared.ok) {
+        return prepared;
+      }
+
+      const precheck = await runIsolatedDraftValidation(ctx, {
+        targetSceneYaml: prepared.nextSceneYaml,
+        hasSceneYaml: prepared.hasScenePatch,
+        sceneFilename: prepared.sceneFilename,
+        modelEntries: prepared.patchedModels,
+        candidateOverrides: prepared.candidateOverrides,
+        caller,
+      });
+      if (!precheck.ok) {
+        return precheck;
+      }
+
+      if (callCtx?.confirmMutation) {
+        const confirmed = await callCtx.confirmMutation("patch_yaml", {
+          patches: args.patches,
+          files: prepared.patchedFiles,
+          diffs: prepared.diffs,
+          summary: prepared.summary,
+        });
+        if (!confirmed) {
+          return {
+            ok: false,
+            applied: false,
+            valid: true,
+            cancelled: true,
+            reason: "user_declined",
+            message: "Visitor declined patch_yaml confirmation.",
+          };
+        }
+      }
+
+      return withMutationLock(async () => {
+        const latest = await resolvePatchSnapshotAndBaselines(args.patches, caller);
+        if (!latest.ok) {
+          return latest;
+        }
+        const latestLimit = validateScenePayloadLimits(
+          latest.nextSceneYaml,
+          latest.candidateOverrides,
+        );
+        if (!latestLimit.ok) {
+          return {
+            ok: false,
+            applied: false,
+            valid: false,
+            reason: latestLimit.reason ?? "E_LIMIT_EXCEEDED",
+            message: latestLimit.detail ?? latestLimit.message,
+            errors: [],
+            warnings: [],
+            diagnostics: [],
+          };
+        }
+
+        const runPatchCompile = () =>
+          ctx.transport.compile(latest.nextSceneYaml, {
+            fileLabel: latest.sceneFilename,
+            caller,
+            modelOverrides:
+              Object.keys(latest.candidateOverrides).length > 0
+                ? latest.candidateOverrides
+                : undefined,
+          });
+        const compiled = ctx.activity
+          ? await ctx.activity.run("compile", `Compiling ${latest.sceneFilename}…`, runPatchCompile, {
+              file: latest.sceneFilename,
+            })
+          : await runPatchCompile();
+
+        if (!compiled.ok || !compiled.ir || !compiled.meshes) {
+          const formatted = formatDiags(compiled.diagnostics, latest.sceneFilename);
+          return {
+            ok: false,
+            applied: false,
+            valid: false,
+            reason: compiled.reason ?? "E_SCHEMA",
+            retry_after_ms: compiled.retry_after_ms,
+            message:
+              compiled.detail ??
+              compiled.diagnostics[0]?.message ??
+              "Patched bundle failed compilation.",
+            errors: formatted.filter((d) => d.severity === "error"),
+            warnings: formatted.filter((d) => d.severity === "warning"),
+            diagnostics: formatted,
+          };
+        }
+
+        try {
+          for (let i = 0; i < latest.patchedModels.length; i += 1) {
+            const entry = latest.patchedModels[i];
+            const shouldActivateModel =
+              !latest.hasScenePatch && i === latest.patchedModels.length - 1;
+            ctx.editor.setModelYaml(
+              entry.path,
+              entry.yaml,
+              latest.baselines.get(entry.path),
+              { activate: shouldActivateModel },
+            );
+            if (ctx.editor.getModelYaml(entry.path) !== entry.yaml) {
+              throw new Error(`Editor model tab '${entry.path}' did not reflect patched YAML.`);
+            }
+          }
+          if (latest.hasScenePatch) {
+            ctx.editor.setYaml(latest.nextSceneYaml, undefined, { activateTab: true });
+            if (ctx.editor.getYaml() !== latest.nextSceneYaml) {
+              throw new Error(`Editor scene tab '${ctx.editor.getFilename()}' did not reflect patched YAML.`);
+            }
+          }
+
+          const sceneLabel =
+            typeof ctx.editor.getDisplaySceneName === "function"
+              ? ctx.editor.getDisplaySceneName()
+              : resolveSceneDisplayLabel({ yamlText: ctx.editor.getYaml() });
+          const loadVp = () =>
+            ctx.viewport.loadCompiledScene(sceneLabel, compiled.ir!, compiled.meshes!);
+          if (ctx.activity) {
+            await ctx.activity.run("compile", `Compiling ${latest.sceneFilename}…`, loadVp, {
+              file: latest.sceneFilename,
+            });
+          } else {
+            await loadVp();
+          }
+          ctx.editor.setDiagnostics(compiled.diagnostics, "Compiler Ready");
+          const formatted = formatDiags(compiled.diagnostics, latest.sceneFilename);
+
+          return {
+            ok: true,
+            applied: true,
+            valid: true,
+            files: latest.patchedFiles,
+            patch_count: latest.patchCount,
+            diffs: latest.diffs,
+            warnings: formatted.filter((d) => d.severity === "warning"),
+            errors: formatted.filter((d) => d.severity === "error"),
+            nodes: compiled.ir.objects.length,
+            meshes: Object.keys(compiled.meshes).length,
+            diagnostics: formatted,
+            spatial_summary: compiled.spatialSummary,
+            elapsed_ms: compiled.elapsedMs,
+            summary: latest.summary,
+          };
+        } catch (err) {
+          return reportApplyFailure(err, "Failed to apply YAML patch to editor or viewport.");
+        }
+      });
+    },
+  };
+
   const applyBundle: ActionDefinition = {
     name: "apply_bundle",
     description:
@@ -1086,9 +1656,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
         },
         summary: {
           type: "string",
-          minLength: 1,
-          maxLength: 200,
-          description: "Short plain-language summary of the bundle.",
+          description: "Optional short plain-language summary of the bundle.",
         },
       },
     },
@@ -1112,16 +1680,26 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
           message: parsedModels.message,
         };
       }
-      if (args.scene_yaml !== undefined && typeof args.scene_yaml !== "string") {
+      const pickedScene = pickSceneYamlArg(args);
+      if (!pickedScene.ok) {
         return {
           ok: false,
           applied: false,
           valid: false,
           reason: "E_INVALID_ARGS",
-          message: "scene_yaml must be a string when provided.",
+          message: pickedScene.message,
         };
       }
-      const nextSceneYaml = typeof args.scene_yaml === "string" ? args.scene_yaml : undefined;
+      if (args.summary !== undefined && typeof args.summary !== "string") {
+        return {
+          ok: false,
+          applied: false,
+          valid: false,
+          reason: "E_INVALID_ARGS",
+          message: "summary must be a string when provided.",
+        };
+      }
+      const nextSceneYaml = pickedScene.value;
       const hasSceneYaml = nextSceneYaml !== undefined && nextSceneYaml.trim().length > 0;
       const modelEntries = Object.entries(parsedModels.overrides).map(([path, yaml]) => ({
         path,
@@ -1164,10 +1742,16 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
       if (hasSceneYaml) {
         confirmPayload.scene_yaml = nextSceneYaml;
       }
-      const summaryText = typeof args.summary === "string" ? args.summary.trim() : "";
-      if (summaryText) {
-        confirmPayload.summary = summaryText;
-      }
+      const targetFiles: Array<{ path: string; isNew: boolean }> = [
+        ...modelEntries.map((entry) => ({
+          path: entry.path,
+          isNew:
+            typeof ctx.editor.hasModel === "function" ? !ctx.editor.hasModel(entry.path) : false,
+        })),
+        ...(hasSceneYaml ? [{ path: sceneFilename, isNew: false }] : []),
+      ];
+      const resolvedSummary = normalizeApplyBundleSummary(args.summary, targetFiles);
+      confirmPayload.summary = resolvedSummary;
 
       if (callCtx?.confirmMutation) {
         const confirmed = await callCtx.confirmMutation("apply_bundle", confirmPayload);
@@ -1288,7 +1872,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
             diagnostics: formatted,
             spatial_summary: compiled.spatialSummary ?? precheck.spatialSummary,
             elapsed_ms: compiled.elapsedMs,
-            summary: summaryText || null,
+            summary: resolvedSummary,
           };
         } catch (err) {
           return reportApplyFailure(err, "Failed to apply bundle to editor or viewport.");
@@ -1301,6 +1885,7 @@ export function createStudioActions(ctx: StudioActionContext): ActionDefinition[
     getSceneYaml,
     getModelYaml,
     checkScene,
+    patchYaml,
     applyBundle,
     listAvailableModels,
     getSceneMetadata,
@@ -1350,8 +1935,21 @@ export async function validateActionDraftBeforeConfirm(
     modelEntries = [{ path: pathCheck.normalized, yaml: args.yaml }];
     candidateOverrides[pathCheck.normalized] = args.yaml;
   } else if (action === "apply_bundle") {
+    const pickedScene = pickSceneYamlArg(args);
+    if (!pickedScene.ok) {
+      return {
+        ok: false,
+        applied: false,
+        valid: false,
+        reason: "E_INVALID_ARGS",
+        message: pickedScene.message,
+        errors: [],
+        warnings: [],
+        diagnostics: [],
+      };
+    }
     const hasModels = Array.isArray(args.models) && args.models.length > 0;
-    const sceneArg = typeof args.scene_yaml === "string" && args.scene_yaml.trim().length > 0;
+    const sceneArg = typeof pickedScene.value === "string" && pickedScene.value.trim().length > 0;
     if (!hasModels && !sceneArg) return null; // Skip empty conformance test payloads
     const parsedModels = parseModelOverrides(args.models);
     if (!parsedModels.ok) {
@@ -1369,8 +1967,50 @@ export async function validateActionDraftBeforeConfirm(
     modelEntries = Object.entries(parsedModels.overrides).map(([path, yaml]) => ({ path, yaml }));
     Object.assign(candidateOverrides, parsedModels.overrides);
     if (sceneArg) {
-      sceneYamlToCheck = String(args.scene_yaml);
+      sceneYamlToCheck = String(pickedScene.value);
       hasSceneYaml = true;
+    }
+  } else if (action === "patch_yaml") {
+    const sceneFilename = ctx.editor.getFilename();
+    const sceneYaml = ctx.editor.getYaml();
+    const importedModels = new Set(parseSceneImports(sceneYaml));
+    const currentOverrides = caller === "local" ? ctx.editor.getModelOverrides() : {};
+    const customModels = new Set((ctx.editor.getCustomModels?.() ?? []).map((m) => m.path));
+    const resolvedModels = new Map<string, string | null>();
+    if (Array.isArray(args.patches)) {
+      for (const item of args.patches) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const t = normalizePatchTargetFile((item as Record<string, unknown>).file, sceneFilename);
+        if (!t.ok || t.kind !== "model" || resolvedModels.has(t.canonical)) continue;
+        const inEditor =
+          ctx.editor.getModelYaml(t.canonical) ??
+          (Object.hasOwn(currentOverrides, t.canonical) ? currentOverrides[t.canonical] : null);
+        if (inEditor !== null) {
+          resolvedModels.set(t.canonical, inEditor);
+        } else if (importedModels.has(t.canonical) || customModels.has(t.canonical)) {
+          resolvedModels.set(t.canonical, await loadBundledModelSource(ctx.baseUrl, t.canonical));
+        }
+      }
+    }
+    const preview = previewYamlPatchesSync(
+      {
+        sceneFilename,
+        sceneYaml,
+        getModelYaml: (rel) =>
+          resolvedModels.has(rel) ? (resolvedModels.get(rel) ?? null) : ctx.editor.getModelYaml(rel),
+        hasWorkspaceModel: (rel) =>
+          importedModels.has(rel) || customModels.has(rel) || Object.hasOwn(currentOverrides, rel),
+      },
+      args.patches,
+    );
+    if (!preview.ok) {
+      return preview as unknown as Record<string, unknown>;
+    }
+    sceneYamlToCheck = preview.nextSceneYaml;
+    hasSceneYaml = preview.hasScenePatch;
+    modelEntries = preview.patchedModels;
+    for (const m of preview.patchedModels) {
+      candidateOverrides[m.path] = m.yaml;
     }
   } else {
     return null;
