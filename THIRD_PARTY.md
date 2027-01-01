@@ -40,7 +40,7 @@ Redolt Studio bundles all runtime dependencies locally inside `apps/studio/dist/
 
 | Component | Source / Version | Purpose | License |
 |---|---|---|---|
-| Open Agentic Web Runtime (`apps/studio/public/runtime/`, `apps/studio-caller/public/runtime/`) | `cognizant-ai-labs/agentic-web` commit `588a6b150af31d513a3a8df1be2349d51eabeb58` (vendored unmodified) | Neuro-SAN browser runner, BYOK settings UI, Otari/OpenRouter PKCE flows, cross-origin action bridge, and Developer trace drawer | Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)) |
+| Open Agentic Web Runtime (`apps/studio/public/runtime/`, `apps/studio-caller/public/runtime/`) | `cognizant-ai-labs/agentic-web` (`e6dff3da8360aa374c775ca04c8e79b584e14475` in Studio, `588a6b150af31d513a3a8df1be2349d51eabeb58` in Caller; vendored unmodified) | Neuro-SAN browser runner, BYOK settings UI, Otari US/EU & OpenRouter PKCE flows, cross-origin action bridge, and Developer trace drawer | Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)) |
 | Pyodide Core | `pyodide-core-0.29.5` (CPython 3.13 WASM, self-hosted under `public/pyodide/`) | Client-side Python runtime for `compiler.worker.ts` | MPL-2.0 |
 | Prebuilt Pure-Python Wheels (`public/py/`) | `redolt-ir`, `redolt-geometry`, `redolt-core`, `pydantic` lockfile tree, `ruamel.yaml` | In-browser YAML compilation, `mesh_recipe` evaluation, and spatial/frustum diagnostics | MIT |
 | Brand Typography Outlines | `Saira` wordmark SVG paths in `apps/studio/index.html` (zero external font CDN requests) | Vector wordmark in Studio top bar | SIL OFL 1.1 ([`LICENSES/OFL-Saira.txt`](LICENSES/OFL-Saira.txt)) |

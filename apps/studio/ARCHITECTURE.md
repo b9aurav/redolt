@@ -4,7 +4,7 @@ Redolt Studio is a pure static, zero-backend client-side Open Agentic Website ba
 
 ## 1. Security, Sandboxing, and Runtime Invariants
 
-- **Unmodified runtime (`public/runtime/`):** Vendored verbatim from `cognizant-ai-labs/agentic-web` (commit `588a6b150af31d513a3a8df1be2349d51eabeb58`, Apache-2.0). All Studio customization happens outside `public/runtime/` (`src/main.ts`, `src/styles.css`, `src/ui/composer.ts`, `src/transport/llm-fetch.ts`).
+- **Unmodified runtime (`public/runtime/`):** Vendored verbatim from `cognizant-ai-labs/agentic-web` (commit `e6dff3da8360aa374c775ca04c8e79b584e14475`, Apache-2.0). All Studio customization happens outside `public/runtime/` (`src/main.ts`, `src/styles.css`, `src/ui/composer.ts`, `src/transport/llm-fetch.ts`).
 - **Zero `SharedArrayBuffer` / COOP / COEP:** Static GitHub Pages hosts (`https://b9aurav.github.io/redolt/`) cannot emit custom COOP/COEP headers. `compiler.worker.ts` and `geometry.worker.ts` run single-threaded WASM inside dedicated ES module Web Workers.
 - **Zero external CDNs:** Pyodide `0.29.5`, pure-Python wheels, bundled example assets, Three.js, `manifold-3d` WASM, and inline SVG typography are bundled locally inside `apps/studio/dist/`.
 - **Strict resource limits (`src/worker/limits.ts`):**
