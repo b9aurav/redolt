@@ -3,6 +3,7 @@
 Client-side Open Agentic Website for authoring, validating, and previewing parametric Redolt 3D scenes in a browser, with zero backend server and zero external CDN calls at runtime.
 
 - **Live deployment:** [https://b9aurav.github.io/redolt/](https://b9aurav.github.io/redolt/)
+- **Demo Video (1:45):** [https://youtu.be/ViGgsvRKeQY](https://youtu.be/ViGgsvRKeQY)
 - **Source & spec root:** [`apps/studio/`](./)
 - **Studio architecture details:** [`apps/studio/ARCHITECTURE.md`](ARCHITECTURE.md)
 
@@ -97,6 +98,9 @@ Local actions are registered in [`src/actions/site-actions.ts`](src/actions/site
 - `src/catalog/`: Bundled examples catalog, model parameter extraction, metadata snapshots, YAML templates, and safe dot-path `yaml-patch.ts`.
 - `src/ui/`: `composer.ts`, `editor.ts`, `examples-menu.ts`, `export-modal.ts`, `icons.ts`, and `viewport.ts`.
 - `src/export/`: `bundle.ts` and `zip.ts` for exporting reproducible multi-file `.zip` project bundles for local Blender rendering (`redolt check <scene>.yaml --verify-geometry` and `redolt render <scene>.yaml`), plus `preview-video.ts` for client-side WebGL viewport capture (`MediaRecorder` + `captureStream`).
+- **Two-Tab Export Scene Modal (`Export` toolbar button):**
+  1. **Quick Preview Video (Browser):** Records the live Three.js viewport at 30 fps (`MP4 (H.264)` or `WebM (VP9)` / `WebM (VP8)` / `WebM` detected dynamically via `MediaRecorder.isTypeSupported`) with timeline reset/restore and clean cancellation. Shows an explicit fallback notice directing to Option B if `captureStream` or `MediaRecorder` is unsupported.
+  2. **High-Quality Render (Blender):** Downloads a `.zip` YAML bundle containing the active scene and imported `models/*.model.yaml` files alongside copyable setup (`Python 3.11+` + `Blender 5.0+` on `PATH` or `REDOLT_BLENDER_BIN`), unzipped `redolt check <scene>.yaml --verify-geometry`, and `redolt render <scene>.yaml` commands.
 - `src/bridge/`: `bridge-actions.ts` and `update-window.ts` for cross-origin Open Agentic Web invocation.
 - `tests/guardrails.test.ts`: Guardrail, confirmation-queue, timer, patch validator, BYOK streaming, and prompt integrity tests.
 
