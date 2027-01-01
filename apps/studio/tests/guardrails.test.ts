@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import {
   isBundledModelPath,
@@ -32,8 +33,39 @@ import {
   buildNewSceneTemplate,
   removeImportFromSceneYaml,
 } from "../src/catalog/templates";
-import { ConfirmationManager, isTimeoutOrAbortError } from "../src/actions/confirm-queue";
-import { bindStudioActions, createStudioActions } from "../src/actions/site-actions";
+import {
+  ConfirmationManager,
+  isTimeoutOrAbortError,
+  PausableRunTimer,
+  RUN_ACTIVE_BUDGET_MS,
+  RUN_OUT_OF_TIME_MESSAGE,
+  type TimerClock,
+} from "../src/actions/confirm-queue";
+import {
+  AgentStepStatusTracker,
+  formatLiveStatusText,
+  normalizeRunTimeoutMessage,
+} from "../src/actions/run-status";
+import {
+  bindStudioActions,
+  buildApplyBundleFallbackSummary,
+  createStudioActions,
+  createTurnCheckLimiter,
+  MAX_CHECKS_PER_TURN,
+} from "../src/actions/site-actions";
+import {
+  AssistantExtensionStore,
+  attachLlmMetaToTrace,
+  DEFAULT_BYOK_MAX_TOKENS,
+  DEFAULT_BYOK_REASONING_EFFORT,
+  installLlmFetchMiddleware,
+  LLM_CALL_TIMEOUT_MESSAGE,
+  LLM_CALL_TIMEOUT_MS,
+  LlmParamCapabilityCache,
+  parseJsonChatCompletion,
+  parseSseChatCompletion,
+  prepareByokChatPayload,
+} from "../src/transport/llm-fetch";
 import { buildSceneZipBytes } from "../src/export/bundle";
 import { buildZipBytes, crc32, sanitizeZipEntryPath } from "../src/export/zip";
 import {
@@ -1544,6 +1576,10 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
     "studio_director should have website_set_camera_view for 1-step preset switches",
   );
   assert.ok(
+    Array.isArray(authorTool?.tools) && (authorTool!.tools as string[]).includes("website_patch_yaml"),
+    "scene_author should expose website_patch_yaml for surgical edits/restyles",
+  );
+  assert.ok(
     Array.isArray(authorTool?.tools) && (authorTool!.tools as string[]).includes("website_apply_bundle"),
     "scene_author should expose website_apply_bundle for single-pass validated writes",
   );
@@ -1560,29 +1596,51 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.equal(authorTool?.max_steps, 10, "scene_author should allow max_steps: 10");
   const authorInstr = String(authorTool?.instructions ?? "");
   assert.ok(
-    authorInstr.length <= 2500,
-    `scene_author instructions must stay ultra-compact <= 2500 chars (got ${authorInstr.length})`,
+    authorInstr.length <= 4600,
+    `scene_author instructions must stay compact <= 4600 chars (got ${authorInstr.length})`,
   );
   assert.ok(
     authorInstr.includes("NEVER call render_cruse") &&
       authorInstr.includes("NEVER propose or paste YAML in chat") &&
+      authorInstr.includes("website_patch_yaml") &&
       authorInstr.includes("website_apply_bundle") &&
+      authorInstr.includes("scene_yaml") &&
+      authorInstr.includes("models") &&
+      authorInstr.includes("website_get_scene_yaml") &&
       authorInstr.includes("website_get_model_yaml") &&
+      authorInstr.includes("New builds from scratch") &&
+      authorInstr.includes("skip `website_list_available_models`, `website_check_scene`, and metadata queries") &&
+      authorInstr.includes("Existing scenes") &&
+      authorInstr.includes("never tell the user you lack tools") &&
+      authorInstr.includes("Bottom-up `+Z`") &&
+      authorInstr.includes("revolve") &&
       authorInstr.includes("op: extrude") &&
       authorInstr.includes("op: tube") &&
       authorInstr.includes("controls:") &&
       authorInstr.includes("states:") &&
       authorInstr.includes("pivot: anchor_name") &&
       authorInstr.includes("anchors:") &&
-      authorInstr.includes("never claim \"no access to tools\""),
-    "scene_author should stay ultra-compact with render_cruse/YAML-dump ban, single-pass apply_bundle, extrude/tube rules, multi-part rotation pivot rule, and exact error reporting",
+      authorInstr.includes("actions.*") &&
+      authorInstr.includes("story.*") &&
+      authorInstr.includes("objects.<name>.params.<key>") &&
+      authorInstr.includes("never ask to confirm again") &&
+      authorInstr.includes("Canonical YAML:") &&
+      authorInstr.includes("import: [models/my_part.model.yaml]"),
+    "scene_author should include render_cruse/YAML-dump ban, website_patch_yaml routing for edits, read-before-edit, single-bundle rules, tool-error recovery, bottom-up +Z stacking, hollow revolve tracing, and canonical YAML skeleton",
+  );
+  assert.equal(
+    authorInstr.includes("sceneYaml") || authorInstr.includes("scenePath"),
+    false,
+    "scene_author prompt must not teach camelCase sceneYaml/scenePath argument names",
   );
   const directorInstr = String(directorTool?.instructions ?? "");
   assert.ok(
     directorInstr.includes("Current-turn honesty") &&
       directorInstr.includes("Never repeat or paraphrase a previous turn's success message") &&
+      directorInstr.includes("never ask them to confirm again") &&
+      directorInstr.includes("in_flight_budget_exhausted") &&
       directorInstr.includes("applied: true"),
-    "studio_director must enforce current-turn honesty on scene_author apply results",
+    "studio_director must enforce current-turn honesty, post-approval confirmation, and HTTP 402 stop rules",
   );
   for (const specName of ["scene_validator", "lookdev_agent"]) {
     const specTool = netTools.find((t) => t.name === specName);
@@ -2304,4 +2362,1409 @@ test("ConfirmationManager: aborts active and queued modals on 90s timeout / New 
   }, run2);
   assert.equal(await p3, true);
   assert.equal(openedCount, 2);
+});
+
+test("apply_bundle: optional summary schema, runtime validation, auto-generated fallback, and verbatim preservation", async () => {
+  const { validateData } = await import(
+    pathToFileURL(path.resolve(process.cwd(), "public/runtime/actions.js")).href
+  );
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  let sceneText =
+    "video: {length: 2s, fps: 24, size: 640x480, quality: low}\nobjects: {}\noutput: init.mp4\n";
+  const modelMap = new Map<string, string>();
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 2;
+    },
+    getFilename: () => "espresso.yaml",
+    getDisplaySceneName: () => "espresso",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string) => {
+      modelMap.set(rel, text);
+      return 3;
+    },
+    setDiagnostics: () => {},
+  };
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: {
+      getMetadata: () => null,
+      setCameraView: () => ({ ok: true }),
+      loadCompiledScene: async () => {},
+    } as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const applyBundle = actions.find((a) => a.name === "apply_bundle")!;
+  const schema = applyBundle.inputSchema as {
+    required?: string[];
+    properties: { summary: { type: string; minLength?: number; maxLength?: number } };
+  };
+  assert.equal((schema.required ?? []).includes("summary"), false);
+  assert.equal(schema.properties.summary.type, "string");
+  assert.equal(schema.properties.summary.minLength, undefined);
+  assert.equal(schema.properties.summary.maxLength, undefined);
+
+  const cupYaml =
+    "model: cup\nmodel_version: 1.0.0\nparts:\n  body: {op: cylinder, radius: 0.03, height: 0.05}\n";
+  const nextScene =
+    "video: {length: 4s, fps: 24, size: 1280x720, quality: low}\nimport: [models/cup.model.yaml]\nobjects:\n  hero: {use: cup, position: center}\nscene: {light: studio_soft}\ncamera: {view: three_quarter, shot: medium, fit: box, look_at: hero}\noutput: espresso.mp4\n";
+  const longSummary350 = `${"Create a parametric espresso cup assembly with brushed stainless saucer and hollow cup wall ".repeat(4)}end`;
+  assert.equal(longSummary350.length > 340, true);
+
+  // Runtime schema validator must accept omitted, empty, blank, explicit, and 350-char summary
+  assert.doesNotThrow(() => validateData(schema, { scene_yaml: nextScene }));
+  assert.doesNotThrow(() => validateData(schema, { scene_yaml: nextScene, summary: "" }));
+  assert.doesNotThrow(() => validateData(schema, { scene_yaml: nextScene, summary: "   " }));
+  assert.doesNotThrow(() => validateData(schema, { scene_yaml: nextScene, summary: "Update mug" }));
+  assert.doesNotThrow(() => validateData(schema, { scene_yaml: nextScene, summary: longSummary350 }));
+
+  // Fallback helper unit checks
+  assert.equal(
+    buildApplyBundleFallbackSummary([{ path: "models/new_pedestal.model.yaml", isNew: true }]),
+    "Create models/new_pedestal.model.yaml",
+  );
+  assert.equal(
+    buildApplyBundleFallbackSummary([{ path: "espresso.yaml", isNew: false }]),
+    "Update espresso.yaml",
+  );
+
+  const seenConfirmSummaries: Array<unknown> = [];
+  const confirmMutation = async (_action: string, args: Record<string, unknown>) => {
+    seenConfirmSummaries.push(args.summary);
+    return true;
+  };
+
+  let idx = 1;
+  const runApply = async (args: Record<string, unknown>) => {
+    const p = applyBundle.execute(args, { callerOrigin: "local", confirmMutation });
+    for (let step = 0; step < 30; step += 1) {
+      await new Promise((r) => setTimeout(r, 5));
+      let handledCompile = false;
+      while (idx < workers[0].posted.length) {
+        const req = workers[0].posted[idx++];
+        if (req.type === "CHECK") {
+          workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+        } else if (req.type === "COMPILE") {
+          workers[0].emit({
+            id: req.id,
+            type: "COMPILE_RESULT",
+            ok: true,
+            ir: { schema_version: 1, objects: [{ id: "hero", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+            meshes: { m1: new ArrayBuffer(4) },
+            diagnostics: [],
+          });
+          handledCompile = true;
+        }
+      }
+      if (handledCompile) break;
+    }
+    return (await p) as Record<string, unknown>;
+  };
+
+  // 1. Omitted summary across 2 files -> deterministic multi-file fallback passed to confirmMutation
+  const resOmitted = await runApply({
+    models: [{ path: "models/cup.model.yaml", yaml: cupYaml }],
+    scene_yaml: nextScene,
+  });
+  assert.equal(resOmitted.applied, true);
+  assert.equal(
+    seenConfirmSummaries[0],
+    "Apply 2 files (models/cup.model.yaml, espresso.yaml)",
+  );
+  assert.equal(resOmitted.summary, "Apply 2 files (models/cup.model.yaml, espresso.yaml)");
+
+  // 2. Omitted summary for 1 new model file -> Create <filename>
+  const resNewModel = await runApply({
+    models: [{ path: "models/new_pedestal.model.yaml", yaml: cupYaml }],
+  });
+  assert.equal(resNewModel.applied, true);
+  assert.equal(seenConfirmSummaries[1], "Create models/new_pedestal.model.yaml");
+
+  // 3. Blank/whitespace summary on 1 scene file -> Update <filename>
+  const resBlank = await runApply({
+    scene_yaml: nextScene,
+    summary: "   \t  ",
+  });
+  assert.equal(resBlank.applied, true);
+  assert.equal(seenConfirmSummaries[2], "Update espresso.yaml");
+  assert.equal(resBlank.summary, "Update espresso.yaml");
+
+  // 4. Explicit summary string -> preserved verbatim (trimmed)
+  const resExplicit = await runApply({
+    scene_yaml: nextScene,
+    summary: "  Add brushed brass finish  ",
+  });
+  assert.equal(resExplicit.applied, true);
+  assert.equal(seenConfirmSummaries[3], "Add brushed brass finish");
+  assert.equal(resExplicit.summary, "Add brushed brass finish");
+
+  // 5. Long 350-char summary -> normalized/truncated gracefully at 160 chars with ellipsis without failing
+  const resLong = await runApply({
+    scene_yaml: nextScene,
+    summary: longSummary350,
+  });
+  assert.equal(resLong.applied, true);
+  assert.equal(typeof seenConfirmSummaries[4], "string");
+  assert.equal((seenConfirmSummaries[4] as string).length <= 160, true);
+  assert.equal((seenConfirmSummaries[4] as string).endsWith("…"), true);
+  assert.equal(resLong.summary, seenConfirmSummaries[4]);
+
+  // 6. Defensive camelCase sceneYaml fallback -> normalizes cleanly without relaxing validation
+  const resCamel = await runApply({
+    sceneYaml: nextScene,
+    summary: "",
+  });
+  assert.equal(resCamel.applied, true);
+  assert.equal(seenConfirmSummaries[5], "Update espresso.yaml");
+
+  // 7. Non-string summary -> rejected with E_INVALID_ARGS without prompting
+  const prevConfirmCount = seenConfirmSummaries.length;
+  const resNonString = (await applyBundle.execute(
+    { scene_yaml: nextScene, summary: 42 },
+    { callerOrigin: "local", confirmMutation },
+  )) as Record<string, unknown>;
+  assert.equal(resNonString.ok, false);
+  assert.equal(resNonString.applied, false);
+  assert.equal(resNonString.reason, "E_INVALID_ARGS");
+  assert.equal(seenConfirmSummaries.length, prevConfirmCount);
+});
+
+test("patch_yaml: multi-file surgical patching preserves geometry & comments, blocks unsafe edits, and validates before confirm", async () => {
+  const { checkSchema, validateData } = await import(
+    pathToFileURL(path.resolve(process.cwd(), "public/runtime/actions.js")).href
+  );
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const initialModel = [
+    "# Handcrafted dial model - keep comments verbatim",
+    "model: dial",
+    "model_version: 1.0.0",
+    "params:",
+    "  base_h: {type: number, default: 0.02}",
+    '  accent: {type: color, default: "#FF551A"} # signature vermilion',
+    "anchors:",
+    '  spin_axis: [0, 0, "$base_h"]',
+    "parts:",
+    "  base:",
+    "    op: revolve",
+    "    segments: 64",
+    "    profile: [[0,0],[0.05,0],[0.05,0.02],[0,0.02]] # outer turn",
+    '    material: {color: "#262B34", metallic: 0.85, roughness: 0.25}',
+    "  knob:",
+    "    op: extrude",
+    "    elevation: $base_h",
+    "    depth: 0.018",
+    "    profile: [[-0.02,-0.02],[0.02,-0.02],[0.02,0.02],[-0.02,0.02]]",
+    '    material: {color: $accent, metallic: 0.2, roughness: 0.6}',
+    "",
+  ].join("\n");
+
+  const initialScene = [
+    "# Main scene file",
+    "video: {length: 4s, fps: 24, size: 1280x720, quality: low, seed: 1}",
+    "import: [models/dial.model.yaml]",
+    "objects:",
+    "  hero:",
+    "    use: dial",
+    "    position: center",
+    "    controls:",
+    "      spin: {part: knob, type: rotate, axis: z, pivot: spin_axis}",
+    "    states:",
+    "      start: {spin: 0}",
+    "      turned: {spin: 360}",
+    "story: [{object: hero, from: start, to: turned, time: 0-4s}]",
+    'scene: {background: "#0F131A", floor: {color: "#151A23"}, light: studio_soft}',
+    "camera: {view: three_quarter, shot: medium, fit: box, look_at: hero}",
+    "output: dial.mp4",
+    "",
+  ].join("\n");
+
+  let sceneText = initialScene;
+  const modelMap = new Map<string, string>([["models/dial.model.yaml", initialModel]]);
+  const diagUpdates: number[] = [];
+  const vpLoads: string[] = [];
+
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 3;
+    },
+    getFilename: () => "audio_dial.yaml",
+    getDisplaySceneName: () => "audio_dial",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string) => {
+      modelMap.set(rel, text);
+      return 4;
+    },
+    setDiagnostics: (diags: unknown[]) => {
+      diagUpdates.push(diags.length);
+    },
+  };
+
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: {
+      getMetadata: () => null,
+      setCameraView: () => ({ ok: true }),
+      loadCompiledScene: async (label: string) => {
+        vpLoads.push(label);
+      },
+    } as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const patchAction = actions.find((a) => a.name === "patch_yaml")!;
+  assert.ok(patchAction, "patch_yaml must be registered");
+  assert.equal(patchAction.effect, "irreversible");
+  assert.equal(patchAction.availability, "local-only");
+  assert.doesNotThrow(() => checkSchema(patchAction.inputSchema));
+
+  let confirmCalls = 0;
+  let lastConfirmPayload: Record<string, unknown> | null = null;
+  const confirmMutation = async (_action: string, payload: Record<string, unknown>) => {
+    confirmCalls += 1;
+    lastConfirmPayload = payload;
+    return true;
+  };
+
+  // 1. Blocked structural / geometry / prototype-pollution / missing targets -> rejected BEFORE worker or modal
+  const blockedCases: Array<[string, Record<string, unknown>, string]> = [
+    [
+      "proto segment",
+      { file: "audio_dial.yaml", path: "scene.__proto__.x", value: "1" },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "missing file",
+      { file: "models/unknown.model.yaml", path: "parts.base.material.color", value: "#111111" },
+      "E_FILE_NOT_FOUND",
+    ],
+    [
+      "nonexistent part",
+      { file: "models/dial.model.yaml", path: "parts.ghost.material.color", value: "#111111" },
+      "E_PATCH_TARGET_NOT_FOUND",
+    ],
+    [
+      "model op",
+      { file: "models/dial.model.yaml", path: "parts.knob.op", value: "cylinder" },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "model profile",
+      { file: "models/dial.model.yaml", path: "parts.base.profile", value: "[[0,0],[1,0],[1,1]]" },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "whole parts",
+      { file: "models/dial.model.yaml", path: "parts", value: '{"x":1}' },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "whole objects",
+      { file: "audio_dial.yaml", path: "objects", value: "{}" },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "objects.hero.use",
+      { file: "audio_dial.yaml", path: "objects.hero.use", value: "other" },
+      "E_PATCH_BLOCKED",
+    ],
+    [
+      "null delete",
+      { file: "audio_dial.yaml", path: "scene.light", value: "null" },
+      "E_PATCH_BLOCKED",
+    ],
+  ];
+  for (const [label, patch, expectedCode] of blockedCases) {
+    assert.doesNotThrow(() => validateData(patchAction.inputSchema, { patches: [patch] }), label);
+    const res = (await patchAction.execute(
+      { patches: [patch] },
+      { callerOrigin: "local", confirmMutation },
+    )) as Record<string, unknown>;
+    assert.equal(res.ok, false, `${label} should fail`);
+    assert.equal(res.code, expectedCode, `${label} expected ${expectedCode}`);
+    assert.equal(confirmCalls, 0, `${label} must never prompt confirmation`);
+  }
+
+  // 2. Compiler validation failure rejects before confirmation modal & leaves files/Problems untouched
+  const badCompileP = patchAction.execute(
+    { patches: [{ file: "audio_dial.yaml", path: "scene.light", value: "nonexistent_preset" }] },
+    { callerOrigin: "local", confirmMutation },
+  );
+  let idx = 1;
+  for (let step = 0; step < 20 && idx >= workers[0].posted.length; step += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const badCheck = workers[0].posted[idx++];
+  assert.equal(badCheck.type, "CHECK");
+  workers[0].emit({
+    id: badCheck.id,
+    type: "CHECK_RESULT",
+    ok: true,
+    valid: false,
+    diagnostics: [{ code: "E_SCHEMA", severity: "error", file: "audio_dial.yaml", line: 14, column: 1, path: "scene.light", message: "Unknown light preset" }],
+  });
+  const badRes = (await badCompileP) as Record<string, unknown>;
+  assert.equal(badRes.applied, false);
+  assert.equal(badRes.valid, false);
+  assert.equal(confirmCalls, 0);
+  assert.equal(diagUpdates.length, 0);
+  assert.equal(sceneText, initialScene);
+
+  // 3. Valid multi-file surgical patch (scene + model in ONE call)
+  const multiPatches = [
+    { file: "models/dial.model.yaml", path: "parts.base.material.color", value: "#D4AF37" },
+    { file: "models/dial.model.yaml", path: "parts.knob.material.roughness", value: "0.18" },
+    { file: "models/dial.model.yaml", path: "params.accent", value: "#38BDF8" },
+    { file: "audio_dial.yaml", path: "scene.light", value: "dramatic_rim" },
+    { file: "audio_dial.yaml", path: "camera.view", value: "front" },
+    { file: "audio_dial.yaml", path: "objects.hero.states.turned.spin", value: "180" },
+  ];
+  assert.doesNotThrow(() => validateData(patchAction.inputSchema, { patches: multiPatches }));
+
+  const patchP = patchAction.execute(
+    { patches: multiPatches },
+    { callerOrigin: "local", confirmMutation },
+  );
+  for (let step = 0; step < 30; step += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+    let handledCompile = false;
+    while (idx < workers[0].posted.length) {
+      const req = workers[0].posted[idx++];
+      if (req.type === "CHECK") {
+        workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+      } else if (req.type === "COMPILE") {
+        workers[0].emit({
+          id: req.id,
+          type: "COMPILE_RESULT",
+          ok: true,
+          ir: { schema_version: 1, objects: [{ id: "hero", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+          meshes: { m1: new ArrayBuffer(4) },
+          diagnostics: [],
+        });
+        handledCompile = true;
+      }
+    }
+    if (handledCompile) break;
+  }
+
+  const patchRes = (await patchP) as Record<string, unknown>;
+  assert.equal(confirmCalls, 1);
+  assert.equal((lastConfirmPayload as Record<string, unknown>)?.summary, "Patch 2 files (6 edits)");
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.applied, true);
+  assert.equal(patchRes.valid, true);
+  assert.equal(patchRes.patch_count, 6);
+  assert.deepEqual(patchRes.files, ["models/dial.model.yaml", "audio_dial.yaml"]);
+  assert.equal(vpLoads.length, 1);
+  assert.equal(diagUpdates.length, 1);
+
+  // Verify geometry, coordinates, and comments were preserved verbatim!
+  const updatedModel = modelMap.get("models/dial.model.yaml")!;
+  assert.ok(updatedModel.includes("# Handcrafted dial model - keep comments verbatim"));
+  assert.ok(updatedModel.includes("# signature vermilion"));
+  assert.ok(updatedModel.includes("profile: [[0,0],[0.05,0],[0.05,0.02],[0,0.02]] # outer turn"));
+  assert.ok(updatedModel.includes("depth: 0.018"));
+  assert.ok(updatedModel.includes('color: "#D4AF37"'));
+  assert.ok(updatedModel.includes("roughness: 0.18"));
+  assert.ok(updatedModel.includes('accent: {type: color, default: "#38BDF8"}'));
+
+  assert.ok(sceneText.includes("# Main scene file"));
+  assert.ok(sceneText.includes("light: dramatic_rim"));
+  assert.ok(sceneText.includes("view: front"));
+  assert.ok(sceneText.includes("turned: {spin: 180}"));
+});
+
+test("llm-fetch: omits temperature by default, sends stream=true/max_tokens=8192/reasoning_effort='low', caches 400 fallbacks, never retries 401/402/429/503, and logs full EXECUTION LOG metadata", async () => {
+  assert.equal(DEFAULT_BYOK_MAX_TOKENS, 8192);
+  assert.equal(DEFAULT_BYOK_REASONING_EFFORT, "low");
+  const defaultPayload = prepareByokChatPayload({ model: "gemini-2.5-flash", messages: [] });
+  assert.equal(defaultPayload.stream, true);
+  assert.equal(defaultPayload.max_tokens, 8192);
+  assert.equal(defaultPayload.reasoning_effort, "low");
+  assert.equal("temperature" in defaultPayload, false);
+  assert.equal("reasoning" in defaultPayload, false);
+  assert.equal(
+    prepareByokChatPayload({ model: "qwen", messages: [], max_tokens: 131072 }).max_tokens,
+    8192,
+  );
+  const explicitPayload = prepareByokChatPayload({
+    model: "deepseek/deepseek-v4.1-flash",
+    messages: [],
+    stream: false,
+    max_tokens: 4096,
+    reasoning_effort: "medium",
+    temperature: 0.35,
+  });
+  assert.equal(explicitPayload.stream, false);
+  assert.equal(explicitPayload.max_tokens, 4096);
+  assert.equal(explicitPayload.reasoning_effort, "medium");
+  assert.equal(explicitPayload.temperature, 0.35);
+
+  // Confirm source file has zero openrouter.ai hostname checks
+  const studioDir = fs.existsSync(path.resolve(process.cwd(), "src/transport/llm-fetch.ts"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const llmFetchSrc = fs.readFileSync(path.join(studioDir, "src/transport/llm-fetch.ts"), "utf8");
+  assert.equal(/openrouter\.ai/i.test(llmFetchSrc), false, "llm-fetch must have zero hostname checks");
+
+  const captured: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const fakeSpan: Record<string, unknown> = {
+    id: "s0",
+    kind: "model_call",
+    status: "running",
+  };
+  const fakeTrace = { spans: new Map([["s0", fakeSpan]]) };
+
+  let nextStatus = 200;
+  let nextErrorBody = "";
+  let failOnceWith400ForReasoning = false;
+  let failOnceWith400ForMaxTokens = false;
+
+  const fakeTarget: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> } = {
+    fetch: async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      captured.push({ url, body });
+
+      if (failOnceWith400ForReasoning && "reasoning_effort" in body) {
+        failOnceWith400ForReasoning = false;
+        return new Response(
+          JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "Unknown field: reasoning_effort" } }),
+          { status: 400 },
+        );
+      }
+      if (failOnceWith400ForMaxTokens && "max_tokens" in body) {
+        failOnceWith400ForMaxTokens = false;
+        return new Response(
+          JSON.stringify({ error: { message: "Unsupported parameter: max_tokens; use max_completion_tokens" } }),
+          { status: 400 },
+        );
+      }
+      if (nextStatus !== 200) {
+        const s = nextStatus;
+        nextStatus = 200;
+        return new Response(nextErrorBody, { status: s });
+      }
+      return new Response("{}", { status: 200 });
+    },
+  };
+
+  const cache = new LlmParamCapabilityCache();
+  const uninstall = installLlmFetchMiddleware({
+    target: fakeTarget,
+    capabilityCache: cache,
+    onRequest: (meta) => attachLlmMetaToTrace(fakeTrace, meta),
+  });
+
+  try {
+    // 1. Universal defaults across Google AI Studio, OpenRouter, and arbitrary custom endpoints
+    for (const endpoint of [
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://custom-gateway.example.org/v1/chat/completions",
+    ]) {
+      await fakeTarget.fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: "Bearer super-secret-key" },
+        body: JSON.stringify({ model: "gemini-2.5-flash", messages: [] }),
+      });
+      const sent = captured[captured.length - 1];
+      assert.equal(sent.body.stream, true);
+      assert.equal(sent.body.max_tokens, 8192);
+      assert.equal(sent.body.reasoning_effort, "low");
+      assert.equal("temperature" in sent.body, false);
+      assert.equal("reasoning" in sent.body, false);
+      assert.equal("provider" in sent.body, false);
+      assert.deepEqual(fakeSpan.requestPayload, {
+        model: "gemini-2.5-flash",
+        stream: true,
+        max_tokens: 8192,
+        reasoning_effort: "low",
+      });
+      assert.equal(fakeSpan.httpStatus, 200);
+      assert.equal(fakeSpan.streamed, false);
+      assert.equal(fakeSpan.fallbackRetried, false);
+      assert.equal(JSON.stringify(fakeSpan).includes("super-secret-key"), false);
+    }
+
+    // 2. HTTP 400 rejecting reasoning_effort -> strips, caches (endpoint, model), and retries once
+    failOnceWith400ForReasoning = true;
+    const retryResp = await fakeTarget.fetch("https://custom-gateway.example.org/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "no-reasoning-model", messages: [] }),
+    });
+    assert.equal(retryResp.status, 200);
+    assert.deepEqual(fakeSpan.requestPayload, {
+      model: "no-reasoning-model",
+      stream: true,
+      max_tokens: 8192,
+      fallback_stripped: ["reasoning_effort"],
+    });
+    assert.equal(fakeSpan.httpStatus, 200);
+    assert.equal(fakeSpan.fallbackRetried, true);
+
+    // 3. Subsequent call to same (endpoint, model) omits reasoning_effort up front from cache (only 1 fetch!)
+    const beforeCachedCount = captured.length;
+    await fakeTarget.fetch("https://custom-gateway.example.org/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "no-reasoning-model", messages: [] }),
+    });
+    assert.equal(captured.length - beforeCachedCount, 1);
+    const cachedBody = captured[captured.length - 1].body;
+    assert.equal("reasoning_effort" in cachedBody, false);
+    assert.equal(cachedBody.max_tokens, 8192);
+
+    // 4. Different model on same endpoint still receives reasoning_effort: "low"
+    await fakeTarget.fetch("https://custom-gateway.example.org/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "reasoning-capable-model", messages: [] }),
+    });
+    assert.equal(captured[captured.length - 1].body.reasoning_effort, "low");
+
+    // 5. HTTP 400 complaining specifically about max_tokens -> strips max_tokens, caches, and retries once
+    failOnceWith400ForMaxTokens = true;
+    const maxTokRetryResp = await fakeTarget.fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "o3-mini", messages: [] }),
+    });
+    assert.equal(maxTokRetryResp.status, 200);
+    assert.equal("max_tokens" in captured[captured.length - 1].body, false);
+    assert.equal(captured[captured.length - 1].body.reasoning_effort, "low");
+
+    // 6. Auth/quota/rate-limit/unavailable statuses (401, 402, 429, 503) must NEVER retry and log status + scrubbed snippet
+    for (const status of [401, 402, 429, 503]) {
+      const beforeErrCount = captured.length;
+      nextStatus = status;
+      nextErrorBody = JSON.stringify({
+        error: { message: `Rate/auth error with Bearer sk-secret-token123 status ${status}` },
+      });
+      const errResp = await fakeTarget.fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: "gpt-5", temperature: 0.4, messages: [] }),
+      });
+      assert.equal(errResp.status, status);
+      assert.equal(captured.length - beforeErrCount, 1, `HTTP ${status} must not retry`);
+      assert.equal(fakeSpan.httpStatus, status);
+      assert.equal(fakeSpan.streamed, false);
+      assert.equal((fakeSpan.requestPayload as Record<string, unknown>).temperature, 0.4);
+      assert.match(String(fakeSpan.responseText), new RegExp(String(status)));
+      assert.equal(String(fakeSpan.responseText).includes("sk-secret-token123"), false);
+    }
+  } finally {
+    uninstall();
+  }
+});
+
+test("patch_yaml: allows actions.*, story.*, and scalar objects.<name>.params.<key> while keeping structural blocks strict", async () => {
+  const workers: FakeWorker[] = [];
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  const dialModelYaml = [
+    "model: audio_dial",
+    "model_version: 1.0.0",
+    "params:",
+    '  dial_color: {type: color, default: "#262B34"}',
+    "  dial_metallic: {type: number, default: 0.18}",
+    "  dial_roughness: {type: number, default: 0.72}",
+    "parts:",
+    "  drum:",
+    "    op: cylinder",
+    "    radius: 0.044",
+    "    height: 0.038",
+    '    material: {color: $dial_color, metallic: $dial_metallic, roughness: $dial_roughness}',
+    "",
+  ].join("\n");
+
+  const dialSceneYaml = [
+    "# Keep header comment",
+    "import: [models/audio_dial.model.yaml]",
+    "video: {length: 8s, fps: 60, size: 1280x720, quality: low, seed: 1}",
+    "objects:",
+    "  rotary_dial:",
+    "    use: audio_dial",
+    "    position: center",
+    "    params:",
+    "      # Keep param comment",
+    '      dial_color: "#262B34"',
+    "      dial_metallic: 0.18",
+    "      dial_roughness: 0.72",
+    "actions:",
+    "  dial_sweep:",
+    "    params: [deg]",
+    "    steps:",
+    "      - {at: 0%, turn: 0}",
+    "      - {at: 50%, turn: $deg, ease: ease_in_out}",
+    "      - {at: 100%, turn: 0, ease: ease_in_out}",
+    "story:",
+    "  # Shot 1: reveal sweep",
+    '  - {object: rotary_dial, do: "dial_sweep(120)", time: 0.3-2.3s}',
+    '  - {object: rotary_dial, do: "dial_sweep(-90)", time: 3.0-5.0s}',
+    'scene: {background: "#0B0E14", floor: {color: "#0E1118"}, light: studio}',
+    "camera: {view: three_quarter, shot: medium, fit: box, look_at: rotary_dial}",
+    "output: dial.mp4",
+    "",
+  ].join("\n");
+
+  let sceneText = dialSceneYaml;
+  const modelMap = new Map<string, string>([["models/audio_dial.model.yaml", dialModelYaml]]);
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 3;
+    },
+    getFilename: () => "audio_dial.yaml",
+    getDisplaySceneName: () => "audio_dial",
+    getVersion: () => 2,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => Object.fromEntries(modelMap.entries()),
+    getModelYaml: (rel: string) => modelMap.get(rel) ?? null,
+    hasModel: (rel: string) => modelMap.has(rel),
+    isModelDirty: (rel: string) => modelMap.has(rel),
+    getCustomModels: () => [],
+    setModelYaml: (rel: string, text: string) => {
+      modelMap.set(rel, text);
+      return 4;
+    },
+    setDiagnostics: () => {},
+  };
+
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: {
+      getMetadata: () => null,
+      setCameraView: () => ({ ok: true }),
+      loadCompiledScene: async () => {},
+    } as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+  });
+  const patchAction = actions.find((a) => a.name === "patch_yaml")!;
+  let confirmCalls = 0;
+  const confirmMutation = async () => {
+    confirmCalls += 1;
+    return true;
+  };
+
+  // Structural & non-scalar blocks remain strictly rejected with E_PATCH_BLOCKED
+  for (const [label, patch] of [
+    ["wholesale objects", { file: "audio_dial.yaml", path: "objects", value: "{}" }],
+    ["objects.rotary_dial.use", { file: "audio_dial.yaml", path: "objects.rotary_dial.use", value: "other" }],
+    ["objects.rotary_dial.model", { file: "audio_dial.yaml", path: "objects.rotary_dial.model", value: "other" }],
+    [
+      "wholesale objects.rotary_dial.params map",
+      { file: "audio_dial.yaml", path: "objects.rotary_dial.params", value: '{"dial_color":"#111"}' },
+    ],
+    [
+      "non-scalar objects.rotary_dial.params.dial_color object",
+      { file: "audio_dial.yaml", path: "objects.rotary_dial.params.dial_color", value: '{"r":1}' },
+    ],
+    [
+      "non-scalar objects.rotary_dial.params.dial_color array",
+      { file: "audio_dial.yaml", path: "objects.rotary_dial.params.dial_color", value: "[1, 0, 0]" },
+    ],
+    [
+      "model geometry height",
+      { file: "models/audio_dial.model.yaml", path: "parts.drum.height", value: "0.09" },
+    ],
+  ] as const) {
+    const res = (await patchAction.execute(
+      { patches: [patch] },
+      { callerOrigin: "local", confirmMutation },
+    )) as Record<string, unknown>;
+    assert.equal(res.code, "E_PATCH_BLOCKED", `${label} must return E_PATCH_BLOCKED`);
+    assert.equal(confirmCalls, 0);
+  }
+
+  // Valid actions.*, story.*, and scalar objects.<name>.params.<key> patches succeed verbatim
+  const validPatches = [
+    { file: "audio_dial.yaml", path: "objects.rotary_dial.params.dial_color", value: "#D4AF37" },
+    { file: "audio_dial.yaml", path: "objects.rotary_dial.params.dial_metallic", value: "0.92" },
+    { file: "audio_dial.yaml", path: "actions.dial_sweep.steps.1.ease", value: "linear" },
+    { file: "audio_dial.yaml", path: "story.0.do", value: "dial_sweep(270)" },
+    { file: "audio_dial.yaml", path: "story.1.time", value: "2.5-5.5s" },
+  ];
+  const patchP = patchAction.execute(
+    { patches: validPatches },
+    { callerOrigin: "local", confirmMutation },
+  );
+  let idx = 1;
+  for (let step = 0; step < 30; step += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+    let handledCompile = false;
+    while (idx < workers[0].posted.length) {
+      const req = workers[0].posted[idx++];
+      if (req.type === "CHECK") {
+        workers[0].emit({ id: req.id, type: "CHECK_RESULT", ok: true, valid: true, diagnostics: [] });
+      } else if (req.type === "COMPILE") {
+        workers[0].emit({
+          id: req.id,
+          type: "COMPILE_RESULT",
+          ok: true,
+          ir: { schema_version: 1, objects: [{ id: "rotary_dial", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+          meshes: { m1: new ArrayBuffer(4) },
+          diagnostics: [],
+        });
+        handledCompile = true;
+      }
+    }
+    if (handledCompile) break;
+  }
+
+  const res = (await patchP) as Record<string, unknown>;
+  assert.equal(confirmCalls, 1);
+  assert.equal(res.ok, true);
+  assert.equal(res.applied, true);
+  assert.equal(res.patch_count, 5);
+  assert.ok(sceneText.includes("# Keep header comment"));
+  assert.ok(sceneText.includes("# Keep param comment"));
+  assert.ok(sceneText.includes("# Shot 1: reveal sweep"));
+  assert.ok(sceneText.includes('dial_color: "#D4AF37"'));
+  assert.ok(sceneText.includes("dial_metallic: 0.92"));
+  assert.ok(sceneText.includes("ease: linear"));
+  assert.ok(sceneText.includes('do: "dial_sweep(270)"'));
+  assert.ok(sceneText.includes("time: 2.5-5.5s"));
+});
+
+test("check_scene per-turn cap (MAX_CHECKS_PER_TURN = 2): handles parallel batches, turn reset, and does not block patch_yaml", async () => {
+  assert.equal(MAX_CHECKS_PER_TURN, 2);
+
+  const workers: FakeWorker[] = [];
+  let checkWorkerCalls = 0;
+  const transport = new StudioTransport({
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    workerFactory: () => {
+      const w = new FakeWorker();
+      const origPost = w.postMessage.bind(w);
+      w.postMessage = (msg: WorkerRequest) => {
+        origPost(msg);
+        if (msg.type === "CHECK") {
+          checkWorkerCalls += 1;
+          queueMicrotask(() => {
+            w.emit({
+              id: msg.id,
+              type: "CHECK_RESULT",
+              ok: true,
+              valid: true,
+              diagnostics: [],
+            });
+          });
+        } else if (msg.type === "COMPILE") {
+          queueMicrotask(() => {
+            w.emit({
+              id: msg.id,
+              type: "COMPILE_RESULT",
+              ok: true,
+              ir: { schema_version: 1, objects: [{ id: "a", parent: null }] } as unknown as NonNullable<import("../src/worker/protocol").CompileResponse["ir"]>,
+              meshes: { m1: new ArrayBuffer(4) },
+              diagnostics: [],
+            });
+          });
+        }
+      };
+      workers.push(w);
+      return w;
+    },
+  });
+  const boot = transport.start();
+  workers[0].emit({ id: workers[0].posted[0].id, type: "READY", ok: true });
+  await boot;
+
+  let sceneText =
+    "video: {length: 2s, fps: 24, size: 640x480, quality: low, seed: 1}\nobjects:\n  a: {position: center, parts: {b: {shape: box, size: [0.1,0.1,0.1]}}}\nscene: {light: studio}\ncamera: {view: front, shot: medium}\noutput: a.mp4\n";
+  const fakeEditor = {
+    getYaml: () => sceneText,
+    setYaml: (y: string) => {
+      sceneText = y;
+      return 2;
+    },
+    getFilename: () => "demo.yaml",
+    getDisplaySceneName: () => "demo",
+    getVersion: () => 1,
+    getLineCount: () => sceneText.split("\n").length,
+    getModelOverrides: () => ({}),
+    getModelYaml: () => null,
+    hasModel: () => false,
+    isModelDirty: () => false,
+    getCustomModels: () => [],
+    setModelYaml: () => 1,
+    setDiagnostics: () => {},
+  };
+
+  const checkLimiter = createTurnCheckLimiter();
+  const actions = createStudioActions({
+    editor: fakeEditor as unknown as Parameters<typeof createStudioActions>[0]["editor"],
+    viewport: {
+      getMetadata: () => null,
+      setCameraView: () => ({ ok: true }),
+      loadCompiledScene: async () => {},
+    } as unknown as Parameters<typeof createStudioActions>[0]["viewport"],
+    transport,
+    baseUrl: "http://127.0.0.1:8081/redolt/",
+    fallbackModels: [],
+    checkLimiter,
+  });
+
+  const checkAction = actions.find((a) => a.name === "check_scene")!;
+  const patchAction = actions.find((a) => a.name === "patch_yaml")!;
+
+  // Parallel batch of 4 checks in one turn: exactly 2 execute, 3rd and 4th reject immediately with E_CHECK_LIMIT
+  const parallelResults = (await Promise.all([
+    checkAction.execute({}, { callerOrigin: "local" }),
+    checkAction.execute({}, { callerOrigin: "local" }),
+    checkAction.execute({}, { callerOrigin: "local" }),
+    checkAction.execute({}, { callerOrigin: "local" }),
+  ])) as Array<Record<string, unknown>>;
+
+  assert.equal(checkWorkerCalls, 2);
+  assert.equal(parallelResults[0].ok, true);
+  assert.equal(parallelResults[1].ok, true);
+  for (const rejected of [parallelResults[2], parallelResults[3]]) {
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.code, "E_CHECK_LIMIT");
+    assert.match(String(rejected.message), /limited to 2 calls per turn/);
+    assert.match(String(rejected.message), /website_patch_yaml/);
+  }
+
+  // patch_yaml pre-validation still works even after check_scene hit its turn limit
+  const patchRes = (await patchAction.execute(
+    { patches: [{ file: "demo.yaml", path: "scene.light", value: "studio_soft" }] },
+    { callerOrigin: "local", confirmMutation: async () => true },
+  )) as Record<string, unknown>;
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.applied, true);
+
+  // Starting a new turn resets the quota back to 2
+  checkLimiter.reset();
+  const nextTurnRes = (await checkAction.execute({}, { callerOrigin: "local" })) as Record<string, unknown>;
+  assert.equal(nextTurnRes.ok, true);
+  assert.equal(checkWorkerCalls, 4); // 2 + 1 patch precheck + 1 new turn check
+});
+
+test("compiler validation includes exact allowed enum values for scene.light, camera.shot, camera.view, material preset, and easing", async () => {
+  const pkgRoots = ["engine_ir", "engine_geometry", "engine_core"].map((pkg) => {
+    const fromStudio = path.resolve(process.cwd(), `../../packages/${pkg}/src`);
+    const fromRoot = path.resolve(process.cwd(), `packages/${pkg}/src`);
+    return fs.existsSync(fromStudio) ? fromStudio : fromRoot;
+  });
+
+  const pyOut = execFileSync(
+    "python",
+    [
+      "-c",
+      [
+        "import json, sys",
+        "pkg_roots = json.loads(sys.stdin.read())",
+        "sys.path[:0] = pkg_roots",
+        "from engine_core.parse import parse_config_text",
+        "from engine_core.compile import compile_parsed",
+        "from engine_core.errors import Stage1Error",
+        "cases = {",
+        "  'camera': 'video: {length: 2s, fps: 24, size: 640x480, quality: low, seed: 1}\\nobjects:\\n  a: {position: center, parts: {b: {shape: box, size: [0.1,0.1,0.1]}}}\\nscene: {light: studio}\\ncamera: {view: iso, shot: tight}\\noutput: a.mp4\\n',",
+        "  'presets': 'video: {length: 2s, fps: 24, size: 640x480, quality: low, seed: 1}\\nobjects:\\n  a: {position: center, parts: {b: {shape: box, size: [0.1,0.1,0.1], material: chrome}}}\\nactions:\\n  go: {steps: [{at: 0%, turn: 0}, {at: 100%, turn: 90, ease: bounce}]}\\nscene: {light: warm_studio}\\ncamera: {view: front, shot: medium}\\noutput: a.mp4\\n'",
+        "}",
+        "out = {}",
+        "for name, yaml_txt in cases.items():",
+        "  try:",
+        "    compile_parsed(parse_config_text(yaml_txt, f'{name}.yaml'), target='threejs')",
+        "  except Stage1Error as exc:",
+        "    out[name] = [{'code': d.code, 'path': d.src.yaml_path, 'message': d.message} for d in exc.items]",
+        "print(json.dumps(out))",
+      ].join("\n"),
+    ],
+    { input: JSON.stringify(pkgRoots), encoding: "utf8" },
+  );
+
+  const parsed = JSON.parse(pyOut) as Record<
+    string,
+    Array<{ code: string; path: string; message: string }>
+  >;
+  const camView = parsed.camera.find((d) => d.path === "camera.view")!;
+  assert.match(camView.message, /Allowed values:/);
+  assert.match(camView.message, /three_quarter/);
+
+  const camShot = parsed.camera.find((d) => d.path === "camera.shot")!;
+  assert.match(camShot.message, /Allowed values:/);
+  assert.match(camShot.message, /close.*medium.*wide/);
+
+  const lightErr = parsed.presets.find((d) => d.path === "scene.light")!;
+  assert.match(lightErr.message, /Allowed values:/);
+  assert.match(lightErr.message, /studio_soft/);
+
+  const matErr = parsed.presets.find((d) => d.path.endsWith(".material"))!;
+  assert.match(matErr.message, /Allowed values:/);
+  assert.match(matErr.message, /anodized_aluminum.*brushed_metal.*glass/);
+
+  const easeErr = parsed.presets.find((d) => d.path.endsWith(".ease"))!;
+  assert.match(easeErr.message, /Allowed values:/);
+  assert.match(easeErr.message, /ease_in_out.*linear/);
+});
+
+test("PausableRunTimer: pauses active 180s budget during confirmation modals and still times out at 180s active execution", async () => {
+  assert.equal(RUN_ACTIVE_BUDGET_MS, 180_000);
+  assert.match(RUN_OUT_OF_TIME_MESSAGE, /180 seconds/);
+  assert.equal(
+    normalizeRunTimeoutMessage(
+      "The agents did not finish within the 90 seconds each message gets.",
+    ),
+    RUN_OUT_OF_TIME_MESSAGE,
+  );
+
+  let nowMs = 1_000;
+  let seq = 1;
+  const scheduled = new Map<number, { fireAt: number; fn: () => void }>();
+  const clock: TimerClock = {
+    now: () => nowMs,
+    setTimeout: (fn, ms) => {
+      const id = seq++;
+      scheduled.set(id, { fireAt: nowMs + ms, fn });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    },
+    clearTimeout: (id) => {
+      scheduled.delete(id as unknown as number);
+    },
+  };
+  const advanceBy = (ms: number) => {
+    const target = nowMs + ms;
+    while (true) {
+      let nextEntry: [number, { fireAt: number; fn: () => void }] | null = null;
+      for (const entry of scheduled.entries()) {
+        if (entry[1].fireAt <= target && (!nextEntry || entry[1].fireAt < nextEntry[1].fireAt)) {
+          nextEntry = entry;
+        }
+      }
+      if (!nextEntry) break;
+      scheduled.delete(nextEntry[0]);
+      nowMs = nextEntry[1].fireAt;
+      nextEntry[1].fn();
+    }
+    nowMs = target;
+  };
+
+  let timedOutCount = 0;
+  const timer = new PausableRunTimer(RUN_ACTIVE_BUDGET_MS, () => {
+    timedOutCount += 1;
+  }, clock);
+
+  timer.start();
+  advanceBy(170_000); // 170s active LLM execution, 10s left
+  assert.equal(timer.getRemainingMs(), 10_000);
+  assert.equal(timer.getElapsedActiveMs(), 170_000);
+  assert.equal(timedOutCount, 0);
+
+  // Confirmation modal stays open 120s (much longer than the remaining 10s) -> must NOT timeout
+  await timer.withPaused(async () => {
+    assert.equal(timer.isPaused(), true);
+    advanceBy(120_000);
+    assert.equal(timedOutCount, 0);
+    assert.equal(timer.getRemainingMs(), 10_000);
+    assert.equal(timer.getElapsedActiveMs(), 170_000);
+  });
+
+  // Resumed with exact 10s active budget remaining
+  assert.equal(timer.isPaused(), false);
+  assert.equal(timer.getRemainingMs(), 10_000);
+  assert.equal(timedOutCount, 0);
+
+  // If modal threw (e.g. cancelled/rejected), try/finally still resumes cleanly
+  await assert.rejects(
+    timer.withPaused(async () => {
+      advanceBy(5_000);
+      throw new Error("modal cancelled");
+    }),
+    /modal cancelled/,
+  );
+  assert.equal(timer.isPaused(), false);
+  assert.equal(timer.getRemainingMs(), 10_000);
+
+  // Consuming remaining 10s of active execution triggers timeout accurately
+  advanceBy(9_999);
+  assert.equal(timedOutCount, 0);
+  advanceBy(1);
+  assert.equal(timedOutCount, 1);
+  assert.equal(timer.isTimedOut(), true);
+  assert.equal(timer.getRemainingMs(), 0);
+});
+
+test("llm-fetch: SSE assembly, JSON & 400 stream fallback, idle-chunk watchdog reset, and multi-turn extension preservation", async () => {
+  // 1. Direct SSE chunk assembly (content + multi-chunk tool_calls + usage + message/tool extensions)
+  const rawSse = [
+    'data: {"model":"gemini-3-flash","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"Step 1: "}}]}',
+    'data: {"choices":[{"index":0,"delta":{"reasoning_content":"check scene.","content":"Let me ","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"website_get_"},"extra_content":{"google":{"thought_signature":"sig_xyz"}}}]}}]}',
+    'data: {"choices":[{"index":0,"delta":{"content":"check.","tool_calls":[{"index":0,"function":{"name":"scene_yaml","arguments":"{\\"include"}}]}}]}',
+    'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\":true}"}}]},"finish_reason":"tool_calls"}]}',
+    'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}',
+    "data: [DONE]",
+    "",
+  ].join("\n");
+
+  const sseParsed = parseSseChatCompletion(rawSse);
+  assert.equal(sseParsed.model, "gemini-3-flash");
+  assert.equal(sseParsed.finishReason, "tool_calls");
+  assert.deepEqual(sseParsed.usage, { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 });
+  assert.equal(sseParsed.message.content, "Let me check.");
+  assert.equal(sseParsed.message.reasoning_content, "Step 1: check scene.");
+  assert.equal(sseParsed.message.tool_calls?.length, 1);
+  assert.equal(sseParsed.message.tool_calls?.[0].id, "call_1");
+  assert.equal(sseParsed.message.tool_calls?.[0].function.name, "website_get_scene_yaml");
+  assert.equal(sseParsed.message.tool_calls?.[0].function.arguments, '{"include":true}');
+  assert.deepEqual(sseParsed.message.tool_calls?.[0].extra_content, {
+    google: { thought_signature: "sig_xyz" },
+  });
+
+  // 2. Non-streaming JSON parsing + multi-turn extension preservation across middleware
+  const sentBodies: Array<Record<string, unknown>> = [];
+  const fakeSpan: Record<string, unknown> = { id: "s_sse", kind: "model_call", status: "running" };
+  const fakeTrace = { spans: new Map([["s_sse", fakeSpan]]) };
+  let rejectStreamOnce = false;
+  let scenario: "sse_reset" | "json_fallback" | "stall" = "sse_reset";
+
+  const encoder = new TextEncoder();
+  const fakeTarget: { fetch: typeof fetch } = {
+    fetch: (async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentBodies.push(body);
+
+      if (rejectStreamOnce && body.stream === true) {
+        rejectStreamOnce = false;
+        return new Response(JSON.stringify({ error: { message: "Streaming is unsupported for this model" } }), {
+          status: 400,
+        });
+      }
+
+      if (scenario === "json_fallback") {
+        return new Response(
+          JSON.stringify({
+            model: "custom-json-model",
+            usage: { total_tokens: 42 },
+            choices: [
+              {
+                index: 0,
+                finish_reason: "tool_calls",
+                message: {
+                  role: "assistant",
+                  content: null,
+                  reasoning: { summary: "thinking trace" },
+                  tool_calls: [
+                    {
+                      id: "call_json_1",
+                      type: "function",
+                      function: { name: "website_get_scene_yaml", arguments: "{}" },
+                      extra_content: { google: { thought_signature: "sig_json" } },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (scenario === "stall") {
+        const stalled = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode('data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n'),
+            );
+            // Never close or send another chunk -> idle watchdog fires
+          },
+        });
+        return new Response(stalled, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }
+
+      // scenario === "sse_reset": 3 chunks separated by 18ms each (54ms total > 35ms callTimeoutMs)
+      const chunks = [
+        'data: {"model":"gemini-stream","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"trace-part"}}]}\n\n',
+        'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_sse_1","type":"function","function":{"name":"website_get_scene_yaml","arguments":"{}"},"extra_content":{"google":{"thought_signature":"sig_stream"}}}]}}]}\n\n',
+        'data: [DONE]\n\n',
+      ];
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const chunk of chunks) {
+            await new Promise((r) => setTimeout(r, 18));
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    }) as typeof fetch,
+  };
+
+  const cache = new LlmParamCapabilityCache();
+  const extStore = new AssistantExtensionStore();
+  const uninstall = installLlmFetchMiddleware({
+    target: fakeTarget,
+    capabilityCache: cache,
+    extensionStore: extStore,
+    callTimeoutMs: 35,
+    onRequest: (meta) => attachLlmMetaToTrace(fakeTrace, meta),
+  });
+
+  try {
+    // 2a. Multi-chunk SSE stream resets watchdog per chunk and completes despite total > 35ms
+    scenario = "sse_reset";
+    const r1 = await fakeTarget.fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "gemini-stream", messages: [{ role: "user", content: "hi" }] }),
+    });
+    const r1SseText = await r1.text();
+    const r1Parsed = parseSseChatCompletion(r1SseText);
+    assert.equal(r1Parsed.message.tool_calls?.[0].id, "call_sse_1");
+    assert.equal(fakeSpan.httpStatus, 200);
+    assert.equal(fakeSpan.streamed, true);
+
+    // 2b. Turn 2 sends bare {role, content, tool_calls} -> middleware rehydrates BOTH reasoning_content and extra_content
+    await fakeTarget.fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: "gemini-stream",
+        messages: [
+          { role: "user", content: "hi" },
+          {
+            role: "assistant",
+            content: null,
+            tool_calls: [{ id: "call_sse_1", type: "function", function: { name: "website_get_scene_yaml", arguments: "{}" } }],
+          },
+          { role: "tool", tool_call_id: "call_sse_1", content: "video: {}" },
+        ],
+      }),
+    });
+    const turn2Sent = sentBodies[sentBodies.length - 1];
+    const rehydratedAssistant = (turn2Sent.messages as Array<Record<string, unknown>>)[1];
+    assert.equal(rehydratedAssistant.reasoning_content, "trace-part");
+    assert.deepEqual(
+      ((rehydratedAssistant.tool_calls as Array<Record<string, unknown>>)[0]).extra_content,
+      { google: { thought_signature: "sig_stream" } },
+    );
+
+    // 2c. 400 rejecting stream + JSON fallback response converts cleanly for SSE consumer and preserves JSON extensions
+    scenario = "json_fallback";
+    rejectStreamOnce = true;
+    const r3 = await fakeTarget.fetch("https://custom-json.example.com/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "json-only-model", messages: [{ role: "user", content: "hi" }] }),
+    });
+    const r3Sse = parseSseChatCompletion(await r3.text());
+    assert.equal(r3Sse.message.tool_calls?.[0].id, "call_json_1");
+    assert.deepEqual(r3Sse.message.tool_calls?.[0].extra_content, {
+      google: { thought_signature: "sig_json" },
+    });
+    assert.equal(fakeSpan.streamed, false);
+    assert.equal(fakeSpan.fallbackRetried, true);
+    assert.equal(fakeSpan.httpStatus, 200);
+
+    // 2d. Stalled SSE stream past 35ms idle watchdog aborts reader cleanly with LLM_CALL_TIMEOUT_MESSAGE
+    scenario = "stall";
+    const r4 = await fakeTarget.fetch("https://custom-stream.example.com/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "stalling-model", messages: [{ role: "user", content: "hi" }] }),
+    });
+    await assert.rejects(
+      r4.text(),
+      (err: Error) => err.message === LLM_CALL_TIMEOUT_MESSAGE && err.name === "TimeoutError",
+    );
+  } finally {
+    uninstall();
+  }
+
+  // Standalone parseJsonChatCompletion check
+  const directJson = parseJsonChatCompletion({
+    model: "m",
+    choices: [{ message: { role: "assistant", content: "ok", reasoning_content: "why" }, finish_reason: "stop" }],
+  });
+  assert.equal(directJson.message.reasoning_content, "why");
+});
+
+test("llm-fetch: aborts hung LLM fetch at per-call timeout (60s constant) and aborts immediately on Stop signal", async () => {
+  assert.equal(LLM_CALL_TIMEOUT_MS, 60_000);
+  assert.match(LLM_CALL_TIMEOUT_MESSAGE, /60 seconds/);
+
+  let runController: AbortController | null = null;
+  let fetchAborted = 0;
+
+  const fakeTarget: { fetch: typeof fetch } = {
+    fetch: ((_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        const sig = init?.signal;
+        const onAbort = () => {
+          fetchAborted += 1;
+          reject(sig?.reason ?? new DOMException("Aborted", "AbortError"));
+        };
+        if (sig?.aborted) {
+          onAbort();
+          return;
+        }
+        sig?.addEventListener("abort", onAbort, { once: true });
+      })) as typeof fetch,
+  };
+
+  const uninstall = installLlmFetchMiddleware({
+    target: fakeTarget,
+    callTimeoutMs: 25,
+    getRunSignal: () => runController?.signal,
+  });
+
+  try {
+    // 1. Single stalled request aborts on per-call timeout with distinct 60s error message
+    runController = new AbortController();
+    await assert.rejects(
+      fakeTarget.fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: "gemini-2.5-flash", messages: [] }),
+      }),
+      (err: Error) => err.message === LLM_CALL_TIMEOUT_MESSAGE && err.name === "TimeoutError",
+    );
+    assert.equal(fetchAborted, 1);
+
+    // 2. Clicking Stop aborts the in-flight request immediately before per-call timeout fires
+    const stopController = new AbortController();
+    runController = stopController;
+    const inflight = fakeTarget.fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "gpt-5", messages: [] }),
+    });
+    stopController.abort(new DOMException("Stopped by user.", "AbortError"));
+    await assert.rejects(
+      inflight,
+      (err: Error) => err.message === "Stopped by user." && err.name === "AbortError",
+    );
+    assert.equal(fetchAborted, 2);
+  } finally {
+    uninstall();
+  }
+});
+
+test("AgentStepStatusTracker: maps execution trace events and modal/validation state to compact live labels", () => {
+  const tracker = new AgentStepStatusTracker();
+
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "run", phase: "start" }),
+    "Routing request…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "agent", phase: "start", id: "a1", agent: "studio_director" }),
+    "Routing request…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "model_call", phase: "start", parent: "a1" }),
+    "Routing request…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "tool", phase: "start", parent: "a1", tool: "website_get_scene_yaml" }),
+    "Reading scene YAML…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "tool", phase: "start", parent: "a1", tool: "scene_author" }),
+    "Drafting 3D changes…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "agent", phase: "start", id: "a2", agent: "scene_author" }),
+    "Drafting 3D changes…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "model_call", phase: "start", parent: "a2" }),
+    "Drafting 3D changes…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "tool", phase: "start", parent: "a2", tool: "website_get_model_yaml" }),
+    "Reading scene YAML…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "tool", phase: "end", parent: "a2", tool: "website_get_model_yaml" }),
+    "Drafting 3D changes…",
+  );
+  assert.equal(
+    tracker.handleTraceEvent({ kind: "tool", phase: "start", parent: "a2", tool: "website_check_scene" }),
+    "Validating with compiler…",
+  );
+
+  tracker.setValidating(true);
+  assert.equal(tracker.getLabel(), "Validating with compiler…");
+  tracker.setValidating(false);
+
+  tracker.setModalWaiting(true);
+  assert.equal(tracker.getLabel(), "Waiting for your approval…");
+  assert.equal(
+    formatLiveStatusText(tracker.getLabel(), 12_400, true),
+    "Waiting for your approval… (12s · paused)",
+  );
+  tracker.setModalWaiting(false);
+  assert.equal(
+    formatLiveStatusText(tracker.getLabel(), 12_400, false),
+    "Validating with compiler… (12s)",
+  );
+});
+
+test("scene_author prompt instructs against brute-forcing website_check_scene", () => {
+  const studioDir = fs.existsSync(path.resolve(process.cwd(), "agent/redolt_studio.hocon"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const net = JSON.parse(
+    fs.readFileSync(path.join(studioDir, "public/redolt_studio.network.json"), "utf8"),
+  ) as { tools?: Array<{ name?: string; instructions?: string }> };
+  const author = (net.tools ?? []).find((t) => t.name === "scene_author");
+  assert.ok(author?.instructions);
+  assert.match(author.instructions, /NEVER brute-force presets/i);
+  assert.match(author.instructions, /2\/turn/);
 });
