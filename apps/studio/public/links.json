@@ -1,3 +1,6 @@
 {
-  "links": {}
+  "version": 1,
+  "networks": {
+    "redolt_studio": {}
+  }
 }
