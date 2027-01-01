@@ -1,9 +1,25 @@
 import "./styles.css";
 import { ActivityTracker } from "./activity-tracker";
-import { ConfirmationManager, isTimeoutOrAbortError } from "./actions/confirm-queue";
+import {
+  ConfirmationManager,
+  isTimeoutOrAbortError,
+  PausableRunTimer,
+  RUN_ACTIVE_BUDGET_MS,
+  RUN_OUT_OF_TIME_MESSAGE,
+} from "./actions/confirm-queue";
+import {
+  AgentStepStatusTracker,
+  formatLiveStatusText,
+  normalizeRunTimeoutMessage,
+  type TraceEventLike,
+} from "./actions/run-status";
 import {
   BUNDLED_EXAMPLES,
   bindStudioActions,
+  createTurnCheckLimiter,
+  normalizeApplyBundleSummary,
+  pickSceneYamlArg,
+  previewYamlPatchesSync,
   validateActionDraftBeforeConfirm,
   type ActionDefinition,
   type ModelCatalogEntry,
@@ -19,6 +35,11 @@ import {
   type BundledExampleEntry,
 } from "./catalog/models";
 import { StudioTransport } from "./transport/studio-transport";
+import {
+  attachLlmMetaToTrace,
+  installLlmFetchMiddleware,
+  LLM_CALL_TIMEOUT_MS,
+} from "./transport/llm-fetch";
 import { StudioEditor } from "./ui/editor";
 import { CameraViewPreset, StudioViewport } from "./ui/viewport";
 import {
@@ -79,6 +100,12 @@ const DIALOGS: Record<string, DialogCopy> = {
     confirm: "Apply bundle",
     decline: "Keep current files",
   },
+  patch_yaml: {
+    title: "Apply YAML patch?",
+    sentence: "Applies validated dot-path updates to Redolt Studio files.",
+    confirm: "Apply patch",
+    decline: "Keep current files",
+  },
   load_example_scene: {
     title: "Load bundled example scene?",
     sentence: "Replaces editor YAML and compiles the chosen example into the viewport.",
@@ -93,10 +120,17 @@ const MODEL_TIER_RECOMMENDATION =
 const GREETING =
   "I can inspect and audit Redolt 3D scenes, create or edit parametric .model.yaml parts, adjust materials, lighting, and animation timelines, and frame the 3D camera—validated locally before any confirmed edit.";
 
+interface ConfirmReviewOptions {
+  hasModelPath?: (relPath: string) => boolean;
+  sceneFilename?: string;
+  getSceneYaml?: () => string;
+  getModelYaml?: (relPath: string) => string | null;
+}
+
 function reviewDetails(
   action: string,
   args: Record<string, unknown>,
-  options?: { hasModelPath?: (relPath: string) => boolean; sceneFilename?: string },
+  options?: ConfirmReviewOptions,
 ): Record<string, string> & { refusal?: string } {
   if (action === "update_scene_yaml") {
     const yaml = typeof args.yaml === "string" ? args.yaml : "";
@@ -135,34 +169,81 @@ function reviewDetails(
     if (!parsedModels.ok) {
       return { refusal: parsedModels.message };
     }
-    const sceneYaml = typeof args.scene_yaml === "string" ? args.scene_yaml : "";
+    const pickedScene = pickSceneYamlArg(args);
+    const sceneYaml = pickedScene.ok && typeof pickedScene.value === "string" ? pickedScene.value : "";
     const limit = validateScenePayloadLimits(sceneYaml, parsedModels.overrides);
     if (!limit.ok) {
       return { refusal: limit.detail ?? limit.message ?? "Bundle payload exceeds Studio limits." };
     }
     const files: string[] = [];
+    const targetFiles: Array<{ path: string; isNew: boolean }> = [];
     const previews: string[] = [];
     for (const [relPath, yaml] of Object.entries(parsedModels.overrides)) {
       const exists = options?.hasModelPath ? options.hasModelPath(relPath) : true;
       const lines = yaml === "" ? 0 : yaml.split(/\r?\n/).length;
       files.push(`${relPath} [${exists ? "update" : "create"}] (${lines} lines)`);
+      targetFiles.push({ path: relPath, isNew: !exists });
       previews.push(`# ${relPath} (${exists ? "update" : "create"})\n${yaml}`);
     }
     if (sceneYaml.trim().length > 0) {
       const sceneName = options?.sceneFilename ?? "scene.yaml";
       const lines = sceneYaml.split(/\r?\n/).length;
       files.push(`${sceneName} [update] (${lines} lines)`);
+      targetFiles.push({ path: sceneName, isNew: false });
       previews.push(`# ${sceneName} (update)\n${sceneYaml}`);
     }
+    const resolvedSummary = normalizeApplyBundleSummary(args.summary, targetFiles);
     const details: Record<string, string> = {
       Files: files.join("\n"),
       "Payload size": `${limit.bytes} bytes (${limit.lines} lines)`,
       "Bundle preview": previews.join("\n\n"),
+      Summary: resolvedSummary,
     };
-    if (typeof args.summary === "string" && args.summary.trim()) {
-      details.Summary = args.summary.trim();
-    }
     return details;
+  }
+  if (action === "patch_yaml") {
+    const rawDiffs = Array.isArray(args.diffs)
+      ? (args.diffs as Array<{ file?: string; path?: string; oldValue?: string; newValue?: string }>)
+      : null;
+    if (rawDiffs && rawDiffs.length > 0) {
+      const files = Array.isArray(args.files) ? (args.files as string[]) : [];
+      const diffLines = rawDiffs.map(
+        (d) => `${d.file ?? ""} · ${d.path ?? ""}: ${d.oldValue ?? ""} -> ${d.newValue ?? ""}`,
+      );
+      return {
+        Summary:
+          typeof args.summary === "string" && args.summary.trim()
+            ? args.summary.trim()
+            : `Patch ${files.length || 1} file(s) (${rawDiffs.length} edits)`,
+        ...(files.length > 0 ? { Files: files.join("\n") } : {}),
+        Changes: diffLines.join("\n"),
+      };
+    }
+    if (options?.getSceneYaml && options?.getModelYaml) {
+      const preview = previewYamlPatchesSync(
+        {
+          sceneFilename: options.sceneFilename ?? "scene.yaml",
+          sceneYaml: options.getSceneYaml(),
+          getModelYaml: options.getModelYaml,
+          hasWorkspaceModel: options.hasModelPath,
+        },
+        args.patches,
+      );
+      if (!preview.ok) {
+        return { refusal: preview.message };
+      }
+      return {
+        Summary: preview.summary,
+        Files: preview.patchedFiles.join("\n"),
+        Changes: preview.diffs
+          .map((d) => `${d.file} · ${d.path}: ${d.oldValue} -> ${d.newValue}`)
+          .join("\n"),
+      };
+    }
+    const count = Array.isArray(args.patches) ? args.patches.length : 0;
+    return {
+      Summary: `Apply ${count} YAML patch(es)`,
+    };
   }
   if (action === "load_example_scene") {
     const example = typeof args.example === "string" ? args.example : "";
@@ -285,9 +366,7 @@ function openConfirmationDialog(
 function confirmStudioAction(
   action: string,
   args: Record<string, unknown>,
-  options?: {
-    hasModelPath?: (relPath: string) => boolean;
-    sceneFilename?: string;
+  options?: ConfirmReviewOptions & {
     signal?: AbortSignal;
     registerCloser?: (fn: (reason: string) => void) => () => void;
   },
@@ -308,21 +387,26 @@ function confirmStudioAction(
     const exists = options?.hasModelPath ? options.hasModelPath(modelPath) : true;
     copy = exists
       ? {
-          ...baseCopy,
-          title: `Update ${modelPath}?`,
-          sentence: "Validates, compiles, and updates this model tab in Redolt Studio.",
-        }
+        ...baseCopy,
+        title: `Update ${modelPath}?`,
+        sentence: "Validates, compiles, and updates this model tab in Redolt Studio.",
+      }
       : {
-          title: `Create ${modelPath}?`,
-          sentence: "Validates, compiles, and adds this model tab in Redolt Studio.",
-          confirm: "Create model file",
-          decline: "Do not create",
-        };
+        title: `Create ${modelPath}?`,
+        sentence: "Validates, compiles, and adds this model tab in Redolt Studio.",
+        confirm: "Create model file",
+        decline: "Do not create",
+      };
   } else if (action === "apply_bundle" && details.Files) {
     const count = details.Files.split("\n").filter(Boolean).length;
     copy = {
       ...baseCopy,
       title: count > 1 ? `Apply ${count} files?` : baseCopy.title,
+    };
+  } else if (action === "patch_yaml" && details.Summary) {
+    copy = {
+      ...baseCopy,
+      title: `${details.Summary}?`,
     };
   }
   return openConfirmationDialog(
@@ -352,12 +436,17 @@ async function bootAssistant(
     sceneFilename?: () => string;
     actionContext?: StudioActionContext;
     onBadgeSync?: () => void;
+    onTraceReady?: (trace: (EventTarget & { spans?: Map<string, Record<string, unknown>> }) | undefined) => void;
+    runSignalRef?: { current?: AbortSignal };
   },
 ): Promise<void> {
   try {
     const runtimeIndexUrl = new URL("runtime/index.js", siteBase).href;
     const runtimeMod = (await import(/* @vite-ignore */ runtimeIndexUrl)) as {
-      boot: (selector: string, opts: { originUrl: string; sandboxWorkerUrl: string }) => Promise<{ engine: RuntimeEngine; trace?: EventTarget }>;
+      boot: (selector: string, opts: { originUrl: string; sandboxWorkerUrl: string }) => Promise<{
+        engine: RuntimeEngine;
+        trace?: EventTarget & { spans?: Map<string, Record<string, unknown>> };
+      }>;
     };
     const booted = await runtimeMod.boot("#agent-app", {
       originUrl: siteBase,
@@ -365,11 +454,249 @@ async function bootAssistant(
     });
     const engine = booted.engine;
     const trace = booted.trace ?? engine.trace;
+    options?.onTraceReady?.(trace as (EventTarget & { spans?: Map<string, Record<string, unknown>> }) | undefined);
     const defaultReview = engine.onActionConfirm;
     const defaultConsent = engine.onConsent;
     const confirmMgr = new ConfirmationManager();
+    const statusTracker = new AgentStepStatusTracker();
     let lastHealthyBadge: { className: string; textContent: string; title: string } | null = null;
     let lastFailureWasTimeout = false;
+    let activeRunController: AbortController | null = null;
+    let activeUserStop = false;
+    let activeBudgetTimeout = false;
+    let runLiveActive = false;
+    let liveStatusTimer: ReturnType<typeof setInterval> | null = null;
+    const stopRunWaiters = new Set<() => void>();
+
+    const wakeStopWaiters = () => {
+      for (const fn of stopRunWaiters) fn();
+      stopRunWaiters.clear();
+    };
+
+    const msgsContainer = document.getElementById("ns-msgs");
+    const sendButtonEl = document.getElementById("ns-send") as HTMLButtonElement | null;
+    let stopBtn = document.getElementById("studio-stop-btn") as HTMLButtonElement | null;
+    if (!stopBtn && sendButtonEl?.parentElement) {
+      stopBtn = document.createElement("button");
+      stopBtn.id = "studio-stop-btn";
+      stopBtn.type = "button";
+      stopBtn.className = "studio-stop-btn";
+      stopBtn.textContent = "Stop";
+      stopBtn.title = "Stop the current agent run immediately";
+      stopBtn.hidden = true;
+      sendButtonEl.parentElement.insertBefore(stopBtn, sendButtonEl.nextSibling);
+    }
+
+    let liveStatusEl = document.getElementById("studio-live-status") as HTMLDivElement | null;
+    let liveStatusTextEl = liveStatusEl?.querySelector<HTMLSpanElement>(".studio-live-text") ?? null;
+    if (!liveStatusEl && msgsContainer) {
+      liveStatusEl = document.createElement("div");
+      liveStatusEl.id = "studio-live-status";
+      liveStatusEl.className = "ns-msg bot studio-live-status";
+      liveStatusEl.setAttribute("role", "status");
+      liveStatusEl.setAttribute("aria-live", "polite");
+      liveStatusEl.setAttribute("aria-atomic", "true");
+      liveStatusEl.hidden = true;
+      const spinner = document.createElement("span");
+      spinner.className = "studio-live-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      liveStatusTextEl = document.createElement("span");
+      liveStatusTextEl.className = "studio-live-text";
+      liveStatusEl.append(spinner, liveStatusTextEl);
+      msgsContainer.appendChild(liveStatusEl);
+    }
+
+    const syncLiveStatusMount = () => {
+      if (!liveStatusEl || !msgsContainer) return;
+      if (!runLiveActive) {
+        liveStatusEl.hidden = true;
+        return;
+      }
+      liveStatusEl.hidden = false;
+      const turnStatusBubble = msgsContainer.querySelector<HTMLElement>(".ns-turn-status");
+      if (turnStatusBubble) {
+        if (liveStatusEl.nextElementSibling !== turnStatusBubble) {
+          msgsContainer.insertBefore(liveStatusEl, turnStatusBubble);
+        }
+      } else if (msgsContainer.lastElementChild !== liveStatusEl) {
+        msgsContainer.appendChild(liveStatusEl);
+      }
+    };
+
+    const runTimer = new PausableRunTimer(RUN_ACTIVE_BUDGET_MS, () => {
+      activeBudgetTimeout = true;
+      activeRunController?.abort(new DOMException(RUN_OUT_OF_TIME_MESSAGE, "TimeoutError"));
+      confirmMgr.abortActive("TimeoutError: 180 seconds active budget exceeded");
+      wakeStopWaiters();
+      if (!needsByokKey(engine)) {
+        lastFailureWasTimeout = true;
+        restoreBadgeAfterTimeout("LLM configured — last request timed out");
+      }
+    });
+
+    const renderLiveStatus = () => {
+      if (!liveStatusEl || !liveStatusTextEl) return;
+      syncLiveStatusMount();
+      if (!runLiveActive) return;
+      liveStatusTextEl.textContent = formatLiveStatusText(
+        statusTracker.getLabel(),
+        runTimer.getElapsedActiveMs(),
+        runTimer.isPaused(),
+      );
+      if (msgsContainer) {
+        msgsContainer.scrollTop = msgsContainer.scrollHeight;
+      }
+    };
+
+    const setRunUiActive = (active: boolean) => {
+      runLiveActive = active;
+      if (stopBtn) {
+        stopBtn.hidden = !active;
+        stopBtn.disabled = false;
+      }
+      if (liveStatusTimer !== null) {
+        clearInterval(liveStatusTimer);
+        liveStatusTimer = null;
+      }
+      if (active) {
+        renderLiveStatus();
+        liveStatusTimer = setInterval(renderLiveStatus, 250);
+      } else if (liveStatusEl) {
+        liveStatusEl.hidden = true;
+      }
+    };
+
+    const stopActiveRun = () => {
+      if (!runLiveActive && !activeRunController) return;
+      activeUserStop = true;
+      if (stopBtn) stopBtn.disabled = true;
+      activeRunController?.abort(new DOMException("Stopped by user.", "AbortError"));
+      confirmMgr.abortActive("Stopped by user.");
+      runTimer.end();
+      setRunUiActive(false);
+      wakeStopWaiters();
+    };
+
+    stopBtn?.addEventListener("click", () => stopActiveRun());
+
+    // Raise the vendored runtime's 90s top-turn deadline to match Redolt Studio's 180s active budget
+    // cleanly without touching files under public/runtime/.
+    const runtimeEngineExt = engine as RuntimeEngine & {
+      _makeCtx?: (ctxArgs: {
+        isTop?: boolean;
+        composition?: { deadline?: number; clock?: { resume?: () => void } };
+        [key: string]: unknown;
+      }) => unknown;
+      streamTurn?: (userText: string, opts?: Record<string, unknown>) => AsyncIterable<unknown> & {
+        steer?: (text: string) => boolean;
+      };
+    };
+    if (typeof runtimeEngineExt._makeCtx === "function") {
+      const origMakeCtx = runtimeEngineExt._makeCtx.bind(engine);
+      runtimeEngineExt._makeCtx = (ctxArgs) => {
+        if (ctxArgs?.isTop && ctxArgs.composition && typeof ctxArgs.composition.deadline === "number") {
+          ctxArgs.composition.deadline += RUN_ACTIVE_BUDGET_MS - 90_000;
+          ctxArgs.composition.clock?.resume?.();
+        }
+        return origMakeCtx(ctxArgs);
+      };
+    }
+    if (typeof runtimeEngineExt.streamTurn === "function") {
+      const origStreamTurn = runtimeEngineExt.streamTurn.bind(engine);
+      runtimeEngineExt.streamTurn = (userText: string, opts?: Record<string, unknown>) => {
+        const controller = new AbortController();
+        activeRunController = controller;
+        activeUserStop = false;
+        activeBudgetTimeout = false;
+        if (options?.runSignalRef) {
+          options.runSignalRef.current = controller.signal;
+        }
+        setRunUiActive(true);
+        const origStream = origStreamTurn(userText, opts);
+        const wrapped = {
+          steer: origStream.steer ? (t: string) => origStream.steer!(t) : undefined,
+          async *[Symbol.asyncIterator]() {
+            const iter = origStream[Symbol.asyncIterator]();
+            try {
+              while (true) {
+                if (activeUserStop) {
+                  yield { type: "turn.completed", result: { text: "Stopped by user.", presentation: null } };
+                  return;
+                }
+                const nextResult = await new Promise<{ kind: "next"; val: IteratorResult<unknown> } | { kind: "stop" }>(
+                  (resolve, reject) => {
+                    let settled = false;
+                    const onWake = () => {
+                      if (settled) return;
+                      settled = true;
+                      stopRunWaiters.delete(onWake);
+                      resolve({ kind: "stop" });
+                    };
+                    stopRunWaiters.add(onWake);
+                    iter.next().then(
+                      (val) => {
+                        if (settled) return;
+                        settled = true;
+                        stopRunWaiters.delete(onWake);
+                        resolve({ kind: "next", val });
+                      },
+                      (err) => {
+                        if (settled) return;
+                        settled = true;
+                        stopRunWaiters.delete(onWake);
+                        reject(err);
+                      },
+                    );
+                  },
+                );
+                if (nextResult.kind === "stop") {
+                  if (activeUserStop) {
+                    void iter.return?.().catch(() => {});
+                    yield { type: "turn.completed", result: { text: "Stopped by user.", presentation: null } };
+                    return;
+                  }
+                  if (activeBudgetTimeout) {
+                    void iter.return?.().catch(() => {});
+                    throw new Error(RUN_OUT_OF_TIME_MESSAGE);
+                  }
+                  continue;
+                }
+                if (nextResult.val.done) return;
+                const ev = nextResult.val.value as { type?: string; error?: string } | undefined;
+                if (ev?.type === "turn.failed" && ev.error) {
+                  ev.error = normalizeRunTimeoutMessage(ev.error);
+                }
+                yield ev;
+              }
+            } catch (err) {
+              if (activeUserStop) {
+                yield { type: "turn.completed", result: { text: "Stopped by user.", presentation: null } };
+                return;
+              }
+              if (activeBudgetTimeout) {
+                throw new Error(RUN_OUT_OF_TIME_MESSAGE);
+              }
+              const msg = err instanceof Error ? err.message : String(err ?? "");
+              const normalized = normalizeRunTimeoutMessage(msg);
+              if (normalized !== msg) {
+                throw new Error(normalized);
+              }
+              throw err;
+            } finally {
+              if (activeRunController === controller) {
+                activeRunController = null;
+                if (options?.runSignalRef) {
+                  options.runSignalRef.current = undefined;
+                }
+              }
+              runTimer.end();
+              setRunUiActive(false);
+            }
+          },
+        };
+        return wrapped;
+      };
+    }
 
     const captureHealthyBadge = () => {
       const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
@@ -392,40 +719,54 @@ async function bootAssistant(
       } else {
         badge.className = "ns-llmbadge pending";
         badge.textContent = timedOutText || "LLM configured — awaiting verification";
-        badge.title = "Configured API key is saved; last request did not finish in 90s.";
+        badge.title = "Configured API key is saved; last request did not finish in 180s.";
       }
       options?.onBadgeSync?.();
     };
 
     trace?.addEventListener("event", (rawEvent: Event) => {
-      const ev = (rawEvent as CustomEvent<{
-        phase?: string;
-        kind?: string;
-        status?: string;
-        error?: unknown;
-      }>).detail;
+      const ev = (rawEvent as CustomEvent<TraceEventLike>).detail;
       if (!ev) return;
       if (ev.kind === "run" && ev.phase === "start") {
         lastFailureWasTimeout = false;
         captureHealthyBadge();
         confirmMgr.startRun();
+        runTimer.start();
+        statusTracker.handleTraceEvent(ev);
+        setRunUiActive(true);
+        options?.actionContext?.checkLimiter?.reset();
       } else if (ev.kind === "model_call" && ev.phase === "end") {
+        statusTracker.handleTraceEvent(ev);
         if (ev.status === "error") {
           if (isTimeoutOrAbortError(ev.error) && !needsByokKey(engine)) {
             lastFailureWasTimeout = true;
-            restoreBadgeAfterTimeout("LLM configured — last request timed out");
+            restoreBadgeAfterTimeout(
+              activeUserStop
+                ? "LLM configured — stopped by user"
+                : "LLM configured — last request timed out",
+            );
           }
         } else {
           lastFailureWasTimeout = false;
           captureHealthyBadge();
         }
+        renderLiveStatus();
       } else if (ev.kind === "run" && ev.phase === "end") {
+        runTimer.end();
+        setRunUiActive(false);
         if (ev.status === "error" || isTimeoutOrAbortError(ev.error)) {
           confirmMgr.abortActive(String(ev.error || "run_ended"));
           if ((lastFailureWasTimeout || isTimeoutOrAbortError(ev.error)) && !needsByokKey(engine)) {
-            restoreBadgeAfterTimeout("LLM configured — last request timed out");
+            restoreBadgeAfterTimeout(
+              activeUserStop
+                ? "LLM configured — stopped by user"
+                : "LLM configured — last request timed out",
+            );
           }
         }
+      } else {
+        statusTracker.handleTraceEvent(ev);
+        renderLiveStatus();
       }
     });
 
@@ -433,7 +774,10 @@ async function bootAssistant(
     agentAppRoot?.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
       if (!target?.closest("#ns-newchat")) return;
+      runTimer.end();
+      setRunUiActive(false);
       confirmMgr.abortActive("new_chat");
+      options?.actionContext?.checkLimiter?.reset();
       lastFailureWasTimeout = false;
       if (!needsByokKey(engine)) {
         const badge = document.querySelector<HTMLElement>("#agent-app .ns-llmbadge");
@@ -464,12 +808,20 @@ async function bootAssistant(
           if (own && Object.hasOwn(DIALOGS, items[0].action)) {
             const item = items[0];
             if (options?.actionContext) {
-              const validationFailure = await validateActionDraftBeforeConfirm(
-                options.actionContext,
-                item.action,
-                item.arguments || {},
-                "local",
-              );
+              statusTracker.setValidating(true);
+              renderLiveStatus();
+              let validationFailure: Awaited<ReturnType<typeof validateActionDraftBeforeConfirm>>;
+              try {
+                validationFailure = await validateActionDraftBeforeConfirm(
+                  options.actionContext,
+                  item.action,
+                  item.arguments || {},
+                  "local",
+                );
+              } finally {
+                statusTracker.setValidating(false);
+                renderLiveStatus();
+              }
               if (runSignal.aborted) return false;
               if (validationFailure) {
                 const err = new Error(
@@ -479,14 +831,38 @@ async function bootAssistant(
                 throw err;
               }
             }
-            confirmed = await confirmStudioAction(item.action, item.arguments || {}, {
-              hasModelPath: options?.hasModelPath,
-              sceneFilename: options?.sceneFilename?.(),
-              signal: runSignal,
-              registerCloser: (fn) => confirmMgr.registerActiveModal(fn),
-            });
+            statusTracker.setModalWaiting(true);
+            try {
+              confirmed = await runTimer.withPaused(() => {
+                renderLiveStatus();
+                return confirmStudioAction(item.action, item.arguments || {}, {
+                  hasModelPath: options?.hasModelPath,
+                  sceneFilename: options?.sceneFilename?.(),
+                  getSceneYaml: options?.actionContext
+                    ? () => options.actionContext!.editor.getYaml()
+                    : undefined,
+                  getModelYaml: options?.actionContext
+                    ? (rel) => options.actionContext!.editor.getModelYaml(rel)
+                    : undefined,
+                  signal: runSignal,
+                  registerCloser: (fn) => confirmMgr.registerActiveModal(fn),
+                });
+              });
+            } finally {
+              statusTracker.setModalWaiting(false);
+              renderLiveStatus();
+            }
           } else {
-            confirmed = await defaultReview(items);
+            statusTracker.setModalWaiting(true);
+            try {
+              confirmed = await runTimer.withPaused(() => {
+                renderLiveStatus();
+                return defaultReview(items);
+              });
+            } finally {
+              statusTracker.setModalWaiting(false);
+              renderLiveStatus();
+            }
           }
           keepFocusInChat();
           return confirmed && !runSignal.aborted;
@@ -496,9 +872,18 @@ async function bootAssistant(
     };
 
     engine.onConsent = async (info: unknown) => {
-      const decision = await defaultConsent(info);
-      keepFocusInChat();
-      return decision;
+      statusTracker.setModalWaiting(true);
+      try {
+        const decision = await runTimer.withPaused(() => {
+          renderLiveStatus();
+          return defaultConsent(info);
+        });
+        keepFocusInChat();
+        return decision;
+      } finally {
+        statusTracker.setModalWaiting(false);
+        renderLiveStatus();
+      }
     };
 
     const needsKey = needsByokKey(engine);
@@ -540,6 +925,7 @@ async function main(): Promise<void> {
   const siteBase = new URL(import.meta.env.BASE_URL, window.location.origin).href;
 
   const activity = new ActivityTracker();
+  const checkLimiter = createTurnCheckLimiter();
   const transport = new StudioTransport({ baseUrl: siteBase });
 
   const viewport = new StudioViewport({
@@ -554,8 +940,8 @@ async function main(): Promise<void> {
     fullscreenBtnEl: document.getElementById("fullscreen-btn") as HTMLButtonElement,
   });
 
-  let runCheckNow: () => Promise<void> = async () => {};
-  let runCompileNow: () => Promise<void> = async () => {};
+  let runCheckNow: () => Promise<void> = async () => { };
+  let runCompileNow: () => Promise<void> = async () => { };
 
   const editor = new StudioEditor({
     textarea: document.getElementById("yaml-editor") as HTMLTextAreaElement,
@@ -711,6 +1097,7 @@ async function main(): Promise<void> {
     fallbackModels,
     examplesCatalog,
     activity,
+    checkLimiter,
     onNotice: surfaceNotice,
   };
   const actionDefs = bindStudioActions(actionContext);
@@ -1081,6 +1468,18 @@ async function main(): Promise<void> {
     topbarModelBtn.title = raw ? `${raw} (click to open AI model settings)` : "Open AI model settings";
   };
 
+  // Clamp Chat Completions `max_tokens` + `reasoning_effort` universally, enforce a 60s
+  // per-LLM-call abort timeout composed with the active run signal, and log sanitized metadata.
+  let activeTraceRef: (EventTarget & { spans?: Map<string, Record<string, unknown>> }) | undefined;
+  const runSignalRef: { current?: AbortSignal } = {};
+  installLlmFetchMiddleware({
+    callTimeoutMs: LLM_CALL_TIMEOUT_MS,
+    getRunSignal: () => runSignalRef.current,
+    onRequest: (meta) => {
+      attachLlmMetaToTrace(activeTraceRef, meta);
+    },
+  });
+
   // Mount Open Agentic Web assistant first so #ns-key/#ns-input/#ns-send exist
   // before preload meshes and Pyodide worker downloads compete for connections.
   await bootAssistant(siteBase, {
@@ -1088,6 +1487,10 @@ async function main(): Promise<void> {
     sceneFilename: () => editor.getFilename(),
     actionContext,
     onBadgeSync: syncTopbarModel,
+    onTraceReady: (trace) => {
+      activeTraceRef = trace;
+    },
+    runSignalRef,
   });
 
   const settingsDisclosure = agentAppEl?.querySelector<HTMLDetailsElement>("details.ns-settings") ?? null;
