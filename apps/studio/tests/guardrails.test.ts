@@ -1518,6 +1518,7 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.equal(peerPolicy?.mode, "closed");
   assert.deepEqual(rootManifest.allowed_peers, []);
   assert.deepEqual(peerPolicy?.deny_origins, []);
+  assert.equal((rootManifest.theme as Record<string, unknown>)?.primary, "#FF551A");
 
   assert.equal(mcpManifest.available, false);
   assert.deepEqual(linksManifest.links, {});
