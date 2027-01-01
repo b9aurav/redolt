@@ -32,10 +32,10 @@ python scripts/apply_branding.py --check
 
 ## Verification Before Opening a PR
 
-1. Python boundary, schema, branding, and Stage 1 tests:
+1. Python boundary, schema, branding, and Stage 1 tests (Blender tests auto-skip when Blender 5.x is not installed):
    ```bash
    pytest tests/test_m0_boundaries.py tests/test_m0_branding.py -q
-   pytest -m "not blender" -q
+   pytest -q
    ```
 2. Target UI and WebGL player (`packages/engine_three`):
    ```bash

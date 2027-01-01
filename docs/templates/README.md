@@ -73,7 +73,7 @@ flowchart LR
   Actions --> Gate{"Isolated Pre-Check Valid? -> Visitor Diff Modal"}
   Gate -- Confirmed --> Compiler["Pyodide 0.29.5 Worker (engine_ir + engine_core + engine_geometry)"]
   Compiler --> Geo["manifold-3d WASM Worker (CSG + SDF + Extrude + Lathe)"]
-  Geo --> Viewport["Three.js WebGL2 Viewport (engine_three) + Export .zip"]
+  Geo --> Viewport["Three.js WebGL2 Viewport (engine_three) + Export Video / .zip"]
   Viewport --> Blender["Local Blender 5.x (redolt render scene.yaml)"]
 ```
 
@@ -87,6 +87,51 @@ All browser agent tools execute locally against sandboxed studio state (details 
   - `website_apply_bundle`: Atomic multi-file write for new scenes and parametric models (`verify_geometry: true` in isolated memory BEFORE opening the confirmation modal).
   - `website_load_example_scene` (plus compatibility actions `website_update_scene_yaml` and `website_update_model_yaml`).
 - **Payload & runtime guardrails:** 64 KB / 1,500-line / depth-32 YAML limits (`src/worker/limits.ts`), `180s` modal-pausable active run budget (`PausableRunTimer`), `60s` TTFT/idle SSE watchdog (`src/transport/llm-fetch.ts`), and an origin-isolated cross-origin confirmation popup for external bridge writes.
+
+---
+
+## The {{NAME}} Compiler & 3D Engine
+
+### Two-Stage Deterministic Pipeline
+
+- **Declarative YAML to Canonical IR (`scene_ir.json`):** Stage 1 parses scenes (`.yaml`) and parameterized models (`models/*.model.yaml`), evaluates typed expressions, resolves `on_top_of` / anchor placement and control orbits, validates spatial overlaps and camera frustums, and verifies manifold topology before emitting versioned `.ir.json`.
+- **Single Python Compiler Core Everywhere:** The exact same Python stack (`engine_ir` + `engine_core` + `engine_geometry`) runs both offline in the `{{CLI}}` CLI and client-side inside {{NAME}} Studio's Pyodide 0.29.5 Web Worker, ensuring schema and diagnostic parity across browser and desktop workflows.
+- **Two Interchangeable Targets:** Compiled IR drives real-time WebGL2 playback in `engine_three` (paired with `manifold-3d` WASM in Studio) and reproducible headless renders in `engine_blender` (Blender 5.0+, EEVEE and Cycles) validated against capability matrices in `capabilities/`.
+
+### Engine Package Map
+
+| Package | Role & License | Highlights |
+|---|---|---|
+| [`packages/engine_ir/`](packages/engine_ir/) | IR Schema & Branding (MIT, no `bpy`) | Pydantic v2 IR models (`scene_ir.json`), semantic versioning, migration helpers, and the five-layer Geometry IR (`extrude`, `lathe`, `mesh`, `csg`, `sdf`, normalized `asset`) |
+| [`packages/engine_core/`](packages/engine_core/) | Stage 1 Compiler & CLI (MIT, no `bpy`) | YAML 1.2 line-tracked parser, expression/param expansion, `on_top_of` & anchor/control pivots, timeline/cut compiler, frustum/spatial checks, target capability checks, and `web_export` / `render` orchestration |
+| [`packages/engine_geometry/`](packages/engine_geometry/) | Parametric Mesh Kernel (MIT, no `bpy`) | Pure-stdlib solid generator (`rounded_box`, `cylinder`, `cone`, `revolve`, `extrude`, `tube`, `loft`, `sdf`), modifiers (`orient`, `rotate_deg`, `mirror`, `array`), crease normals, `MeshCache`, and manifold checks |
+| [`packages/engine_three/`](packages/engine_three/) | Interactive WebGL2 Player (MIT, no `bpy`) | Canonical Z-up `worldRoot` mapping, `EMSH` binary mesh decoder, `QUAD`/`LINEAR`/`CONSTANT` track & cut evaluator, optical transmission PBR, morph targets, and browser video/watch playback |
+| [`packages/engine_blender/`](packages/engine_blender/) | Stage 2 Blender Executor (GPL-3.0-or-later) | Isolated Blender 5.x subprocess worker (`5.2`/`5.3` tested) for EEVEE/Cycles renders, Boolean `cut` differences, `bend` deforms, `manifold3d` solids, HDRI/Nishita skies, DoF, compositing, and `.assetinfo.json` inspection |
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md), [`capabilities/README.md`](capabilities/README.md), and [`docs/llms_models.md`](docs/llms_models.md) for full specification and capability details.
+
+### Declarative Scene Snapshot
+
+Below is a complete, validated 16-line {{NAME}} scene (`{{CLI}} check <scene>.yaml --verify-geometry` -> `status: ok`, `0` warnings):
+
+```yaml
+video: {length: 4s, fps: 24, size: 1280x720, quality: low, seed: 1}
+objects:
+  plinth:
+    position: center
+    parts:
+      base: {shape: cylinder, size: [0.36, 0.36, 0.04], segments: 48, color: "#1B1F27", roughness: 0.7}
+  dial:
+    on_top_of: plinth
+    parts:
+      knob: {shape: box, size: [0.14, 0.14, 0.08], color: "#FF551A", metallic: 0.85, roughness: 0.25}
+    controls: {spin: {part: knob, type: rotate, axis: z, pivot: center}}
+    states: {start: {spin: 0}, turned: {spin: 360}}
+story: [{object: dial, from: start, to: turned, time: 0-4s}]
+scene: {background: "#0F131A", floor: {color: "#151A23"}, light: studio_soft}
+camera: {view: three_quarter, shot: medium, fit: box, look_at: dial}
+output: preview.mp4
+```
 
 ---
 
@@ -142,9 +187,9 @@ cd apps/studio && npm ci && npm test && npm run dev
   pytest tests/test_m0_boundaries.py tests/test_m0_branding.py -q
   python scripts/apply_branding.py --check
   ```
-- **Stage 1 + Three.js target tests (no Blender required):**
+- **Stage 1 + Three.js target tests (auto-skips Blender tests when Blender 5.x is absent):**
   ```bash
-  pytest -m "not blender" -q
+  pytest -q
   cd packages/engine_three && npm run typecheck && npm run build && cd ../..
   ```
 - **Studio guardrails & production bundle:**
