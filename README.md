@@ -1,13 +1,13 @@
-# Redolt & Redolt Studio
+# <img src="apps/studio/public/logo.svg" alt="Redolt logo" width="30" height="30" align="absmiddle" /> Redolt & Redolt Studio
 
 **Declarative parametric 3D scenes in YAML. Browser-native AI authoring with Open Agentic Web discovery, WebAssembly compilation, live Three.js preview, and headless Blender 5.x renders.**
 
 - **Live Redolt Studio:** [https://b9aurav.github.io/redolt/](https://b9aurav.github.io/redolt/)
+- **Demo Video (1:45):** [https://youtu.be/ViGgsvRKeQY](https://youtu.be/ViGgsvRKeQY)
 - **Agent Manifest:** [https://b9aurav.github.io/redolt/agent-manifest.json](https://b9aurav.github.io/redolt/agent-manifest.json)
 - **Studio Architecture & Actions:** [`apps/studio/README.md`](apps/studio/README.md) | [`apps/studio/ARCHITECTURE.md`](apps/studio/ARCHITECTURE.md)
 - **System Architecture & Spec:** [`ARCHITECTURE.md`](ARCHITECTURE.md) | [`docs/llms_models.md`](docs/llms_models.md)
 
-<!-- TODO: Add 1:45 YouTube demo URL (replace placeholder comment with video link/embed once uploaded) -->
 <!-- TODO: Add annotated screenshots under docs/images/ (Studio split-pane workspace, confirmation diff modal, Developer execution trace) -->
 
 ---
@@ -19,7 +19,9 @@ Handcrafted 3D scenes normally force a choice between brittle procedural scripts
 - **Git-diffable declarative YAML:** Scenes (`.yaml`) and reusable parametric components (`models/*.model.yaml`) define solids (`rounded_box`, `cylinder`, `cone`, `revolve`, `extrude`, `tube`, `loft`, `sdf`, `csg`, `.glb` assets), PBR materials, studio lighting, multi-shot camera cuts, and keyframed animations in plain text.
 - **Zero-backend browser compilation & preview:** Redolt Studio compiles YAML client-side inside a self-hosted **Pyodide 0.29.5** Web Worker (`compiler.worker.ts`), evaluates complex manifold booleans and voxel SDFs in a dedicated **`manifold-3d` WASM** Web Worker (`geometry.worker.ts`), and renders in real time via **`engine_three`** (Three.js WebGL2). Zero server round-trips, zero external CDNs, and zero `SharedArrayBuffer` / COOP / COEP requirements.
 - **Human-in-the-loop Open Agentic Web assistants:** Visitors bring their own key (Otari OAuth, OpenRouter OAuth free tier, Google AI Studio, Groq, OpenAI, Anthropic, or custom OpenAI-compatible endpoints) and steer a multi-agent Neuro-SAN network (`studio_director`, `scene_author`, `scene_validator`, `lookdev_agent`) where every file write is validated first and gated behind an explicit confirmation diff dialog.
-- **1:1 Local Blender 5.x Export & Quick Video Preview:** Click **Export** in Studio to record a quick client-side WebGL preview video (`.mp4` or `.webm`) or download a self-contained `.zip` YAML bundle with step-by-step `redolt check` and `redolt render` commands for local Blender 5.x renders.
+- **Two-path Export (Browser Preview Video + Local Blender 5.x):** Click **Export** in Studio to open the two-tab **Export Scene** modal:
+  1. **Quick Preview Video (Browser):** Client-side WebGL viewport capture (`canvas.captureStream` + `MediaRecorder`), zero server upload, saving `MP4 (H.264)` or `WebM` directly from the browser.
+  2. **High-Quality Render (Blender):** One-click `.zip` YAML bundle download preserving `models/*.model.yaml` imports, paired with copyable one-time setup, `redolt check`, and `redolt render` commands for full Cycles/EEVEE renders (see [Local CLI, Three.js Watch Mode, and Blender Rendering](#local-cli-threejs-watch-mode-and-blender-rendering)).
 
 ---
 
@@ -35,7 +37,7 @@ Handcrafted 3D scenes normally force a choice between brittle procedural scripts
    - *"Change the rotary dial body to brushed copper with warm rim lighting."*
    - *"Create a custom knurled brass pedestal model and place the current hero object on top of it."*
    - *"Audit this scene for spatial overlaps, schema errors, and camera clipping."*
-5. Inspect the proposed file diff in the confirmation modal before clicking **Confirm**. Use **Shot Camera / Orbit Inspect**, the bottom playback scrubber, **`F` (Fullscreen)**, the **Developer** drawer (live execution trace and outgoing request telemetry), and **Export** to inspect or export your scene.
+5. Inspect the proposed file diff in the confirmation modal before approving the action (**Apply bundle**, **Apply patch**, or **Load example scene**). Use **Shot Camera / Orbit Inspect**, **Pause / Play** and the bottom playback scrubber, **`F` (Fullscreen)**, the **Developer** drawer (live execution trace and outgoing request telemetry), and **Export** to inspect the scene, record a quick browser preview video, or download the `.zip` bundle for local rendering (see [Local CLI setup](#local-cli-threejs-watch-mode-and-blender-rendering)).
 
 ---
 
@@ -45,7 +47,7 @@ Redolt Studio ships a complete static Open Agentic Web bundle generated from [`a
 
 | Artifact / Capability | Repository Path | Live Challenge URL | Notes |
 |---|---|---|---|
-| Site Agent Manifest | [`apps/studio/public/agent-manifest.json`](apps/studio/public/agent-manifest.json) | [`agent-manifest.json`](https://b9aurav.github.io/redolt/agent-manifest.json) | Declares `redolt_studio` (`front_man: studio_director`), `agentTools`, `direct_byok: true`, and `peer_policy: closed` |
+| Site Agent Manifest | [`apps/studio/public/agent-manifest.json`](apps/studio/public/agent-manifest.json) | [`agent-manifest.json`](https://b9aurav.github.io/redolt/agent-manifest.json) | Declares `redolt_studio` (`front_man: studio_director`), `agentTools`, and `direct_byok: true`; `peer_policy: closed` restricts **outbound** partner-network calls to local tools only (inbound callers use the Bridge below) |
 | Compiled Network Graph | [`apps/studio/public/redolt_studio.network.json`](apps/studio/public/redolt_studio.network.json) | [`redolt_studio.network.json`](https://b9aurav.github.io/redolt/redolt_studio.network.json) | Built via `build_network.mjs` from `redolt_studio.hocon` |
 | Well-Known Discovery | [`apps/studio/public/.well-known/nsdeploy.json`](apps/studio/public/.well-known/nsdeploy.json) | [`.well-known/nsdeploy.json`](https://b9aurav.github.io/redolt/.well-known/nsdeploy.json) | Pairs with `.well-known/nsdeploy-agent.json` and `links.json` |
 | Static MCP Envelope | [`apps/studio/public/agent-mcp.json`](apps/studio/public/agent-mcp.json) | [`agent-mcp.json`](https://b9aurav.github.io/redolt/agent-mcp.json) | Declares static hosting (`available: false`, WebMCP actions live via page runtime) |
@@ -99,7 +101,11 @@ cd redolt
 pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core
 ```
 
+*(`packages/engine_blender` is located automatically from the cloned repository when rendering; if `redolt` is not on your `PATH`, invoke commands with `python -m engine_core.cli` instead.)*
+
 ### 2. Validate, Compile, and Preview Locally
+
+*(When working from an exported Studio `.zip` archive, unzip it first and run `check` / `render` from inside the unzipped bundle directory or pass the path to the unzipped `.yaml` file. Headless renders require Blender 5.0+, tested on 5.2 and 5.3, on `PATH` or configured via `REDOLT_BLENDER_BIN`.)*
 
 ```bash
 # Stage 1 validation + manifold geometry verification
