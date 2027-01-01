@@ -90,6 +90,22 @@ import {
   syncComposerTextareaSize,
 } from "../src/ui/composer";
 import { STUDIO_ICONS } from "../src/ui/icons";
+import { ExportModalController } from "../src/ui/export-modal";
+import {
+  buildBlenderRenderGuide,
+  buildPreviewVideoFilename,
+  checkVideoCaptureSupport,
+  DEFAULT_PREVIEW_DURATION_SEC,
+  formatPreviewCodecLabel,
+  PREVIEW_MIME_CANDIDATES,
+  PreviewRecordingCancelledError,
+  resolvePreviewDurationSec,
+  selectPreviewVideoMime,
+  startCanvasPreviewCapture,
+  type CapturableCanvasLike,
+  type MediaRecorderConstructorLike,
+  type MediaRecorderLike,
+} from "../src/export/preview-video";
 import { sceneRequiresGeometryWorker } from "../src/worker/geometry-client";
 import {
   applyYamlTabIndentation,
@@ -4231,4 +4247,385 @@ test("LlmStatusController: decouples key state from timeouts/API errors, classif
   status.resetForSetupChange({ hasKey: false });
   assert.equal(status.getRendered().assistantText, "No key");
   assert.equal(status.getRendered().navbarText, "Model · key needed");
+});
+
+test("preview-video: MIME priority order, filename sanitization, timeline duration, and Blender guide commands", () => {
+  assert.deepEqual(
+    PREVIEW_MIME_CANDIDATES.map((c) => c.mimeType),
+    [
+      "video/mp4;codecs=avc1",
+      "video/mp4",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm",
+    ],
+  );
+
+  assert.deepEqual(
+    selectPreviewVideoMime((m) => m === "video/mp4" || m === "video/webm;codecs=vp9"),
+    { mimeType: "video/mp4", extension: "mp4" },
+  );
+  assert.deepEqual(
+    selectPreviewVideoMime((m) => m === "video/webm;codecs=vp9" || m === "video/webm"),
+    { mimeType: "video/webm;codecs=vp9", extension: "webm" },
+  );
+  assert.deepEqual(
+    selectPreviewVideoMime((m) => m === "video/webm;codecs=vp8"),
+    { mimeType: "video/webm;codecs=vp8", extension: "webm" },
+  );
+  assert.equal(selectPreviewVideoMime(() => false), null);
+
+  assert.equal(buildPreviewVideoFilename("audio_dial.yaml", "mp4"), "audio_dial_preview.mp4");
+  assert.equal(buildPreviewVideoFilename("my scene.yaml", "webm"), "my_scene_preview.webm");
+
+  // Friendly human-readable codec labels (zero raw MIME strings)
+  assert.equal(formatPreviewCodecLabel("video/mp4;codecs=avc1"), "MP4 (H.264)");
+  assert.equal(formatPreviewCodecLabel("video/mp4"), "MP4 (H.264)");
+  assert.equal(formatPreviewCodecLabel("video/webm;codecs=vp9"), "WebM (VP9)");
+  assert.equal(formatPreviewCodecLabel("video/webm;codecs=vp8"), "WebM (VP8)");
+  assert.equal(formatPreviewCodecLabel("video/webm"), "WebM");
+
+  // Unsupported fallbacks
+  const noStream = checkVideoCaptureSupport({} as CapturableCanvasLike);
+  assert.equal(noStream.supported, false);
+  if (!noStream.supported) {
+    assert.match(noStream.reason, /captureStream/i);
+  }
+  const fakeCanvas: CapturableCanvasLike = {
+    captureStream: () => ({ getTracks: () => [] }) as unknown as MediaStream,
+  };
+  const noRecorder = checkVideoCaptureSupport(fakeCanvas, undefined);
+  assert.equal(noRecorder.supported, false);
+  if (!noRecorder.supported) {
+    assert.match(noRecorder.reason, /MediaRecorder/i);
+  }
+
+  // Timeline duration resolution
+  assert.deepEqual(resolvePreviewDurationSec({ frameStart: 0, frameEnd: 480, fps: 60 }), {
+    durationSec: 8,
+    hasTimelineDuration: true,
+  });
+  assert.deepEqual(resolvePreviewDurationSec({ frameStart: 0, frameEnd: 0, fps: 24 }), {
+    durationSec: DEFAULT_PREVIEW_DURATION_SEC,
+    hasTimelineDuration: false,
+  });
+
+  // Blender guide strings match verified repo CLI and zero em/en dashes
+  const guide = buildBlenderRenderGuide("espresso_cup.yaml");
+  assert.equal(guide.sceneFile, "espresso_cup.yaml");
+  assert.match(guide.prerequisitesSummary, /Python 3\.11\+.*Blender 5\.0\+/);
+  assert.match(guide.installCommand, /pip install -e packages\/engine_ir -e packages\/engine_geometry -e packages\/engine_core/);
+  assert.equal(guide.validateCommand, "redolt check espresso_cup.yaml --verify-geometry");
+  assert.equal(guide.renderCommand, "redolt render espresso_cup.yaml");
+  assert.match(guide.pathFallbackNote, /python -m engine_core\.cli/);
+  const combinedText = [
+    guide.prerequisitesSummary,
+    guide.installCommand,
+    guide.validateCommand,
+    guide.renderCommand,
+    guide.pathFallbackNote,
+  ].join("\n");
+  assert.equal(/[—–]/.test(combinedText), false);
+});
+
+test("preview-video: startCanvasPreviewCapture completes with blob and supports clean cancellation", async () => {
+  let trackStopped = 0;
+  const fakeCanvas: CapturableCanvasLike = {
+    captureStream: () =>
+      ({
+        getTracks: () => [{ stop: () => { trackStopped += 1; } }],
+      }) as unknown as MediaStream,
+  };
+
+  class FakeRecorder implements MediaRecorderLike {
+    static instances: FakeRecorder[] = [];
+    static isTypeSupported = (m: string) => m === "video/webm;codecs=vp9";
+    state = "inactive";
+    mimeType = "video/webm;codecs=vp9";
+    ondataavailable: ((ev: { data?: Blob | null }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    onerror: ((ev: { error?: unknown }) => void) | null = null;
+    constructor(_stream: MediaStream, _opts?: { mimeType?: string }) {
+      FakeRecorder.instances.push(this);
+    }
+    start() {
+      this.state = "recording";
+      setTimeout(() => {
+        if (this.state === "recording") {
+          this.ondataavailable?.({ data: new Blob(["hello"], { type: this.mimeType }) });
+        }
+      }, 20);
+    }
+    stop() {
+      this.state = "inactive";
+      this.onstop?.();
+    }
+  }
+
+  // Successful capture
+  const progressEvents: Array<[number, number]> = [];
+  const cap1 = startCanvasPreviewCapture({
+    canvas: fakeCanvas,
+    sceneName: "demo_dial.yaml",
+    durationSec: 0.5,
+    recorderCtor: FakeRecorder as unknown as MediaRecorderConstructorLike,
+    onProgress: (el, tot) => progressEvents.push([el, tot]),
+  });
+  const res1 = await cap1.promise;
+  assert.equal(res1.filename, "demo_dial_preview.webm");
+  assert.equal(res1.mimeType, "video/webm;codecs=vp9");
+  assert.equal(res1.blob.size, 5);
+  assert.ok(progressEvents.length >= 2);
+  assert.equal(trackStopped, 1);
+
+  // Cancelled capture aborts cleanly without returning a blob
+  const cap2 = startCanvasPreviewCapture({
+    canvas: fakeCanvas,
+    sceneName: "demo_dial.yaml",
+    durationSec: 2,
+    recorderCtor: FakeRecorder as unknown as MediaRecorderConstructorLike,
+  });
+  cap2.cancel();
+  await assert.rejects(cap2.promise, (err: unknown) => err instanceof PreviewRecordingCancelledError);
+  assert.equal(trackStopped, 2);
+});
+
+test("ExportModalController: opens/closes cleanly, isolates recording state, restores playback, and renders Blender steps", async () => {
+  class ModalStubNode {
+    tagName: string;
+    id = "";
+    className = "";
+    dataset: Record<string, string> = {};
+    style: Record<string, string> = {};
+    attributes = new Map<string, string>();
+    classList = {
+      set: new Set<string>(),
+      add: (...c: string[]) => c.forEach((k) => this.classList.set.add(k)),
+      remove: (...c: string[]) => c.forEach((k) => this.classList.set.delete(k)),
+      toggle: (k: string, force?: boolean) => {
+        if (force === undefined ? !this.classList.set.has(k) : force) {
+          this.classList.set.add(k);
+        } else {
+          this.classList.set.delete(k);
+        }
+      },
+      contains: (k: string) => this.classList.set.has(k),
+    };
+    children: ModalStubNode[] = [];
+    listeners = new Map<string, Array<(ev: Record<string, unknown>) => void>>();
+    textContent: string | null = "";
+    type = "";
+    hidden = false;
+    disabled = false;
+    constructor(tag: string) {
+      this.tagName = tag.toUpperCase();
+    }
+    setAttribute(k: string, v: string) {
+      this.attributes.set(k, v);
+    }
+    getAttribute(k: string) {
+      return this.attributes.get(k) ?? null;
+    }
+    hasAttribute(k: string) {
+      return this.attributes.has(k);
+    }
+    removeAttribute(k: string) {
+      this.attributes.delete(k);
+    }
+    append(...nodes: ModalStubNode[]) {
+      this.children.push(...nodes);
+    }
+    appendChild(node: ModalStubNode) {
+      this.children.push(node);
+      return node;
+    }
+    remove() {}
+    showModal() {
+      this.setAttribute("open", "");
+    }
+    close() {
+      this.removeAttribute("open");
+    }
+    addEventListener(type: string, fn: (ev: Record<string, unknown>) => void) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(fn);
+      this.listeners.set(type, list);
+    }
+    dispatch(type: string, ev: Record<string, unknown> = {}) {
+      let defaultPrevented = false;
+      const evt = {
+        target: this,
+        preventDefault: () => {
+          defaultPrevented = true;
+        },
+        ...ev,
+      };
+      for (const fn of this.listeners.get(type) ?? []) fn(evt);
+      return !defaultPrevented;
+    }
+    click() {
+      this.dispatch("click", { target: this });
+    }
+  }
+
+  const fakeDoc = {
+    body: new ModalStubNode("body"),
+    createElement: (tag: string) => new ModalStubNode(tag),
+  } as unknown as Document;
+
+  let activeScene = "cinema_rig.yaml";
+  let playbackCalls: string[] = [];
+  const downloads: Array<{ filename: string; size: number }> = [];
+  const copied: string[] = [];
+  let bundleDownloads = 0;
+
+  class QuickRecorder implements MediaRecorderLike {
+    static isTypeSupported = (m: string) => m === "video/mp4;codecs=avc1";
+    state = "inactive";
+    mimeType = "video/mp4;codecs=avc1";
+    ondataavailable: ((ev: { data?: Blob | null }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    onerror: ((ev: { error?: unknown }) => void) | null = null;
+    start() {
+      this.state = "recording";
+      this.ondataavailable?.({ data: new Blob(["mp4bytes"], { type: this.mimeType }) });
+    }
+    stop() {
+      this.state = "inactive";
+      this.onstop?.();
+    }
+  }
+
+  const fakeCanvas = {
+    width: 1280,
+    height: 720,
+    captureStream: () => ({ getTracks: () => [{ stop: () => {} }] }) as unknown as MediaStream,
+  } as unknown as HTMLCanvasElement;
+
+  const modal = new ExportModalController({
+    getSceneFilename: () => activeScene,
+    getTimelineState: () => ({
+      hasCompiledScene: true,
+      sceneName: "cinema_rig",
+      durationSec: 0.5,
+      fps: 24,
+      frameStart: 0,
+      frameEnd: 12,
+      currentFrame: 7,
+      playing: false,
+    }),
+    getCanvas: () => fakeCanvas,
+    ensureCompiled: async () => true,
+    startPlaybackFromZero: () => {
+      playbackCalls.push("start:0");
+      return { prevFrame: 7, prevPlaying: false };
+    },
+    restorePlaybackState: (f, p) => {
+      playbackCalls.push(`restore:${f}:${p}`);
+    },
+    downloadBundleZip: async () => {
+      bundleDownloads += 1;
+      return {
+        bundle: {
+          sceneId: "cinema_rig",
+          sceneFilename: "cinema_rig.yaml",
+          zipFilename: "cinema_rig-bundle.zip",
+          entries: [{ path: "cinema_rig.yaml", content: "scene: {}" }],
+          files: [],
+          missingPaths: [],
+          rejectedPaths: [],
+        },
+      };
+    },
+    recorderCtor: QuickRecorder as unknown as MediaRecorderConstructorLike,
+    triggerBlobDownload: (blob, filename) => downloads.push({ filename, size: blob.size }),
+    copyText: async (text) => {
+      copied.push(text);
+    },
+    documentTarget: fakeDoc,
+  });
+
+  const c = modal.getControls();
+  const dlg = modal.getElement() as unknown as ModalStubNode;
+
+  modal.open();
+  assert.equal(modal.isOpen(), true);
+  assert.equal(c.previewDurationEl.textContent, "0.5s (from scene timeline)");
+  assert.equal(c.previewFormatEl.textContent, "MP4 (H.264)");
+  assert.equal(c.checkCmdEl.textContent, "redolt check cinema_rig.yaml --verify-geometry");
+  assert.equal(c.renderCmdEl.textContent, "redolt render cinema_rig.yaml");
+
+  // Backdrop click closes modal when idle
+  dlg.dispatch("click", { target: dlg });
+  assert.equal(modal.isOpen(), false);
+
+  // Switch to Blender tab & download bundle + copy commands
+  modal.open("blender");
+  assert.equal(c.browserPanel.hidden, true);
+  assert.equal(c.blenderPanel.hidden, false);
+  (c.zipDownloadBtn as unknown as ModalStubNode).click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(bundleDownloads, 1);
+  assert.match(c.zipStatusEl.textContent || "", /Downloaded cinema_rig-bundle\.zip/);
+  (c.copyButtons[1].btn as unknown as ModalStubNode).click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(copied[0], "redolt check cinema_rig.yaml --verify-geometry");
+
+  // Reopening modal clears stale Option B download status
+  modal.close();
+  assert.equal(c.zipStatusEl.hidden, true);
+  assert.equal(c.zipStatusEl.textContent, "");
+
+  // Switch back to Browser tab and record preview video
+  modal.open("browser");
+  assert.equal(c.browserPanel.hidden, false);
+  (c.previewDownloadBtn as unknown as ModalStubNode).click();
+  await new Promise((r) => setTimeout(r, 30));
+
+  // While recording, tabs/close are disabled, Escape cancel is blocked, and clearStatus is a no-op
+  assert.equal(modal.isRecording(), true);
+  assert.equal((c.closeBtn as unknown as ModalStubNode).disabled, true);
+  assert.equal((c.blenderTabBtn as unknown as ModalStubNode).disabled, true);
+  const escapeAllowed = dlg.dispatch("cancel", {});
+  assert.equal(escapeAllowed, false);
+
+  // Wait for 0.5s capture to finish
+  await new Promise((r) => setTimeout(r, 560));
+  assert.equal(modal.isRecording(), false);
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].filename, "cinema_rig_preview.mp4");
+  assert.deepEqual(playbackCalls, ["start:0", "restore:7:false"]);
+  assert.match(c.previewStatusEl.textContent || "", /Saved cinema_rig_preview\.mp4 \(0\.5s, MP4 \(H\.264\)\)\./);
+  assert.equal(/video\/mp4|codecs=/.test(c.previewStatusEl.textContent || ""), false);
+
+  // Switching active scene resets stale preview/zip status banners on refresh
+  activeScene = "showcase_robot.yaml";
+  modal.refreshContent();
+  assert.equal(c.previewStatusEl.hidden, true);
+  assert.equal(c.previewStatusEl.textContent, "");
+  assert.equal(c.checkCmdEl.textContent, "redolt check showcase_robot.yaml --verify-geometry");
+
+  // Cancelling an in-progress recording restores playback & allows closing cleanly (clearing cancelled status)
+  playbackCalls = [];
+  (c.previewDownloadBtn as unknown as ModalStubNode).click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(modal.isRecording(), true);
+  (c.previewCancelBtn as unknown as ModalStubNode).click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(modal.isRecording(), false);
+  assert.equal(downloads.length, 1);
+  assert.deepEqual(playbackCalls, ["start:0", "restore:7:false"]);
+  assert.equal(c.previewStatusEl.textContent, "Recording cancelled.");
+  modal.close();
+  assert.equal(c.previewStatusEl.hidden, true);
+  assert.equal(c.previewStatusEl.textContent, "");
+
+  // Zero em/en dashes across ExportModal & preview-video source files
+  const studioDir = fs.existsSync(path.join(process.cwd(), "package.json"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const exportModalSrc = fs.readFileSync(path.join(studioDir, "src/ui/export-modal.ts"), "utf8");
+  const previewVideoSrc = fs.readFileSync(path.join(studioDir, "src/export/preview-video.ts"), "utf8");
+  assert.equal(/[—–]/.test(exportModalSrc), false);
+  assert.equal(/[—–]/.test(previewVideoSrc), false);
 });
