@@ -695,6 +695,69 @@ export class StudioViewport {
     this.renderer = null;
   }
 
+  getCanvas(): HTMLCanvasElement | null {
+    return this.renderer?.domElement ?? null;
+  }
+
+  hasCompiledScene(): boolean {
+    return Boolean(this.ir && this.built);
+  }
+
+  getTimelineState(): {
+    hasCompiledScene: boolean;
+    sceneName: string;
+    durationSec: number;
+    fps: number;
+    frameStart: number;
+    frameEnd: number;
+    currentFrame: number;
+    playing: boolean;
+  } {
+    const fps = Math.max(1, this.ir?.video.fps ?? 24);
+    const frameStart = this.ir?.video.frame_start ?? 0;
+    const frameEnd = this.ir?.video.frame_end ?? 0;
+    const durationSec = frameEnd > frameStart ? (frameEnd - frameStart) / fps : 4;
+    return {
+      hasCompiledScene: Boolean(this.ir && this.built),
+      sceneName: this.sceneName,
+      durationSec,
+      fps,
+      frameStart,
+      frameEnd,
+      currentFrame: this.currentFrame,
+      playing: this.playing,
+    };
+  }
+
+  startPreviewPlaybackFromZero(): { prevFrame: number; prevPlaying: boolean } {
+    const prevFrame = this.currentFrame;
+    const prevPlaying = this.playing;
+    if (this.ir && this.built) {
+      const fStart = this.ir.video.frame_start;
+      this.playing = true;
+      this.accumSec = 0;
+      this.applyFrame(fStart);
+      this.startLoop();
+      const cam = this.getRenderCamera();
+      if (this.renderer && cam) {
+        this.renderer.render(this.built.scene, cam);
+      }
+    }
+    return { prevFrame, prevPlaying };
+  }
+
+  restorePlaybackState(prevFrame: number, prevPlaying: boolean): void {
+    this.playing = prevPlaying;
+    this.accumSec = 0;
+    if (this.ir && this.built) {
+      this.applyFrame(prevFrame);
+      const cam = this.getRenderCamera();
+      if (this.renderer && cam) {
+        this.renderer.render(this.built.scene, cam);
+      }
+    }
+  }
+
   private getRenderCamera(): THREE.PerspectiveCamera | null {
     if (!this.built) return null;
     if (this.orbitMode && this.orbitCam) {

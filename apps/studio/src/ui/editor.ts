@@ -32,6 +32,7 @@ export class StudioEditor {
   private readonly cursorEl: HTMLElement;
   private readonly exportBtn: HTMLButtonElement;
   private readonly exportHintEl: HTMLElement;
+  private readonly onExport?: () => void;
   private readonly approxNoticeEl: HTMLElement | null;
   private readonly checkBtn: HTMLButtonElement | null;
   private readonly compileBtn: HTMLButtonElement | null;
@@ -80,6 +81,7 @@ export class StudioEditor {
     cursorEl: HTMLElement;
     exportBtn: HTMLButtonElement;
     exportHintEl: HTMLElement;
+    onExport?: () => void;
     approxNoticeEl?: HTMLElement | null;
     checkBtn?: HTMLButtonElement | null;
     compileBtn?: HTMLButtonElement | null;
@@ -101,6 +103,7 @@ export class StudioEditor {
     this.cursorEl = options.cursorEl;
     this.exportBtn = options.exportBtn;
     this.exportHintEl = options.exportHintEl;
+    this.onExport = options.onExport;
     this.approxNoticeEl = options.approxNoticeEl ?? null;
     this.checkBtn = options.checkBtn ?? null;
     this.compileBtn = options.compileBtn ?? null;
@@ -172,7 +175,11 @@ export class StudioEditor {
     this.textarea.addEventListener("scroll", () => this.syncOverlayScroll());
 
     this.exportBtn.addEventListener("click", () => {
-      void this.downloadBlenderExport();
+      if (this.onExport) {
+        this.onExport();
+      } else {
+        void this.downloadBlenderExport();
+      }
     });
     this.resetFileBtn?.addEventListener("click", () => {
       if (this.resetActiveModelFile()) {
@@ -1089,7 +1096,9 @@ export class StudioEditor {
     this.renderCodeOverlay(line);
   }
 
-  async downloadBlenderExport(): Promise<void> {
+  async buildAndDownloadZipBundle(): Promise<{
+    bundle: Awaited<ReturnType<typeof buildSceneZipBlob>>["bundle"];
+  }> {
     const sceneText = this.getYaml();
     if (this.activeTabPath !== this.sceneFilename) {
       this.modelBuffers.set(this.activeTabPath, this.textarea.value);
@@ -1108,6 +1117,33 @@ export class StudioEditor {
       }
     }
 
+    const runBuild = () =>
+      buildSceneZipBlob({
+        sceneFilename: this.sceneFilename,
+        sceneYaml: sceneText,
+        modelBuffers,
+        dirtyModelPaths,
+        customModelPaths: this.customModelPaths,
+        resolveModelSource: this.loadModelSource,
+      });
+
+    const { bundle, blob } = this.activity
+      ? await this.activity.run("export", "Exporting ZIP…", runBuild)
+      : await runBuild();
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = bundle.zipFilename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    return { bundle };
+  }
+
+  async downloadBlenderExport(): Promise<void> {
     if (this.exportDoneTimer !== null) {
       clearTimeout(this.exportDoneTimer);
       this.exportDoneTimer = null;
@@ -1123,29 +1159,9 @@ export class StudioEditor {
     const exportText = document.createElement("span");
     exportText.textContent = "Exporting…";
     this.exportBtn.append(exportSpinner, exportText);
-    const runBuild = () =>
-      buildSceneZipBlob({
-        sceneFilename: this.sceneFilename,
-        sceneYaml: sceneText,
-        modelBuffers,
-        dirtyModelPaths,
-        customModelPaths: this.customModelPaths,
-        resolveModelSource: this.loadModelSource,
-      });
 
     try {
-      const { bundle, blob } = this.activity
-        ? await this.activity.run("export", "Exporting ZIP…", runBuild)
-        : await runBuild();
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = bundle.zipFilename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { bundle } = await this.buildAndDownloadZipBundle();
 
       const hintTextEl =
         this.exportHintEl.querySelector<HTMLElement>("#export-hint-text") ??

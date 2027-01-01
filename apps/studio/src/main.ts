@@ -43,6 +43,7 @@ import {
 import { StudioEditor } from "./ui/editor";
 import { installStudioComposerAndIcons } from "./ui/composer";
 import { createExamplesMenuController } from "./ui/examples-menu";
+import { ExportModalController } from "./ui/export-modal";
 import {
   formatProviderName,
   LlmStatusController,
@@ -991,7 +992,8 @@ async function main(): Promise<void> {
   });
 
   let runCheckNow: () => Promise<void> = async () => { };
-  let runCompileNow: () => Promise<void> = async () => { };
+  let runCompileNow: () => Promise<boolean> = async () => false;
+  let exportModal: ExportModalController | null = null;
 
   const editor = new StudioEditor({
     textarea: document.getElementById("yaml-editor") as HTMLTextAreaElement,
@@ -1014,6 +1016,23 @@ async function main(): Promise<void> {
     loadModelSource: (relPath) => loadBundledModelSource(siteBase, relPath),
     onCheck: () => void runCheckNow(),
     onCompile: () => void runCompileNow(),
+    onExport: () => exportModal?.open(),
+  });
+
+  exportModal = new ExportModalController({
+    getSceneFilename: () => editor.getFilename(),
+    getTimelineState: () => viewport.getTimelineState(),
+    getCanvas: () => viewport.getCanvas(),
+    ensureCompiled: async () => {
+      if (transport.getState() === "READY") {
+        return runCompileNow();
+      }
+      return viewport.hasCompiledScene();
+    },
+    startPlaybackFromZero: () => viewport.startPreviewPlaybackFromZero(),
+    restorePlaybackState: (prevFrame, prevPlaying) =>
+      viewport.restorePlaybackState(prevFrame, prevPlaying),
+    downloadBundleZip: () => editor.buildAndDownloadZipBundle(),
   });
 
   let endBootTask: (() => void) | null = activity.begin("pyodide-boot", "Loading Pyodide…");
@@ -1070,11 +1089,11 @@ async function main(): Promise<void> {
     );
   };
 
-  runCompileNow = async () => {
+  runCompileNow = async (): Promise<boolean> => {
     const activeFile = editor.getActiveTabPath();
     const yaml = editor.getYaml();
     const modelOverrides = editor.getModelOverrides();
-    await activity.run(
+    return activity.run(
       "compile",
       `Compiling ${activeFile === editor.getFilename() ? activeFile : activeFile.replace(/^models\//, "")}…`,
       async () => {
@@ -1091,6 +1110,7 @@ async function main(): Promise<void> {
               res.meshes,
             );
             editor.setDiagnostics(res.diagnostics, `Ready · compiled in ${res.elapsedMs ?? 0} ms`);
+            return true;
           } else {
             if (res.reason !== "E_NOT_READY") {
               editor.setStatusError(res.reason === "E_COMPILE_TIMEOUT" ? "Compile timed out" : "Compiler error");
@@ -1098,6 +1118,7 @@ async function main(): Promise<void> {
             if (res.diagnostics.length > 0) {
               editor.setDiagnostics(res.diagnostics);
             }
+            return false;
           }
         } catch (error) {
           editor.setStatusError("Compile failed");
@@ -1148,6 +1169,7 @@ async function main(): Promise<void> {
     examplesCatalog,
     activity,
     checkLimiter,
+    onSceneLoaded: () => exportModal?.clearStatus(),
     onNotice: surfaceNotice,
   };
   const actionDefs = bindStudioActions(actionContext);
@@ -1311,6 +1333,9 @@ async function main(): Promise<void> {
       return;
     }
     setNewPopoverOpen(false);
+    if (newFileKind === "scene") {
+      exportModal?.clearStatus();
+    }
     if (transport.getState() === "READY") {
       void runCompileNow();
     }
@@ -1639,7 +1664,7 @@ async function main(): Promise<void> {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (document.querySelector("dialog.assistant-review[open]")) return;
+    if (document.querySelector("dialog[open]")) return;
     if (newFilePopover && !newFilePopover.hidden) {
       setNewPopoverOpen(false);
       return;
@@ -1667,6 +1692,7 @@ async function main(): Promise<void> {
     fallbackModels.push(...loadedCatalog);
     if (yamlRes.ok) {
       editor.setYaml(await yamlRes.text(), "audio_dial.yaml", { presetName: "audio_dial" });
+      exportModal?.clearStatus();
     }
   } catch (error) {
     console.error("Failed to load preload scene", error);
