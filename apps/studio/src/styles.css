@@ -1712,15 +1712,26 @@ input:focus-visible {
 }
 
 #agent-app .ns-start-actions #ns-connect-otari,
+#agent-app .ns-start-actions #ns-connect-otari-eu,
 #agent-app .ns-start-actions #ns-connect-openrouter {
   width: 100%;
+  min-height: 30px;
+  padding: 6px 8px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
   background: #1b2331;
   border: 1px solid #2e3a4e;
   color: var(--studio-fg);
   font-weight: 500;
 }
 
+#agent-app .ns-start-actions #ns-connect-openrouter {
+  grid-column: 1 / -1;
+}
+
 #agent-app .ns-start-actions #ns-connect-otari:hover:not(:disabled),
+#agent-app .ns-start-actions #ns-connect-otari-eu:hover:not(:disabled),
 #agent-app .ns-start-actions #ns-connect-openrouter:hover:not(:disabled) {
   background: #222c3d;
   border-color: #3d4d66;
