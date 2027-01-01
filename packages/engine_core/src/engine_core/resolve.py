@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import re
 import struct
-from typing import Any
+from typing import Any, Iterable
 
 from .colors import HEX_COLOR_RE
 from .data import (
@@ -40,6 +40,10 @@ from .schema.config_schema import (
     lookup_source_loc,
     validate_config,
 )
+
+def _format_allowed_values(candidates: Iterable[str]) -> str:
+    return ", ".join(sorted(candidates))
+
 
 VALID_ANCHORS = frozenset({"top", "bottom", "left_edge", "right_edge", "front_edge", "back_edge", "center"})
 SUPPORTED_ASSET_EXTS = frozenset({".glb", ".blend"})
@@ -675,7 +679,7 @@ def resolve_names(
                 diags.append(
                     Stage1Diagnostic(
                         "E_UNKNOWN_PRESET",
-                        f"Unknown material preset '{part.material}'",
+                        f"Unknown material preset '{part.material}'. Allowed values: {_format_allowed_values(material_presets.keys())}",
                         lookup_source_loc(smap, f"{part_path}.material"),
                         hint=hint,
                     )
@@ -737,7 +741,7 @@ def resolve_names(
                                     diags.append(
                                         Stage1Diagnostic(
                                             "E_UNKNOWN_PRESET",
-                                            f"Unknown material preset '{ov_spec}'",
+                                            f"Unknown material preset '{ov_spec}'. Allowed values: {_format_allowed_values(material_presets.keys())}",
                                             ov_loc,
                                             hint=hint,
                                         )
@@ -748,7 +752,7 @@ def resolve_names(
                                     diags.append(
                                         Stage1Diagnostic(
                                             "E_UNKNOWN_PRESET",
-                                            f"Unknown material preset '{ov_spec.material}'",
+                                            f"Unknown material preset '{ov_spec.material}'. Allowed values: {_format_allowed_values(material_presets.keys())}",
                                             lookup_source_loc(smap, f"{part_path}.material_override.{slot_name}.material"),
                                             hint=hint,
                                         )
@@ -1040,7 +1044,7 @@ def resolve_names(
                 diags.append(
                     Stage1Diagnostic(
                         "E_SCHEMA",
-                        f"Unknown easing '{step.ease}'",
+                        f"Unknown easing '{step.ease}'. Allowed values: {_format_allowed_values(canonical_easings.keys())}",
                         lookup_source_loc(smap, f"{step_path}.ease"),
                         hint=hint,
                     )
@@ -1248,7 +1252,7 @@ def resolve_names(
         diags.append(
             Stage1Diagnostic(
                 "E_UNKNOWN_PRESET",
-                f"Unknown light preset '{model.scene.light}'",
+                f"Unknown light preset '{model.scene.light}'. Allowed values: {_format_allowed_values(light_presets.keys())}",
                 lookup_source_loc(smap, "scene.light"),
                 hint=hint,
             )

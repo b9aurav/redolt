@@ -807,6 +807,16 @@ def validate_config(parsed: ParsedDocument, model_cls: type[BaseModel] = RootCon
                 m_idx = re.search(r"story\[(\d+)\]\.(?:time|at)", msg)
                 if m_idx:
                     ypath = f"story[{m_idx.group(1)}]"
+            if err.get("type") == "literal_error":
+                expected = (err.get("ctx") or {}).get("expected")
+                if expected:
+                    inp = err.get("input")
+                    if inp is not None and ypath != "<root>":
+                        msg = f"Invalid {ypath} {inp!r}. Allowed values: {expected}"
+                    elif ypath != "<root>":
+                        msg = f"Invalid {ypath}. Allowed values: {expected}"
+                    else:
+                        msg = f"{msg}. Allowed values: {expected}"
             loc = lookup_source_loc(parsed.source_map, ypath)
             hint: str | None = None
             if code == "E_PLACEMENT_CONFLICT":

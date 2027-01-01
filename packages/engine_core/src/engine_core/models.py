@@ -934,7 +934,10 @@ def _eval_part_args(
             ]
         return args
 
-    raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}'")
+    raise ModelError(
+        "E_UNKNOWN_OP",
+        f"unknown or unimplemented op '{op}'. Allowed values: {', '.join(sorted(_SUPPORTED_KERNEL_OPS))}",
+    )
 
 
 
@@ -1224,7 +1227,11 @@ def compile_model_instance(
                 }
                 continue
             if op not in _SUPPORTED_KERNEL_OPS:
-                raise ModelError("E_UNKNOWN_OP", f"unknown or unimplemented op '{op}' on part '{part_name}'")
+                allowed_ops = ", ".join(sorted(_SUPPORTED_KERNEL_OPS | {"decal"}))
+                raise ModelError(
+                    "E_UNKNOWN_OP",
+                    f"unknown or unimplemented op '{op}' on part '{part_name}'. Allowed values: {allowed_ops}",
+                )
 
             args = _eval_part_args(op, pspec, params, ptypes, model_crease, limits)
             modifiers = _eval_modifiers(pspec, params, ptypes, limits)
