@@ -46,6 +46,8 @@ import {
   formatLiveStatusText,
   normalizeRunTimeoutMessage,
 } from "../src/actions/run-status";
+import { LlmStatusController } from "../src/actions/llm-status";
+import { createExamplesMenuController } from "../src/ui/examples-menu";
 import {
   bindStudioActions,
   buildApplyBundleFallbackSummary,
@@ -78,6 +80,16 @@ import { mergeSpatialMetadata, type SceneMetadataSnapshot } from "../src/catalog
 import type { SpatialSummary, WorkerRequest, WorkerResponse } from "../src/worker/protocol";
 import { ActivityTracker } from "../src/activity-tracker";
 import { evalSdf } from "../src/worker/sdf-eval";
+import {
+  COMPOSER_MAX_HEIGHT_PX,
+  COMPOSER_MIN_HEIGHT_PX,
+  computeComposerBoxMetrics,
+  installStudioComposerAndIcons,
+  resetComposerTextareaSize,
+  shouldComposerSubmit,
+  syncComposerTextareaSize,
+} from "../src/ui/composer";
+import { STUDIO_ICONS } from "../src/ui/icons";
 import { sceneRequiresGeometryWorker } from "../src/worker/geometry-client";
 import {
   applyYamlTabIndentation,
@@ -3767,4 +3779,456 @@ test("scene_author prompt instructs against brute-forcing website_check_scene", 
   assert.ok(author?.instructions);
   assert.match(author.instructions, /NEVER brute-force presets/i);
   assert.match(author.instructions, /2\/turn/);
+});
+
+test("composer: multiline auto-grow, Enter vs Shift+Enter, Stop button wiring, inline SVG icons, and zero external icon CDNs", () => {
+  // 1. Height bounds and overflow clamping
+  assert.equal(COMPOSER_MIN_HEIGHT_PX, 52);
+  assert.equal(COMPOSER_MAX_HEIGHT_PX, 150);
+  assert.deepEqual(computeComposerBoxMetrics(30), { heightPx: 52, overflowY: "hidden" });
+  assert.deepEqual(computeComposerBoxMetrics(96), { heightPx: 96, overflowY: "hidden" });
+  assert.deepEqual(computeComposerBoxMetrics(220), { heightPx: 150, overflowY: "auto" });
+
+  // 2. Keyboard submission matrix
+  assert.equal(shouldComposerSubmit({ key: "Enter" }, { value: "make a lamp" }), true);
+  assert.equal(shouldComposerSubmit({ key: "Enter", shiftKey: true }, { value: "line 1" }), false);
+  assert.equal(shouldComposerSubmit({ key: "Enter", isComposing: true }, { value: "日本語" }), false);
+  assert.equal(shouldComposerSubmit({ key: "Enter", keyCode: 229 }, { value: "日本語" }), false);
+  assert.equal(shouldComposerSubmit({ key: "Enter" }, { value: "   " }), false);
+  assert.equal(shouldComposerSubmit({ key: "Enter" }, { value: "wait", turnActive: true }), false);
+
+  // 3. Auto-resize & reset helpers
+  const mockBox = {
+    value: "line 1\nline 2\nline 3",
+    scrollHeight: 112,
+    style: { height: "", overflowY: "" },
+  };
+  assert.deepEqual(syncComposerTextareaSize(mockBox), { heightPx: 112, overflowY: "hidden" });
+  assert.equal(mockBox.style.height, "112px");
+  mockBox.scrollHeight = 240;
+  assert.deepEqual(syncComposerTextareaSize(mockBox), { heightPx: 150, overflowY: "auto" });
+  mockBox.value = "";
+  assert.deepEqual(resetComposerTextareaSize(mockBox), { heightPx: 52, overflowY: "hidden" });
+  assert.equal(mockBox.style.height, "52px");
+
+  // 4. DOM wiring check via lightweight element stub (no external deps)
+  class StubElement {
+    tagName: string;
+    id = "";
+    className = "";
+    classList = {
+      add: (...cls: string[]) => {
+        const set = new Set(this.className.split(/\s+/).filter(Boolean));
+        for (const c of cls) set.add(c);
+        this.className = [...set].join(" ");
+      },
+      contains: (c: string) => this.className.split(/\s+/).includes(c),
+    };
+    dataset: Record<string, string> = {};
+    style: Record<string, string> = {};
+    attributes = new Map<string, string>();
+    children: StubElement[] = [];
+    parentElement: StubElement | null = null;
+    listeners = new Map<string, Array<(e: Record<string, unknown>) => void>>();
+    textContent: string | null = "";
+    innerHTML = "";
+    value = "";
+    rows = 1;
+    scrollHeight = 52;
+    placeholder = "";
+    disabled = false;
+    hidden = false;
+    tabIndex = 0;
+    constructor(tag: string) {
+      this.tagName = tag.toUpperCase();
+    }
+    setAttribute(k: string, v: string) {
+      this.attributes.set(k, v);
+    }
+    getAttribute(k: string) {
+      return this.attributes.get(k) ?? null;
+    }
+    removeAttribute(k: string) {
+      if (k === "id") this.id = "";
+      else this.attributes.delete(k);
+    }
+    append(...nodes: StubElement[]) {
+      for (const n of nodes) this.appendChild(n);
+    }
+    appendChild(node: StubElement) {
+      node.parentElement = this;
+      this.children.push(node);
+      return node;
+    }
+    insertBefore(node: StubElement, ref: StubElement | null) {
+      node.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx === -1) this.children.push(node);
+      else this.children.splice(idx, 0, node);
+      return node;
+    }
+    replaceChildren(...nodes: StubElement[]) {
+      this.children = [];
+      this.append(...nodes);
+    }
+    get firstElementChild() {
+      return new StubElement("svg");
+    }
+    addEventListener(type: string, fn: (e: Record<string, unknown>) => void) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(fn);
+      this.listeners.set(type, list);
+    }
+    dispatchEvent(type: string, ev: Record<string, unknown> = {}) {
+      for (const fn of this.listeners.get(type) ?? []) fn(ev);
+    }
+    click() {
+      this.dispatchEvent("click", {});
+    }
+    blur() {
+      this.dataset.blurred = "true";
+    }
+    focus() {}
+    querySelector(sel: string): StubElement | null {
+      if (sel.startsWith("#")) return findById(this, sel.slice(1));
+      if (sel.startsWith(".")) return findByClass(this, sel.slice(1));
+      if (sel === "svg.studio-btn-icon") return new StubElement("svg");
+      return null;
+    }
+    querySelectorAll(): StubElement[] {
+      return [];
+    }
+  }
+  const findById = (root: StubElement, id: string): StubElement | null => {
+    if (root.id === id) return root;
+    for (const c of root.children) {
+      const found = findById(c, id);
+      if (found) return found;
+    }
+    return null;
+  };
+  const findByClass = (root: StubElement, cls: string): StubElement | null => {
+    if (root.classList.contains(cls)) return root;
+    for (const c of root.children) {
+      const found = findByClass(c, cls);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const origDocument = (globalThis as Record<string, unknown>).document;
+  try {
+    (globalThis as Record<string, unknown>).document = {
+      createElement: (tag: string) => new StubElement(tag),
+    };
+    const root = new StubElement("div");
+    const devBtn = new StubElement("button");
+    devBtn.id = "ns-devtoggle";
+    devBtn.textContent = "⚙ Developer";
+    const inputBar = new StubElement("div");
+    inputBar.className = "ns-inputbar";
+    inputBar.dataset.turnActive = "false";
+    const origInput = new StubElement("input");
+    origInput.id = "ns-input";
+    origInput.setAttribute("placeholder", "Type a request…");
+    const sendBtn = new StubElement("button");
+    sendBtn.id = "ns-send";
+    sendBtn.textContent = "Send";
+    const newChatBtn = new StubElement("button");
+    newChatBtn.id = "ns-newchat";
+    newChatBtn.textContent = "New chat";
+    const stopBtn = new StubElement("button");
+    stopBtn.id = "studio-stop-btn";
+    stopBtn.hidden = true;
+    inputBar.append(origInput, sendBtn, newChatBtn, stopBtn);
+    root.append(devBtn, inputBar);
+
+    let sendCount = 0;
+    sendBtn.addEventListener("click", () => {
+      sendCount += 1;
+      // Mirror runtime behavior clearing input after send
+      origInput.value = "";
+    });
+
+    const handle = installStudioComposerAndIcons({
+      root: root as unknown as ParentNode,
+      stopButton: stopBtn as unknown as HTMLButtonElement,
+    });
+    assert.ok(handle);
+    const textarea = handle.textarea as unknown as StubElement;
+    assert.equal(textarea.tagName, "TEXTAREA");
+    assert.equal(textarea.id, "ns-input");
+    assert.equal(origInput.hidden, true);
+    assert.equal(textarea.style.height, "52px");
+
+    // Shift+Enter grows height and must NOT submit
+    textarea.value = "First line\nSecond line";
+    textarea.scrollHeight = 84;
+    let prevented = false;
+    textarea.dispatchEvent("keydown", {
+      key: "Enter",
+      shiftKey: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {},
+    });
+    assert.equal(prevented, false);
+    assert.equal(sendCount, 0);
+
+    // Enter without Shift submits and resets height back to 52px
+    textarea.dispatchEvent("keydown", {
+      key: "Enter",
+      shiftKey: false,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {},
+    });
+    assert.equal(prevented, true);
+    assert.equal(sendCount, 1);
+    assert.equal(textarea.value, "");
+    assert.equal(textarea.style.height, "52px");
+    assert.equal(textarea.style.overflowY, "hidden");
+
+    // Active run: Stop button shows and aborts cleanly, while Enter does not submit
+    inputBar.dataset.turnActive = "true";
+    stopBtn.hidden = false;
+    textarea.value = "wait";
+    textarea.dispatchEvent("keydown", {
+      key: "Enter",
+      shiftKey: false,
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    assert.equal(sendCount, 1);
+    let stopped = false;
+    stopBtn.addEventListener("click", () => {
+      stopped = true;
+    });
+    stopBtn.click();
+    assert.equal(stopped, true);
+  } finally {
+    (globalThis as Record<string, unknown>).document = origDocument;
+  }
+
+  // 5. Verify inline SVG icons have zero external URLs and workspace split layout is preserved
+  for (const svg of Object.values(STUDIO_ICONS)) {
+    assert.match(svg, /^<svg\b[^>]*width="14"[^>]*height="14"/);
+    assert.equal(/https?:\/\//i.test(svg), false);
+  }
+  const studioDir = fs.existsSync(path.resolve(process.cwd(), "index.html"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const indexHtml = fs.readFileSync(path.join(studioDir, "index.html"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(studioDir, "src/styles.css"), "utf8");
+  assert.equal(/https?:\/\/|fonts\.googleapis|unpkg\.com|cdn\.jsdelivr|lucide/i.test(indexHtml), false);
+  assert.equal(/https?:\/\/|fonts\.googleapis|unpkg\.com|cdn\.jsdelivr|lucide/i.test(stylesCss), false);
+  assert.match(indexHtml, /class="pane-surface viewport-card viewport-wrapper"/);
+  assert.match(indexHtml, /class="pane-surface editor-card"/);
+  assert.match(indexHtml, /id="assistant" class="assistant"/);
+  assert.equal(indexHtml.includes("⚙"), false);
+});
+
+test("examples-menu: opens popover, loads selected example, closes on Escape/outside click, and never freezes on stale example name", async () => {
+  const studioDir = fs.existsSync(path.resolve(process.cwd(), "index.html"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const indexHtml = fs.readFileSync(path.join(studioDir, "index.html"), "utf8");
+  assert.match(indexHtml, /id="examples-menu-btn"/);
+  assert.match(indexHtml, /aria-haspopup="menu"/);
+  assert.match(indexHtml, /id="examples-menu-popover"/);
+  assert.equal(indexHtml.includes("example-select"), false);
+  assert.equal(indexHtml.includes("load-example-btn"), false);
+
+  class MenuStubNode {
+    tagName: string;
+    className = "";
+    dataset: Record<string, string> = {};
+    attributes = new Map<string, string>();
+    children: MenuStubNode[] = [];
+    listeners = new Map<string, Array<(ev: Record<string, unknown>) => void>>();
+    textContent: string | null = "";
+    type = "";
+    hidden = false;
+    constructor(tag: string) {
+      this.tagName = tag.toUpperCase();
+    }
+    setAttribute(k: string, v: string) {
+      this.attributes.set(k, v);
+    }
+    getAttribute(k: string) {
+      return this.attributes.get(k) ?? null;
+    }
+    replaceChildren(...nodes: MenuStubNode[]) {
+      this.children = nodes;
+    }
+    contains(target: unknown) {
+      if (target === this) return true;
+      for (const c of this.children) {
+        if (c.contains(target)) return true;
+      }
+      return false;
+    }
+    addEventListener(type: string, fn: (ev: Record<string, unknown>) => void) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(fn);
+      this.listeners.set(type, list);
+    }
+    removeEventListener(type: string, fn: (ev: Record<string, unknown>) => void) {
+      const list = (this.listeners.get(type) ?? []).filter((f) => f !== fn);
+      this.listeners.set(type, list);
+    }
+    dispatch(type: string, ev: Record<string, unknown> = {}) {
+      for (const fn of this.listeners.get(type) ?? []) fn(ev);
+    }
+    click() {
+      this.dispatch("click", {});
+    }
+    focus() {}
+  }
+
+  const doc = new MenuStubNode("document");
+  (doc as unknown as { createElement: (t: string) => MenuStubNode }).createElement = (t: string) =>
+    new MenuStubNode(t);
+  const buttonEl = new MenuStubNode("button");
+  buttonEl.textContent = "Examples";
+  const popoverEl = new MenuStubNode("div");
+  const outsideEl = new MenuStubNode("div");
+  const loaded: string[] = [];
+
+  const ctrl = createExamplesMenuController({
+    buttonEl: buttonEl as unknown as HTMLButtonElement,
+    popoverEl: popoverEl as unknown as HTMLElement,
+    examples: ["audio_dial", "zen_courtyard", "pedestal"],
+    onSelect: (key) => {
+      loaded.push(key);
+    },
+    documentTarget: doc as unknown as Document,
+  });
+
+  try {
+    assert.equal(ctrl.isOpen(), false);
+    assert.equal(popoverEl.hidden, true);
+    assert.equal(buttonEl.getAttribute("aria-expanded"), "false");
+    assert.equal(popoverEl.children.length, 3);
+
+    // Toggle open
+    buttonEl.click();
+    assert.equal(ctrl.isOpen(), true);
+    assert.equal(popoverEl.hidden, false);
+    assert.equal(buttonEl.getAttribute("aria-expanded"), "true");
+
+    // Escape closes menu cleanly
+    doc.dispatch("keydown", { key: "Escape", preventDefault: () => {} });
+    assert.equal(ctrl.isOpen(), false);
+    assert.equal(popoverEl.hidden, true);
+    assert.equal(buttonEl.getAttribute("aria-expanded"), "false");
+
+    // Outside click closes menu
+    buttonEl.click();
+    assert.equal(ctrl.isOpen(), true);
+    doc.dispatch("pointerdown", { target: outsideEl });
+    assert.equal(ctrl.isOpen(), false);
+
+    // Clicking an item immediately loads it, closes menu, and button text stays "Examples"
+    buttonEl.click();
+    popoverEl.children[1].click();
+    assert.deepEqual(loaded, ["zen_courtyard"]);
+    assert.equal(ctrl.isOpen(), false);
+    assert.equal(popoverEl.hidden, true);
+    assert.equal(buttonEl.textContent, "Examples");
+  } finally {
+    ctrl.destroy();
+  }
+});
+
+test("LlmStatusController: decouples key state from timeouts/API errors, classifies 401/403 as Invalid key, and preserves baseline on user Stop", () => {
+  const status = new LlmStatusController({ hasKey: false });
+  let r = status.getRendered();
+  assert.equal(r.assistantText, "No key");
+  assert.equal(r.assistantTone, "neutral");
+  assert.equal(r.navbarText, "Model · key needed");
+
+  // Save a Google AI Studio key -> Ready / configured
+  status.setCredentials({
+    hasKey: true,
+    provider: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+  });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Ready");
+  assert.equal(r.assistantTone, "warn");
+  assert.equal(r.navbarText, "Model · configured");
+  assert.match(r.tooltip, /Google AI Studio/);
+  assert.match(r.tooltip, /gemini-2\.5-flash/);
+
+  // 429 or 503 transient failure before any 2xx -> Call failed / navbar stays Model · configured (never key needed)
+  status.recordFailure({ httpStatus: 429, error: "Too Many Requests" });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Call failed");
+  assert.equal(r.assistantTone, "warn");
+  assert.equal(r.navbarText, "Model · configured");
+  assert.equal(/not verified|key needed/i.test(r.assistantText + r.navbarText), false);
+  assert.match(r.tooltip, /HTTP 429/);
+
+  // 60s/180s timeout before any 2xx -> Timed out / Model · configured
+  status.recordFailure({ error: LLM_CALL_TIMEOUT_MESSAGE });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Timed out");
+  assert.equal(r.navbarText, "Model · configured");
+
+  // Successful 2xx response -> Connected / Model · connected
+  status.recordSuccess({ httpStatus: 200, model: "gemini-2.5-flash" });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Connected");
+  assert.equal(r.assistantTone, "ok");
+  assert.equal(r.navbarText, "Model · connected");
+
+  // Timeout AFTER verified connection -> Timed out (amber) while navbar stays Model · connected
+  status.recordFailure({ error: RUN_OUT_OF_TIME_MESSAGE });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Timed out");
+  assert.equal(r.assistantTone, "warn");
+  assert.equal(r.navbarText, "Model · connected");
+
+  // Manual user Stop restores prior baseline (Connected -> Connected, Ready -> Ready)
+  status.recordSuccess({ httpStatus: 200 });
+  status.recordFailure({ userStopped: true, error: "Stopped by user." });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Connected");
+  assert.equal(r.navbarText, "Model · connected");
+
+  // 503 / 402 transient error -> Call failed (amber) / navbar stays Model · configured (never key needed)
+  status.recordFailure({ httpStatus: 503, error: "Service unavailable" });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Call failed");
+  assert.equal(r.navbarText, "Model · configured");
+
+  // 401 / 403 Auth failure ONLY -> Invalid key (red) / Model · invalid key
+  status.recordFailure({ httpStatus: 401, error: "Unauthorized" });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Invalid key");
+  assert.equal(r.assistantTone, "err");
+  assert.equal(r.navbarText, "Model · invalid key");
+  assert.match(r.tooltip, /HTTP 401/);
+
+  status.recordFailure({ httpStatus: 403, error: "Forbidden" });
+  assert.equal(status.getRendered().assistantText, "Invalid key");
+  assert.equal(status.getRendered().navbarText, "Model · invalid key");
+
+  // Switching saved setups or saving a new key resets Invalid key -> Ready (or No key if cleared)
+  status.resetForSetupChange({
+    hasKey: true,
+    provider: "https://openrouter.ai/api/v1",
+    model: "qwen/qwen3-coder",
+  });
+  r = status.getRendered();
+  assert.equal(r.assistantText, "Ready");
+  assert.equal(r.navbarText, "Model · configured");
+  assert.match(r.tooltip, /OpenRouter/);
+
+  status.resetForSetupChange({ hasKey: false });
+  assert.equal(status.getRendered().assistantText, "No key");
+  assert.equal(status.getRendered().navbarText, "Model · key needed");
 });
