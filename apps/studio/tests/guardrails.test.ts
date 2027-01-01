@@ -4638,3 +4638,26 @@ test("ExportModalController: opens/closes cleanly, isolates recording state, res
   assert.equal(/[—–]/.test(exportModalSrc), false);
   assert.equal(/[—–]/.test(previewVideoSrc), false);
 });
+
+test("runtime upgrade: regional Otari OAuth URLs, Connect US/EU buttons, and CSS rules match upstream", () => {
+  const studioDir = fs.existsSync(path.join(process.cwd(), "package.json"))
+    ? process.cwd()
+    : path.resolve(process.cwd(), "apps/studio");
+  const otariSrc = fs.readFileSync(path.join(studioDir, "public/runtime/otari-connect.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(studioDir, "public/runtime/ui.js"), "utf8");
+  const pinSrc = fs.readFileSync(path.join(studioDir, "public/runtime/PIN"), "utf8");
+  const cssSrc = fs.readFileSync(path.join(studioDir, "src/styles.css"), "utf8");
+
+  assert.match(otariSrc, /static ISSUER = "https:\/\/api\.otari\.ai";/);
+  assert.match(otariSrc, /static AUTHORIZE_URL = "https:\/\/api\.otari\.ai\/api\/v1\/oauth\/apps\/authorize";/);
+  assert.match(otariSrc, /static TOKEN_URL = "https:\/\/api\.otari\.ai\/api\/v1\/oauth\/apps\/token";/);
+  assert.match(otariSrc, /static EU_ISSUER = "https:\/\/eu\.api\.otari\.ai";/);
+  assert.match(otariSrc, /static EU_AUTHORIZE_URL = "https:\/\/eu\.api\.otari\.ai\/api\/v1\/oauth\/apps\/authorize";/);
+  assert.match(otariSrc, /static EU_TOKEN_URL = "https:\/\/eu\.api\.otari\.ai\/api\/v1\/oauth\/apps\/token";/);
+  assert.equal(otariSrc.includes("https://otari.ai/api/v1/oauth/apps/authorize"), false);
+
+  assert.match(uiSrc, /id="ns-connect-otari"/);
+  assert.match(uiSrc, /id="ns-connect-otari-eu"/);
+  assert.match(cssSrc, /#ns-connect-otari-eu/);
+  assert.match(pinSrc, /commit: e6dff3da8360aa374c775ca04c8e79b584e14475/);
+});
