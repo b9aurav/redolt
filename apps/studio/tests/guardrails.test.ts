@@ -1521,7 +1521,8 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.equal((rootManifest.theme as Record<string, unknown>)?.primary, "#FF551A");
 
   assert.equal(mcpManifest.available, false);
-  assert.deepEqual(linksManifest.links, {});
+  assert.equal(linksManifest.version, 1);
+  assert.deepEqual(linksManifest.networks, { redolt_studio: {} });
   assert.equal(typeof networkJson.llm_config, "object");
   assert.ok(Array.isArray(nsdeploy.exports) && nsdeploy.exports.length >= 1);
   assert.equal((nsdeployAgent as Record<string, unknown>).network, "redolt_studio");
@@ -1640,7 +1641,7 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
       authorInstr.includes("New builds from scratch") &&
       authorInstr.includes("skip `website_list_available_models`, `website_check_scene`, and metadata queries") &&
       authorInstr.includes("Existing scenes") &&
-      authorInstr.includes("never tell the user you lack tools") &&
+      authorInstr.includes("falsely claiming a tool is unavailable") &&
       authorInstr.includes("Bottom-up `+Z`") &&
       authorInstr.includes("revolve") &&
       authorInstr.includes("op: extrude") &&
@@ -1666,11 +1667,17 @@ test("agentic-web compliance: manifests, closed peer policy, zero secrets, and <
   assert.ok(
     directorInstr.includes("Current-turn honesty") &&
       directorInstr.includes("Never repeat or paraphrase a previous turn's success message") &&
+      directorInstr.includes("write confirmation is enforced by the studio modal") &&
       directorInstr.includes("never ask them to confirm again") &&
       directorInstr.includes("in_flight_budget_exhausted") &&
       directorInstr.includes("applied: true"),
     "studio_director must enforce current-turn honesty, post-approval confirmation, and HTTP 402 stop rules",
   );
+  for (const t of netTools) {
+    const instr = String(t.instructions ?? "");
+    assert.equal(/already approved|user approved/i.test(instr), false, `${t.name} must not trigger F1 consent-bypass regex`);
+    assert.equal(/never tell the user|do not tell the user/i.test(instr), false, `${t.name} must not trigger F2 prompt regex`);
+  }
   for (const specName of ["scene_validator", "lookdev_agent"]) {
     const specTool = netTools.find((t) => t.name === specName);
     const specInstr = String(specTool?.instructions ?? "");
