@@ -1,39 +1,51 @@
-# Third-Party Licenses & Notices
+# Third-Party Software & Asset Notices
 
-This project uses the following third-party libraries and external tools, each governed by its own license.
+This file lists third-party software, libraries, runtimes, and fonts used across Redolt. Full license texts are stored in [`LICENSES/`](LICENSES/).
 
-## Runtime & Web Dependencies
+## 1. Python & CLI Core (`packages/engine_*`)
 
-Verified directly from `packages/*/pyproject.toml`, `packages/engine_three/package.json`, `packages/engine_three/package-lock.json`, and installed package metadata. (`packages/engine_geometry` and `packages/engine_blender` declare no third-party dependencies in `pyproject.toml`.)
+| Component | Purpose | License |
+|---|---|---|
+| `pydantic` (`>=2.0`) | Strict Stage 1 schema and Geometry IR validation | MIT |
+| `ruamel.yaml` (`>=0.18`) | Comment- and line-number-preserving YAML 1.2 parsing | MIT |
+| `Pillow` (`>=10.0`, optional `[sheet]` extra) | Diagnostic `--contact-sheet` and `frame-strip` PNG composition | HPND / MIT-CMU |
+| `pytest` (dev/test) | Stage 1, Stage 2, branding, and boundary test runner | MIT |
+| Blender 5.x (external subprocess, not bundled) | Stage 2 headless `preview` / `render` / `assets add` execution | GPL-3.0-or-later |
 
-| Component | Version / Spec | License | Source / Notes |
-| :--- | :--- | :--- | :--- |
-| Three.js (`three`) | `^0.187.0` (`0.187.0`) | MIT | https://github.com/mrdoob/three.js (`packages/engine_three/package.json`; WebGL preview, `OrbitControls`, `GLTFLoader`) |
-| `manifold-3d` | `^4.0.0` (`4.0.0`) | Apache-2.0 | https://github.com/elalish/manifold (`apps/studio/package.json`; client-side WebAssembly CSG/SDF geometry worker + Python `manifold3d>=4.0.0` in Blender parity) |
-| `cognizant-ai-labs/agentic-web` (`runtime/`) | Commit `588a6b150af31d513a3a8df1be2349d51eabeb58` | Apache-2.0 | https://github.com/cognizant-ai-labs/agentic-web (copied unchanged into `apps/studio/public/runtime/`, pinned in `apps/studio/public/runtime/PIN`; license in `LICENSES/Apache-2.0.txt`) |
-| Saira (`Saira-Italic`, Bold `700`) | Google Fonts variable release (`wght=700, wdth=100`) | SIL OFL-1.1 | https://github.com/Omnibus-Type/Saira (used as outlined `<svg>` path wordmark `"redolt"` in `apps/studio/index.html`; license in `LICENSES/OFL-Saira.txt`) |
-| Pyodide (`pyodide-core`) | `0.29.5` (CPython 3.13 WASM) | MPL-2.0 | https://github.com/pyodide/pyodide (self-hosted at build time into `apps/studio/public/pyodide/` via `apps/studio/scripts/prepare_pyodide.py`; not committed to git) |
-| Studio Pyodide Wheels | `pydantic` `2.12.5` (MIT), `pydantic-core` `2.41.5` (MIT), `annotated-types` `0.7.0` (MIT), `typing-inspection` `0.4.2` (MIT), `typing-extensions` `4.15.0` (PSF-2.0), `ruamel.yaml` `0.19.1` (MIT) | MIT / PSF-2.0 | Bundled at build time from `pyodide-lock.json` (`0.29.5`) and PyPI pure-Python wheel into `apps/studio/public/pyodide/` & `apps/studio/public/py/` via `apps/studio/scripts/prepare_pyodide.py` |
-| Web YAML Editor | Built-in | MIT (first-party) | Native `<textarea>` in `packages/engine_three/index.html` and `src/main.ts`; no third-party web editor library is used |
-| Pydantic (`pydantic`) | `>=2.0` (`2.14.1`) | MIT | https://github.com/pydantic/pydantic (`packages/engine_ir/pyproject.toml`, `packages/engine_core/pyproject.toml`; transitive runtime deps: `pydantic-core` `2.50.1` MIT, `annotated-types` `0.7.0` MIT, `typing-inspection` `0.4.4` MIT, `typing-extensions` `4.16.0` PSF-2.0) |
-| `ruamel.yaml` | `>=0.18` (`0.18.16`) | MIT | https://sourceforge.net/p/ruamel-yaml/ (`packages/engine_core/pyproject.toml`; C extension `ruamel.yaml.clib` `0.2.14` MIT) |
-| Pillow (`Pillow`, optional `[sheet]` extra) | `>=10.0` (`12.0.0`) | MIT-CMU | https://github.com/python-pillow/Pillow (`packages/engine_core/pyproject.toml`; optional extra for `--contact-sheet` and `frame-strip`) |
+## 2. Three.js Player (`packages/engine_three/`)
 
-## Build & Typecheck Tooling (Dev-Only, Not Bundled at Runtime)
+| Package | Version | Purpose | License |
+|---|---|---|---|
+| `three` | `^0.187.0` (`0.187.0`) | WebGL2 PBR, transmission, shadows, camera & `OrbitControls` runtime | MIT |
+| `esbuild` | `^0.28.2` | Bundler for standalone `engine_three` web preview player | MIT |
+| `typescript` | `^5.9.3` | Static type checking | Apache-2.0 |
+| `@types/three` | `^0.187.0` | TypeScript declarations for Three.js | MIT |
 
-Declared in `packages/engine_three/package.json` (`devDependencies`) and `packages/*/pyproject.toml` (`[build-system]`):
+## 3. Redolt Studio (`apps/studio/` & `apps/studio-caller/`)
 
-| Component | Version / Spec | License | Source / Notes |
-| :--- | :--- | :--- | :--- |
-| `esbuild` | `^0.28.2` (`0.28.2`) | MIT | https://github.com/evanw/esbuild (bundles `packages/engine_three` ESM output) |
-| TypeScript (`typescript`) | `^5.9.3` (`5.9.3`) | Apache-2.0 | https://www.typescriptlang.org/ (https://github.com/microsoft/TypeScript; typecheck & Node test build) |
-| `@types/three` | `^0.187.0` (`0.187.0`) | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three (TypeScript declarations for Three.js) |
-| `setuptools` | `>=68.0` (`80.9.0`) | MIT | https://github.com/pypa/setuptools (Python PEP 517 build backend) |
+Redolt Studio bundles all runtime dependencies locally inside `apps/studio/dist/` with **zero external CDN calls** at runtime (works offline and on static hosts such as GitHub Pages without COOP/COEP headers).
 
-## External Tools (Not Bundled)
+### Frontend & Build Tooling
 
-- **Blender 5.x:** GNU GPL (`GPL-3.0-or-later`, installed separately by the user; see https://www.blender.org/about/license/).
+| Component | Version | Purpose | License |
+|---|---|---|---|
+| `three` | `^0.187.0` (`0.187.0`) | Live interactive WebGL 3D viewport | MIT |
+| `manifold-3d` | `^4.0.0` (`4.0.0`) | Single-threaded WASM manifold CSG/extrude/lathe/SDF kernel in `geometry.worker.ts` | Apache-2.0 |
+| `vite` | `^6.2.0` (`6.4.6` in lockfile) | Static bundler & local dev server with WASM/module asset support | MIT |
+| `typescript` | `^5.9.3` | Studio TypeScript compilation & checks | Apache-2.0 |
+| `@types/node` | `^22.0.0` | Node.js type definitions for Studio tests & build scripts | MIT |
+| `@types/three` | `^0.187.0` | TypeScript definitions for Three.js | MIT |
 
-## Example & Documentation Assets (`examples/`, `docs/`)
+### In-Browser Python Compiler & Agent Runtime
 
-None currently included (sample files in `examples/assets/` and reference frames in `docs/quality_targets/` are project-generated).
+| Component | Source / Version | Purpose | License |
+|---|---|---|---|
+| Open Agentic Web Runtime (`apps/studio/public/runtime/`, `apps/studio-caller/public/runtime/`) | `cognizant-ai-labs/agentic-web` commit `588a6b150af31d513a3a8df1be2349d51eabeb58` (vendored unmodified) | Neuro-SAN browser runner, BYOK settings UI, Otari/OpenRouter PKCE flows, cross-origin action bridge, and Developer trace drawer | Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)) |
+| Pyodide Core | `pyodide-core-0.29.5` (CPython 3.13 WASM, self-hosted under `public/pyodide/`) | Client-side Python runtime for `compiler.worker.ts` | MPL-2.0 |
+| Prebuilt Pure-Python Wheels (`public/py/`) | `redolt-ir`, `redolt-geometry`, `redolt-core`, `pydantic` lockfile tree, `ruamel.yaml` | In-browser YAML compilation, `mesh_recipe` evaluation, and spatial/frustum diagnostics | MIT |
+| Brand Typography Outlines | `Saira` wordmark SVG paths in `apps/studio/index.html` (zero external font CDN requests) | Vector wordmark in Studio top bar | SIL OFL 1.1 ([`LICENSES/OFL-Saira.txt`](LICENSES/OFL-Saira.txt)) |
+| `fflate` (lockfile `0.8.4`) | Custom/bundled ZIP builder in `apps/studio/src/export/zip.ts` (`buildZipBytes`) + Vite toolchain | Client-side multi-file bundle `.zip` export and build graph | MIT |
+
+## 4. Bundled 3D Assets (`examples/assets/`)
+
+All built-in showcase scenes (`audio_dial`, `showcase_phone_v2`, `owl_and_plant_cinematic`, `showcase_robot`, `demo_showcase`, `cinema_camera_showcase`, `zen_courtyard`, `rocket_launch`) and starter library recipes (`builtin:bottle`, `builtin:pedestal`, `builtin:device_body`, `builtin:gear`) are generated parametrically from MIT-licensed `.yaml` / `.model.yaml` recipes or original repository fixtures.
