@@ -95,8 +95,8 @@ Local actions are registered in [`src/actions/site-actions.ts`](src/actions/site
 - `src/actions/`: `site-actions.ts`, `confirm-queue.ts` (FIFO modal queue + 180s modal-pausable active timer), `llm-status.ts`, and `run-status.ts`.
 - `src/transport/`: `llm-fetch.ts` (provider-agnostic SSE/JSON BYOK fetch middleware with 60s TTFT/idle watchdog and HTTP 400 param fallback cache) and `studio-transport.ts`.
 - `src/catalog/`: Bundled examples catalog, model parameter extraction, metadata snapshots, YAML templates, and safe dot-path `yaml-patch.ts`.
-- `src/ui/`: `composer.ts`, `editor.ts`, `examples-menu.ts`, `icons.ts`, and `viewport.ts`.
-- `src/export/`: `bundle.ts` and `zip.ts` for exporting reproducible multi-file `.zip` project bundles for local Blender rendering (`redolt render <scene>.yaml`).
+- `src/ui/`: `composer.ts`, `editor.ts`, `examples-menu.ts`, `export-modal.ts`, `icons.ts`, and `viewport.ts`.
+- `src/export/`: `bundle.ts` and `zip.ts` for exporting reproducible multi-file `.zip` project bundles for local Blender rendering (`redolt check <scene>.yaml --verify-geometry` and `redolt render <scene>.yaml`), plus `preview-video.ts` for client-side WebGL viewport capture (`MediaRecorder` + `captureStream`).
 - `src/bridge/`: `bridge-actions.ts` and `update-window.ts` for cross-origin Open Agentic Web invocation.
 - `tests/guardrails.test.ts`: Guardrail, confirmation-queue, timer, patch validator, BYOK streaming, and prompt integrity tests.
 
