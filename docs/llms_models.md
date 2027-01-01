@@ -47,7 +47,7 @@ Fixed order per part: **base `op`** -> optional **`orient`** / **`rotate_deg`** 
 - `cone`: `radius`, optional `top_radius`, `height`, `segments`, optional `cap_bevel`
 - `revolve`: `profile: [[r, z], ...]` (first and last `r == 0`, all `z >= 0`), `segments`, optional `fillet`, `fillet_segments`
 - `extrude`: `profile: [[x, y], ...]`, optional `holes`, `depth`, optional `fillet`, `fillet_segments`, optional `scale_end`, optional `cap_bevel: {width, segments}` (convex profiles only), optional `pockets` (`[{profile, depth, side?: top|bottom, fillet?, fillet_segments?}]`)
-- `tube`: `path: [[x, y, z], ...]`, `radius` or `radii: [...]`, `segments` (3–64), `path_segments` (1–32), `cap: flat|round`
+- `tube`: `path: [[x, y, z], ...]`, `radius` or `radii: [...]`, `segments` (3-64), `path_segments` (1-32), `cap: flat|round`
 - `loft`: `sections: [{z, profile: [[x, y], ...]}, ...]` (strictly increasing `z`, consistent winding, no holes), optional `twist_deg`
 - `sdf`: `shapes` (`sphere`, `ellipsoid`, `capsule`, `rounded_box` with `pos`, optional `rotate_deg`, optional `op`), optional `subtract` shapes, `blend` (>= 0), `grid` (default 32, max 96). Pair low `grid` with `crease_deg: 0` for faceted sculpted forms.
 - `decal`: `image: <png>`, `size: [w, h]`, `facing: +z|-z|+x|-x|+y|-y` (or `orient`), `emission_strength`, `roughness` (`roll_deg` is not allowed on decals)
@@ -288,7 +288,7 @@ A first attempt usually gives straight branches that fan out from one point and 
   ```yaml
   camera: {view: three_quarter, shot: medium, fit: box, fill: 0.72, look_at: plinth}
   ```
-- **Close-up shots and eye focus (`dof.focus_on`):** **close-up shots should use `fit: box` plus a part-level `focus_on` on the eyes** (or `<object>.<part>.<anchor>` for exact anchor tracking through parent animation) so narrow depth of field (`fstop` 2.2–2.8) keeps the eyes sharp instead of focusing on the object's base.
+- **Close-up shots and eye focus (`dof.focus_on`):** **close-up shots should use `fit: box` plus a part-level `focus_on` on the eyes** (or `<object>.<part>.<anchor>` for exact anchor tracking through parent animation) so narrow depth of field (`fstop` 2.2-2.8) keeps the eyes sharp instead of focusing on the object's base.
   ```yaml
   camera:
     view: front

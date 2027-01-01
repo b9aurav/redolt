@@ -1,54 +1,96 @@
-# Redolt
+# Redolt & Redolt Studio
 
-**Write parametric 3D scenes and animations in YAML. Preview live in Three.js, render reproducibly in headless Blender.**
+**Declarative parametric 3D scenes in YAML. Browser-native AI authoring with Open Agentic Web discovery, WebAssembly compilation, live Three.js preview, and headless Blender 5.x renders.**
 
-https://github.com/user-attachments/assets/78da837b-ae2d-49fb-8531-a9072aa2e158
+- **Live Redolt Studio:** [https://b9aurav.github.io/redolt/](https://b9aurav.github.io/redolt/)
+- **Agent Manifest:** [https://b9aurav.github.io/redolt/agent-manifest.json](https://b9aurav.github.io/redolt/agent-manifest.json)
+- **Studio Architecture & Actions:** [`apps/studio/README.md`](apps/studio/README.md) | [`apps/studio/ARCHITECTURE.md`](apps/studio/ARCHITECTURE.md)
+- **System Architecture & Spec:** [`ARCHITECTURE.md`](ARCHITECTURE.md) | [`docs/llms_models.md`](docs/llms_models.md)
 
-Redolt compiles declarative YAML scene files into deterministic 3D scenes, giving you a fast, split-screen browser editor for iterating on geometry, PBR materials, lighting, and camera shots, and headless Blender 5.x execution for final studio renders.
+<!-- TODO: Add 1:45 YouTube demo URL (replace placeholder comment with video link/embed once uploaded) -->
+<!-- TODO: Add annotated screenshots under docs/images/ (Studio split-pane workspace, confirmation diff modal, Developer execution trace) -->
 
-## Highlights
+---
 
-- **Parametric YAML scenes:** Define reusable `params`, hard-surface geometry, PBR materials, lighting presets, and multi-shot camera timelines in plain, Git-diffable text.
-- **Live browser preview:** Split-screen YAML editor + Three.js viewport with hot-reload and inline schema validation hints as you type.
-- **Reproducible Blender renders:** Render the exact same scene headlessly through Blender 5.x without manual GUI clicks.
-- **Clean MIT / GPL boundary:** Core compiler, geometry kernel, and web preview are MIT-licensed with zero `bpy` imports.
+## Why Browser-Native Declarative 3D?
 
-## Example
+Handcrafted 3D scenes normally force a choice between brittle procedural scripts, opaque binary files, or server-locked SaaS tools. Redolt separates scene intent from rendering:
 
-The snippet below imports the `audio_dial` model defined in `examples/models/audio_dial.model.yaml`:
+- **Git-diffable declarative YAML:** Scenes (`.yaml`) and reusable parametric components (`models/*.model.yaml`) define solids (`rounded_box`, `cylinder`, `cone`, `revolve`, `extrude`, `tube`, `loft`, `sdf`, `csg`, `.glb` assets), PBR materials, studio lighting, multi-shot camera cuts, and keyframed animations in plain text.
+- **Zero-backend browser compilation & preview:** Redolt Studio compiles YAML client-side inside a self-hosted **Pyodide 0.29.5** Web Worker (`compiler.worker.ts`), evaluates complex manifold booleans and voxel SDFs in a dedicated **`manifold-3d` WASM** Web Worker (`geometry.worker.ts`), and renders in real time via **`engine_three`** (Three.js WebGL2). Zero server round-trips, zero external CDNs, and zero `SharedArrayBuffer` / COOP / COEP requirements.
+- **Human-in-the-loop Open Agentic Web assistants:** Visitors bring their own key (Otari OAuth, OpenRouter OAuth free tier, Google AI Studio, Groq, OpenAI, Anthropic, or custom OpenAI-compatible endpoints) and steer a multi-agent Neuro-SAN network (`studio_director`, `scene_author`, `scene_validator`, `lookdev_agent`) where every file write is validated first and gated behind an explicit confirmation diff dialog.
+- **1:1 Local Blender 5.x Export:** Click **Export** in Studio to download a self-contained `.zip` bundle and run `redolt render <scene>.yaml` locally for reproducible Cycles or EEVEE MP4 renders.
 
-```yaml
-import: [models/audio_dial.model.yaml]
+---
 
-objects:
-  rotary_dial:
-    use: audio_dial
-    params:
-      knurl_count: 24
-      dial_height: 0.038
-      dial_color: "#262834"
-      accent_color: "blue"
+## Try Redolt Studio Live (2-Minute Quickstart)
 
-scene:
-  light: studio
+1. Open **[https://b9aurav.github.io/redolt/](https://b9aurav.github.io/redolt/)** in a modern desktop browser. Wait until the top bar displays `Ready`.
+2. Click **Model** in the top bar (or open **AI model settings** in the right-hand Assistant panel):
+   - Use **Connect with OpenRouter** (OAuth PKCE, free tier available) or **Connect with Otari** (OAuth PKCE), or paste an API key from **Google AI Studio**, **Groq**, **OpenAI**, **Anthropic**, or a custom OpenAI-compatible endpoint under Advanced settings. Keys stay strictly in your browser.
+   - For accurate 3D YAML authoring, use a strong tool-calling coding model (frontier API models or 24B+ open-weight coding models).
+3. Load a scene from **Examples** (`audio_dial`, `showcase_phone_v2`, `owl_and_plant_cinematic`, `cinema_camera_showcase`, `five_layer_geometry_showcase`, etc.) or click **New Scene** to start from scratch.
+4. Ask the assistant naturally, for example:
+   - *"Switch the 3D preview camera to the top view."*
+   - *"Change the rotary dial body to brushed copper with warm rim lighting."*
+   - *"Create a custom knurled brass pedestal model and place the current hero object on top of it."*
+   - *"Audit this scene for spatial overlaps, schema errors, and camera clipping."*
+5. Inspect the proposed file diff in the confirmation modal before clicking **Confirm**. Use **Shot Camera / Orbit Inspect**, the bottom playback scrubber, **`F` (Fullscreen)**, the **Developer** drawer (live execution trace and outgoing request telemetry), and **Export** to inspect or export your scene.
 
-camera:
-  view: three_quarter
-  shot: close
-  look_at: rotary_dial
+---
+
+## Open Agentic Web Challenge Conformance
+
+Redolt Studio ships a complete static Open Agentic Web bundle generated from [`apps/studio/agent/redolt_studio.hocon`](apps/studio/agent/redolt_studio.hocon) alongside a vendored unmodified runtime (`cognizant-ai-labs/agentic-web`):
+
+| Artifact / Capability | Repository Path | Live Challenge URL | Notes |
+|---|---|---|---|
+| Site Agent Manifest | [`apps/studio/public/agent-manifest.json`](apps/studio/public/agent-manifest.json) | [`agent-manifest.json`](https://b9aurav.github.io/redolt/agent-manifest.json) | Declares `redolt_studio` (`front_man: studio_director`), `agentTools`, `direct_byok: true`, and `peer_policy: closed` |
+| Compiled Network Graph | [`apps/studio/public/redolt_studio.network.json`](apps/studio/public/redolt_studio.network.json) | [`redolt_studio.network.json`](https://b9aurav.github.io/redolt/redolt_studio.network.json) | Built via `build_network.mjs` from `redolt_studio.hocon` |
+| Well-Known Discovery | [`apps/studio/public/.well-known/nsdeploy.json`](apps/studio/public/.well-known/nsdeploy.json) | [`.well-known/nsdeploy.json`](https://b9aurav.github.io/redolt/.well-known/nsdeploy.json) | Pairs with `.well-known/nsdeploy-agent.json` and `links.json` |
+| Static MCP Envelope | [`apps/studio/public/agent-mcp.json`](apps/studio/public/agent-mcp.json) | [`agent-mcp.json`](https://b9aurav.github.io/redolt/agent-mcp.json) | Declares static hosting (`available: false`, WebMCP actions live via page runtime) |
+| Pinned Agentic Web Runtime | [`apps/studio/public/runtime/PIN`](apps/studio/public/runtime/PIN) | [`runtime/index.js`](https://b9aurav.github.io/redolt/runtime/index.js) | Vendored Apache-2.0 runtime (`cognizant-ai-labs/agentic-web` commit `588a6b15`) |
+| Site Action Registry | [`apps/studio/src/actions/site-actions.ts`](apps/studio/src/actions/site-actions.ts) | `site-actions.js` bundle | Registers 11 typed `website_*` actions (9 in `agentTools` + 2 legacy write compatibility actions) |
+| Cross-Origin Action Bridge | [`apps/studio/public/bridge/action-bridge.html`](apps/studio/public/bridge/action-bridge.html) | [`bridge/action-bridge.html`](https://b9aurav.github.io/redolt/bridge/action-bridge.html) | Frameable bridge + `bridge/agent-manifest.json` + top-level origin confirmation window (`update-window.ts`) |
+| Cross-Origin Caller App | [`apps/studio-caller/`](apps/studio-caller/) | Reference two-origin caller | Standalone site calling `redolt_studio` cross-origin with origin allowlist & read-only/confirmed split |
+
+---
+
+## Architecture & Multi-Agent Flow
+
+```mermaid
+flowchart LR
+  Visitor["Visitor Browser (BYOK Key / OAuth PKCE)"] --> Runtime["Open Agentic Web Runtime (apps/studio/public/runtime)"]
+  Runtime --> Director["studio_director (front_man)"]
+  Director --> Author["scene_author"]
+  Director --> Validator["scene_validator (read-only)"]
+  Director --> Lookdev["lookdev_agent (read-only)"]
+  Author --> Actions["website_* Actions (patch_yaml / apply_bundle / check_scene)"]
+  Validator --> Actions
+  Lookdev --> Actions
+  Actions --> Gate{"Isolated Pre-Check Valid? -> Visitor Diff Modal"}
+  Gate -- Confirmed --> Compiler["Pyodide 0.29.5 Worker (engine_ir + engine_core + engine_geometry)"]
+  Compiler --> Geo["manifold-3d WASM Worker (CSG + SDF + Extrude + Lathe)"]
+  Geo --> Viewport["Three.js WebGL2 Viewport (engine_three) + Export .zip"]
+  Viewport --> Blender["Local Blender 5.x (redolt render scene.yaml)"]
 ```
 
-*(See [`examples/`](examples/) for complete, runnable scenes)*
+### Tool & Safety Contract
 
-## Requirements
+All browser agent tools execute locally against sandboxed studio state (details and full parameter tables live in [`apps/studio/README.md`](apps/studio/README.md)):
 
-- **Python 3.11+** (for the YAML compiler and CLI)
-- **Node.js 20+** (optional: only needed to build the interactive Three.js preview)
-- **Blender 5.x** (optional: tested on 5.2 and 5.3; Blender 4.x and earlier are not supported. Install separately; only needed for final headless renders)
+- **Read & viewport inspection:** `website_get_scene_yaml`, `website_get_model_yaml`, `website_check_scene` (isolated compiler + spatial audit; capped at 2 calls/turn locally and 6 checks/minute over bridge), `website_list_available_models`, `website_get_scene_metadata` (3D bounds + camera frustum telemetry), and `website_set_camera_view`.
+- **Confirmation-gated mutations:**
+  - `website_patch_yaml`: Dot-path YAML AST edits preserving existing geometry and comments verbatim; blocks geometry-mutation keys (`op`, `profile`, `path`, `anchors`, `parts` replacement) with `E_PATCH_BLOCKED`.
+  - `website_apply_bundle`: Atomic multi-file write for new scenes and parametric models (`verify_geometry: true` in isolated memory BEFORE opening the confirmation modal).
+  - `website_load_example_scene` (plus compatibility actions `website_update_scene_yaml` and `website_update_model_yaml`).
+- **Payload & runtime guardrails:** 64 KB / 1,500-line / depth-32 YAML limits (`src/worker/limits.ts`), `180s` modal-pausable active run budget (`PausableRunTimer`), `60s` TTFT/idle SSE watchdog (`src/transport/llm-fetch.ts`), and an origin-isolated cross-origin confirmation popup for external bridge writes.
 
-## Quick Start
+---
 
-### 1. Clone and install the core CLI
+## Local CLI, Three.js Watch Mode, and Blender Rendering
+
+### 1. Install the Python CLI (`Python 3.11+`)
 
 ```bash
 git clone https://github.com/b9aurav/redolt.git
@@ -57,39 +99,67 @@ cd redolt
 pip install -e packages/engine_ir -e packages/engine_geometry -e packages/engine_core
 ```
 
-*(`engine_core` provides the `redolt` CLI entry point.)*
-
-### 2. Validate and compile a scene
+### 2. Validate, Compile, and Preview Locally
 
 ```bash
-redolt check examples/demo_showcase.yaml
+# Stage 1 validation + manifold geometry verification
+redolt check examples/demo_showcase.yaml --verify-geometry --json
+
+# Compile deterministic Stage 1 Intermediate Representation (.ir.json)
 redolt compile examples/demo_showcase.yaml
+
+# Interactive Three.js web preview with live reload on file edits
+cd packages/engine_three && npm ci && npm run build && cd ../..
+redolt export-web examples/demo_showcase.yaml --approx --watch
+
+# Headless Blender 5.x renders (requires Blender 5.0+, tested on 5.2 and 5.3)
+redolt preview examples/demo_showcase.yaml --frame 0
+redolt render examples/demo_showcase.yaml
 ```
 
-*(Run `redolt --help` to see all available commands, including headless Blender rendering.)*
+*(Run `redolt --help` for `assets add`, `frame-strip`, `init`, and `migrate-ir` subcommands.)*
 
-### 3. Launch the interactive Three.js preview + live YAML editor
+### 3. Run Redolt Studio Locally (`Node 22+`, `Python 3.13+`)
 
 ```bash
-cd packages/engine_three && npm install && npm run build && cd ../..
-redolt export-web examples --approx --watch
+python apps/studio/scripts/prepare_pyodide.py
+cd packages/engine_three && npm ci && npm run build && cd ../..
+cd apps/studio && npm ci && npm test && npm run dev
 ```
 
-Edit any YAML file in `examples/` (or directly in the browser editor) to see the 3D viewport hot-reload in real time.
+---
 
-## Authoring with AI
+## Testing & Model Authoring Benchmarks
 
-Paste [`docs/llms_models.md`](docs/llms_models.md) into Claude/ChatGPT, or point your coding agent at it (and [`AGENTS.md`](AGENTS.md)), then validate generated scenes with:
-```bash
-redolt check scene.yaml --verify-geometry --json
-```
+- **Architecture boundaries & branding checks:**
+  ```bash
+  pytest tests/test_m0_boundaries.py tests/test_m0_branding.py -q
+  python scripts/apply_branding.py --check
+  ```
+- **Stage 1 + Three.js target tests (no Blender required):**
+  ```bash
+  pytest -m "not blender" -q
+  cd packages/engine_three && npm run typecheck && npm run build && cd ../..
+  ```
+- **Studio guardrails & production bundle:**
+  ```bash
+  cd apps/studio && npm test && npm run build && cd ../..
+  ```
+- **Single-prompt model authoring benchmark (`benchmarks/model_agent_bench/`):**
+  ```bash
+  python -m benchmarks.model_agent_bench.harness
+  ```
+  *(See [`benchmarks/model_agent_bench/README.md`](benchmarks/model_agent_bench/README.md) and [`capabilities/README.md`](capabilities/README.md).)*
+
+---
 
 ## License
 
-Redolt uses one license per package so the core toolchain stays MIT-licensed and free of `bpy` imports:
+Redolt uses per-package licensing so the core compiler, procedural kernel, Studio app, Three.js player, capabilities, and benchmarks stay MIT-licensed with zero `bpy` imports:
 
-- **MIT:** `engine_ir`, `engine_core`, `engine_geometry`, `engine_three`, `examples/`, and `docs/`
-- **GPL-3.0-or-later:** `engine_blender` (runs in a separate Blender 5.x subprocess; Blender is not bundled)
-- **Your renders belong to you:** Output images, videos, and 3D assets are not subject to the GPL.
+- **MIT:** `packages/engine_ir`, `packages/engine_core`, `packages/engine_geometry`, `packages/engine_three`, `apps/studio` (excluding vendored Apache-2.0 `public/runtime/` and bundled Pyodide/WASM assets), `apps/studio-caller` (excluding `public/runtime/`), `capabilities/`, `benchmarks/`, `examples/`, and `docs/`
+- **GPL-3.0-or-later:** `packages/engine_blender` (executes exclusively in a separate headless Blender 5.x subprocess; Blender is not bundled)
+- **Apache-2.0:** `apps/studio/public/runtime/` and `apps/studio-caller/public/runtime/` (`cognizant-ai-labs/agentic-web`)
+- **Output Ownership:** Rendered frames, videos, exported bundles, and compiled IR/mesh files belong to you and are not subject to the GPL.
 
-See [`LICENSE`](LICENSE) (and [`LICENSES/`](LICENSES/)) for the full license breakdown, [`THIRD_PARTY.md`](THIRD_PARTY.md) for third-party notices, and [`CONTRIBUTING.md`](CONTRIBUTING.md) for DCO sign-off guidelines.
+See [`LICENSE`](LICENSE), [`LICENSES/`](LICENSES/), [`THIRD_PARTY.md`](THIRD_PARTY.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
